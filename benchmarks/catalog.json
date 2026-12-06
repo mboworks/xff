@@ -6497,66 +6497,8 @@
   },
   {
     "platform": "macos / arm64",
-    "commit": "89ea178de621d022d8f3c152abfcd8db6f44a9a4",
-    "label": "PR 1171 / 89ea178de6",
-    "platform_name": "macos / arm64",
-    "dataset_type": "broad/v1 + deep/v1",
-    "source": "pr-1171",
-    "source_label": "PR #1171 preview",
-    "links": [
-      {
-        "label": "PR #1171 preview",
-        "href": "https://github.com/mboworks/xff/pull/1171"
-      }
-    ],
-    "binary": {
-      "state": "Not verified",
-      "sha256": "13574c9dd60b4c34df5adf1869a472556746fabe1ea2d4bc1c503056f5cf36cd",
-      "reason": "Retention verification does not match this measurement."
-    },
-    "date": "2026-12-01T22:21:02Z",
-    "measurement_date": "2026-12-01T23:19:54Z",
-    "backfill": false,
-    "run": 46758771347,
-    "attempt": 1,
-    "report": "previews/1171/46758771347/1/macos/",
-    "figures": "previews/1171/46758771347/1/macos/landscape.json",
-    "identity": "xff benchmarks - macOS-26.7.2-arm64-arm-64bit-Mach-O",
-    "platform_details": "macOS 26.7.2 / arm64"
-  },
-  {
-    "platform": "linux / x86_64",
-    "commit": "89ea178de621d022d8f3c152abfcd8db6f44a9a4",
-    "label": "PR 1171 / 89ea178de6",
-    "platform_name": "linux / x86_64",
-    "dataset_type": "broad/v1 + deep/v1",
-    "source": "pr-1171",
-    "source_label": "PR #1171 preview",
-    "links": [
-      {
-        "label": "PR #1171 preview",
-        "href": "https://github.com/mboworks/xff/pull/1171"
-      }
-    ],
-    "binary": {
-      "state": "Not verified",
-      "sha256": "64ff587e719cf6f269774666b201c2a08e004fd66778634798a237c8e76c1f68",
-      "reason": "Retention verification does not match this measurement."
-    },
-    "date": "2026-12-01T22:21:02Z",
-    "measurement_date": "2026-12-01T23:19:54Z",
-    "backfill": false,
-    "run": 46758771347,
-    "attempt": 1,
-    "report": "previews/1171/46758771347/1/linux/",
-    "figures": "previews/1171/46758771347/1/linux/landscape.json",
-    "identity": "xff benchmarks - Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
-    "platform_details": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43"
-  },
-  {
-    "platform": "macos / arm64",
-    "commit": "5413239329501be550d00652cfb7e8332c1c4b90",
-    "label": "PR 1170 / 5413239329",
+    "commit": "f42cce81bf7be9889412e83281a88bc59edf72f9",
+    "label": "PR 1170 / f42cce81bf",
     "platform_name": "macos / arm64",
     "dataset_type": "broad/v1 + deep/v1",
     "source": "pr-1170",
@@ -6569,23 +6511,23 @@
     ],
     "binary": {
       "state": "Not verified",
-      "sha256": "c1834960f85b7e6d2b5d36e61c35b2d9206be1655e814f8436bc0b3d5f27a2b9",
+      "sha256": "c224a31b5bfd8e66dda12d37471610cb3ceeb1816cb0efae75596de300bf286d",
       "reason": "Retention verification does not match this measurement."
     },
-    "date": "2026-12-01T22:21:02Z",
-    "measurement_date": "2026-12-01T23:07:38Z",
+    "date": "2026-12-06T14:54:29Z",
+    "measurement_date": "2026-12-06T15:36:29Z",
     "backfill": false,
-    "run": 46758773207,
+    "run": 47663640316,
     "attempt": 1,
-    "report": "previews/1170/46758773207/1/macos/",
-    "figures": "previews/1170/46758773207/1/macos/landscape.json",
+    "report": "previews/1170/47663640316/1/macos/",
+    "figures": "previews/1170/47663640316/1/macos/landscape.json",
     "identity": "xff benchmarks - macOS-26.7.2-arm64-arm-64bit-Mach-O",
     "platform_details": "macOS 26.7.2 / arm64"
   },
   {
     "platform": "linux / x86_64",
-    "commit": "5413239329501be550d00652cfb7e8332c1c4b90",
-    "label": "PR 1170 / 5413239329",
+    "commit": "f42cce81bf7be9889412e83281a88bc59edf72f9",
+    "label": "PR 1170 / f42cce81bf",
     "platform_name": "linux / x86_64",
     "dataset_type": "broad/v1 + deep/v1",
     "source": "pr-1170",
@@ -6601,13 +6543,13 @@
       "sha256": "64ff587e719cf6f269774666b201c2a08e004fd66778634798a237c8e76c1f68",
       "reason": "Retention verification does not match this measurement."
     },
-    "date": "2026-12-01T22:21:02Z",
-    "measurement_date": "2026-12-01T23:07:38Z",
+    "date": "2026-12-06T14:54:29Z",
+    "measurement_date": "2026-12-06T15:36:29Z",
     "backfill": false,
-    "run": 46758773207,
+    "run": 47663640316,
     "attempt": 1,
-    "report": "previews/1170/46758773207/1/linux/",
-    "figures": "previews/1170/46758773207/1/linux/landscape.json",
+    "report": "previews/1170/47663640316/1/linux/",
+    "figures": "previews/1170/47663640316/1/linux/landscape.json",
     "identity": "xff benchmarks - Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
     "platform_details": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43"
   },
