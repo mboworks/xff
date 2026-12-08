@@ -110,6 +110,7 @@ py_test(
         "$(rlocationpath :golden_driver.sh)",
         "$(rlocationpath @mboworks_bashtest//bashtest:bashtest_sh)",
         "bazel_tools/tools/bash/runfiles/runfiles.bash",
+        "bazel_tools/tools/bash/runfiles/runfiles.sh",
     ],
     data = [
         ":golden_driver.sh",
