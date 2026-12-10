@@ -6,9 +6,9 @@
       "files": 34,
       "bytes": 543465
     },
-    "tools": {
-      "files": 40,
-      "bytes": 200238
+    "coverage": {
+      "files": 10880,
+      "bytes": 22049389
     },
     "benchmarks": {
       "files": 8841,
@@ -18,17 +18,17 @@
       "files": 248,
       "bytes": 2147842
     },
-    "bazelmod": {
-      "files": 4,
-      "bytes": 9173
-    },
     ".trunk": {
       "files": 4,
       "bytes": 3761
     },
-    "coverage": {
-      "files": 10880,
-      "bytes": 22049389
+    "tools": {
+      "files": 40,
+      "bytes": 200238
+    },
+    "bazelmod": {
+      "files": 4,
+      "bytes": 9173
     },
     "xff_extras_api": {
       "files": 21,
@@ -38,21 +38,21 @@
       "files": 7,
       "bytes": 79309
     },
-    "releases": {
-      "files": 29,
-      "bytes": 6916561
-    },
     "site": {
       "files": 442,
       "bytes": 16899029
+    },
+    ".github": {
+      "files": 2,
+      "bytes": 32056
     },
     "extra_modules": {
       "files": 84,
       "bytes": 519549
     },
-    ".github": {
-      "files": 2,
-      "bytes": 32056
+    "releases": {
+      "files": 29,
+      "bytes": 6916561
     }
   },
   "coverage_detail_days": 7,
