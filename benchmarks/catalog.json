@@ -6496,64 +6496,6 @@
     "platform_details": "Linux-7.0.0-1019-azure-x86_64-with-glibc2.43"
   },
   {
-    "platform": "macos / arm64",
-    "commit": "933941f3e5702cf4270fd1acb62e265ffa711b00",
-    "label": "PR 1175 / 933941f3e5",
-    "platform_name": "macos / arm64",
-    "dataset_type": "broad/v1 + deep/v1",
-    "source": "pr-1175",
-    "source_label": "PR #1175 preview",
-    "links": [
-      {
-        "label": "PR #1175 preview",
-        "href": "https://github.com/mboworks/xff/pull/1175"
-      }
-    ],
-    "binary": {
-      "state": "Not verified",
-      "sha256": "c900fd5e6ca65f4b11adce3208b229d040eb061f15593715f72152c4f33c5778",
-      "reason": "Retention verification does not match this measurement."
-    },
-    "date": "2026-12-14T22:06:00Z",
-    "measurement_date": "2026-12-14T22:28:23Z",
-    "backfill": false,
-    "run": 49404642195,
-    "attempt": 1,
-    "report": "previews/1175/49404642195/1/macos/",
-    "figures": "previews/1175/49404642195/1/macos/landscape.json",
-    "identity": "xff benchmarks - macOS-26.7.3-arm64-arm-64bit-Mach-O",
-    "platform_details": "macOS 26.7.3 / arm64"
-  },
-  {
-    "platform": "linux / x86_64",
-    "commit": "933941f3e5702cf4270fd1acb62e265ffa711b00",
-    "label": "PR 1175 / 933941f3e5",
-    "platform_name": "linux / x86_64",
-    "dataset_type": "broad/v1 + deep/v1",
-    "source": "pr-1175",
-    "source_label": "PR #1175 preview",
-    "links": [
-      {
-        "label": "PR #1175 preview",
-        "href": "https://github.com/mboworks/xff/pull/1175"
-      }
-    ],
-    "binary": {
-      "state": "Not verified",
-      "sha256": "81a3c41d1c021c1108214680a8097315c0be34822d2b175f66a6730655491115",
-      "reason": "Retention verification does not match this measurement."
-    },
-    "date": "2026-12-14T22:06:00Z",
-    "measurement_date": "2026-12-14T22:28:23Z",
-    "backfill": false,
-    "run": 49404642195,
-    "attempt": 1,
-    "report": "previews/1175/49404642195/1/linux/",
-    "figures": "previews/1175/49404642195/1/linux/landscape.json",
-    "identity": "xff benchmarks - Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
-    "platform_details": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43"
-  },
-  {
     "platform": "linux / x86_64",
     "commit": "00d4f84df01e00f1ce2d7c83576ac38b2eb2fb7b",
     "label": "PR #1055 / 00d4f84df0",
