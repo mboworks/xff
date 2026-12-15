@@ -3,6 +3,7 @@
 """Freeze paired production builds and collect the separate extended CI contract."""
 
 import argparse
+import hashlib
 from dataclasses import asdict
 import json
 import os
@@ -13,6 +14,7 @@ import shutil
 import subprocess
 import sys
 
+import benchmark_offline_store as offline
 import benchmark_extended as suite
 import benchmark_extended_build as build
 import benchmark_extended_history as history
@@ -42,7 +44,7 @@ def build_endpoint(repo, root, role, disk_cache, jobs):
     selected = revision(repo)
     build.freeze_build(repo, root / 'binaries' / selected['sha'], selected['sha'], disk_cache, jobs)
     history.freeze(root / (role + '.json'), dict(revision=selected, parent=build.git(repo, 'rev-parse', 'HEAD^1')))
-    if all((root / (side + '.json')).exists() for side in ('head', 'base')):
+    if all(offline.exists(root / (side + '.json')) for side in ('head', 'base')):
         head, base = (records.read(root / (side + '.json')) for side in ('head', 'base'))
         records.require(head['parent'] == base['revision']['sha'], 'baseline must be the first parent')
         history.freeze(root / 'revisions.json', [head['revision'], base['revision']])
@@ -81,6 +83,8 @@ def collect(build_root, root, launcher_path, collection=None, series=None, exist
         tools[name] = {'path': str(path), 'sha256': build.digest(path),
                        'version': subprocess.check_output([str(path), '--version'], text=True).strip()}
     launcher = process_resources.launcher_identity(launcher_path)
+    if origin == 'local' and not (root / 'measurements/contract.json').is_file():
+        offline.initialize(root)
     output = root / 'measurements'
     output.mkdir(parents=True, exist_ok=True)
     controls, control_error = [], None
@@ -96,7 +100,7 @@ def collect(build_root, root, launcher_path, collection=None, series=None, exist
                     'comparison': 'parent', 'python': sys.version,
                     'drivers': {Path(module).name: build.digest(Path(module)) for module in
                                 (__file__, suite.__file__, history.__file__, storage.__file__, process_resources.__file__)},
-                    'build_contract_sha256': build.digest(build_root / 'build-contract.json'),
+                    'build_contract_sha256': hashlib.sha256(offline.read_bytes(build_root / 'build-contract.json')).hexdigest(),
                     'order': 'head cells then identical-parent controls; participant start rotates every round',
                     'output_retention': 'all outputs checked; successful hash/count retained; failed output gzip retained'}
         history.freeze(output / 'contract.json', contract)

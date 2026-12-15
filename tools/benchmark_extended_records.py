@@ -5,7 +5,6 @@
 from dataclasses import asdict
 from datetime import datetime
 from functools import lru_cache
-import gzip
 import hashlib
 import json
 import math
@@ -13,6 +12,7 @@ from pathlib import Path
 import re
 import tempfile
 
+import benchmark_offline_store as offline
 import benchmark_extended as suite
 import benchmark_extended_campaign as campaign
 import benchmark_extended_report as report
@@ -29,7 +29,7 @@ def identity(value):
 
 
 def read(path):
-    return json.loads(path.read_text() if path.exists() else gzip.decompress(path.with_suffix('.json.gz').read_bytes()))
+    return offline.read(path)
 
 
 def digest(path):

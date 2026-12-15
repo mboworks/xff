@@ -9,6 +9,8 @@ from pathlib import Path
 import re
 
 import benchmark_compare
+import benchmark_records
+import benchmark_database_storage as storage
 
 
 def positive_id(value):
@@ -62,6 +64,7 @@ def artifact_platform(name):
 
 def retain(root, raw, source, pull, tested_commit, platform, completed_at, artifact=None):
     """Retain exact artifact bytes and a metadata-enriched record in an immutable location."""
+    root = Path(root)
     if not current_pull(source, pull):
         raise ValueError('PR is closed or its head no longer matches this workflow')
     number = positive_id(pull['number'])
@@ -94,9 +97,10 @@ def retain(root, raw, source, pull, tested_commit, platform, completed_at, artif
             record['artifact']['digest'] = artifact['digest']
     destination = Path(root) / 'previews' / str(number) / str(run) / str(attempt) / platform
     normalized = json.dumps(record, indent=2, allow_nan=False) + '\n'
+    storage.expand(root, (destination.relative_to(root).as_posix() + '/',))
     if destination.exists():
-        if ((destination / 'artifact.json').read_bytes() != raw or
-                (destination / 'report.json').read_text() != normalized):
+        if (benchmark_records.read_bytes(destination / 'artifact.json') != raw or
+                benchmark_records.read_bytes(destination / 'report.json').decode() != normalized):
             raise ValueError('an existing preview run attempt cannot change')
         return destination
     destination.mkdir(parents=True)
@@ -107,10 +111,14 @@ def retain(root, raw, source, pull, tested_commit, platform, completed_at, artif
 
 def selected(root, pulls):
     """Expose only the newest compatible artifact for each current PR head/platform."""
+    root = Path(root)
     by_number = {pull['number']: pull for pull in pulls if pull.get('state') == 'open'}
     result = {}
-    for path in Path(root).glob('previews/*/*/*/*/report.json'):
-        record = json.loads(path.read_text())
+    storage.expand(root, ('previews/',))
+    paths = {*Path(root).glob('previews/*/*/*/*/report.json'),
+             *(path.with_suffix('') for path in Path(root).glob('previews/*/*/*/*/report.json.gz'))}
+    for path in sorted(paths):
+        record = benchmark_records.read(path)
         pull = by_number.get(record['pull_number'])
         if not pull or pull['head']['sha'] != record['branch_head']:
             continue

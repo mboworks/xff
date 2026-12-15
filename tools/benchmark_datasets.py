@@ -43,6 +43,7 @@ def recipe(report, local_contract=None):
 
 
 def build_catalog(root):
+    records.benchmark_database_storage.expand(root, ('runs/', 'backfills/', 'local/', 'extended/views/'))
     paths = {*records.run_paths(root), *root.glob('backfills/*/*/*/*/report.json'),
              *root.glob('local/*/*/*/report.json'), *root.glob('extended/views/*/*/report.json')}
     paths.update(path.with_suffix('') for pattern in ('backfills/*/*/*/*/report.json.gz', 'local/*/*/*/report.json.gz',

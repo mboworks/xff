@@ -32,6 +32,18 @@ must never replace a CI series, and different CPU allocations must not be pooled
 into equivalence. The collection command records this intent. After a complete successful CI
 campaign, the trusted publisher validates and imports the whole campaign before selecting any replacements.
 
+## Local measurement storage
+
+New automatic collections use one `measurements.sqlite` below `--root`, shared by their local
+batches. Standalone batches use one database in `--output`. Frozen plans, revision status and
+raw reports are SQLite records rather than loose JSON/HTML reports. Build logs, executables and
+build proof sidecars remain regular files. Existing JSON batches remain readable; no existing
+measurements need collecting again for this storage change.
+
+Upload stages validated measurements as compressed SQLite imports, which the publisher merges
+into the matching per-series aggregate. It preserves original document hashes and raw timing
+samples. See [offline collection, preview and verified publication](benchmark-series-databases.md#offline-sqlite-collection-and-import).
+
 ## Automatic local backfill
 
 Use the local benchmark command to discover this machine's existing measurements and fill gaps:
@@ -354,7 +366,7 @@ The equivalent manual procedure uses a separate checkout of the `coverage-pages`
 ```sh
 python3 tools/benchmark_local.py --batch="$HOME/xff-benchmarks/macos-m5-pro" \
   --root=/path/to/pages-checkout/benchmarks
-git -C /path/to/pages-checkout add benchmarks/local
+git -C /path/to/pages-checkout add benchmarks/imports
 git -C /path/to/pages-checkout commit -m "benchmarks: retain completed local series"
 git -C /path/to/pages-checkout push origin HEAD:coverage-pages
 gh workflow run benchmark_pages.yml --repo mboworks/xff --ref main
@@ -364,7 +376,8 @@ The importer validates every completed revision, allocation, task, participant a
 anything. Failed, pending, or unattempted revisions (absent from `status.json`) do not prevent completed
 observations from being retained. Status entries outside the planned revision set are rejected. It preserves
 raw reports and the frozen host/build contract under
-`local/SERIES/BATCH_ID/`. Re-importing identical observations is harmless; changing an existing
+`local/SERIES/BATCH_ID/` inside the aggregate. New uploads stage only SQLite imports under
+`imports/`; canonical JSON is restored only for private publisher work. Re-importing identical observations is harmless; changing an existing
 batch fails. Binaries, source checkouts and build logs are not uploaded. There is no automatic
 upload from the measurement machine.
 

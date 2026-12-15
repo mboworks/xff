@@ -263,7 +263,7 @@ def render_site(root, pulls, repository, baselines=None):
     selected = {}
     local_rows = []
     for path in benchmark_records.paths(root):
-        record = json.loads(path.read_text())
+        record = benchmark_records.read(path)
         if benchmark_records.is_local(record):
             relative = path.parent.relative_to(root).as_posix()
             (path.parent / "index.html").write_text(render_report(record, "../" * len(path.parent.relative_to(root).parts)))
@@ -295,7 +295,7 @@ def render_site(root, pulls, repository, baselines=None):
         replacement = replacements.get((recorded_platform(record), record['head']))
         if phase != 'pre-merge' and replacement is not None and replacement != path:
             path = replacement
-            record = json.loads(path.read_text())
+            record = benchmark_records.read(path)
         rank = (reference, benchmark_records.preference(record))
         if key not in selected or rank > selected[key][0]:
             selected[key] = (rank, reference, path, record)
@@ -326,17 +326,22 @@ def render_site(root, pulls, repository, baselines=None):
                  ''.join(row for _, row in sorted(local_rows, reverse=True)) + '</table>' if local_rows else ''))
 
 
-def reference_pages(root, pulls, repository_path, repository="mboworks/xff", baselines=None):
-    """Resolve stable PR/tag URLs without inventing measurements or rerunning them."""
+def prepare_reports(root, baselines=None):
+    """Regenerate disposable report pages from original observations after SQLite restore."""
     records = []
     for path in benchmark_records.paths(root):
-        record = json.loads(path.read_text())
+        record = benchmark_records.read(path)
         if benchmark_records.is_local(record):
             continue
-        source = record["source"]
         records.append((record, path.parent.relative_to(root).as_posix()))
         (path.parent / "index.html").write_text(render_report(
             record, "../" * len(path.parent.relative_to(root).parts), (baselines or {}).get(path)))
+    return records
+
+
+def reference_pages(root, pulls, repository_path, repository="mboworks/xff", baselines=None):
+    """Resolve stable PR/tag URLs without inventing measurements or rerunning them."""
+    records = prepare_reports(root, baselines)
     tags = subprocess.check_output(
         ["git", "-C", str(repository_path), "tag", "--list", "v*"], text=True).splitlines()
     references = {}
@@ -438,7 +443,7 @@ def main():
         args.root.mkdir(parents=True, exist_ok=True)
         if args.action == "publish":
             source = json.loads(args.source.read_text())
-            record = json.loads(args.report.read_text())
+            record = benchmark_records.read(args.report)
             retain(args.root, record, source)
         pages = json.loads(args.pulls.read_text())
         pulls = [pull for group in pages for pull in group] if pages and isinstance(pages[0], list) else pages

@@ -20,6 +20,20 @@ import benchmark_backfill as backfill
 
 
 class BenchmarkBackfillTest(unittest.TestCase):
+    def test_only_build_sidecars_bypass_a_shared_offline_database(self):
+        import benchmark_offline_store as offline
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory) / 'binaries'
+            offline.initialize(root)
+            report = root / 'batch' / 'report.json'
+            backfill.write_json(report, {'measurement': 1})
+            self.assertFalse(report.exists())
+            self.assertEqual(offline.read(report), {'measurement': 1})
+            sidecar = root / 'batch' / 'binaries' / ('a' * 40) / 'build.json'
+            sidecar.parent.mkdir(parents=True)
+            backfill.write_json(sidecar, {'sha256': 'binary'})
+            self.assertEqual(json.loads(sidecar.read_text()), {'sha256': 'binary'})
+
     def test_resource_launcher_is_frozen_in_the_environment_and_hash_drift_stops_resume(self):
         identity = {'path': '/native-launcher', 'sha256': 'a' * 64,
                     'memory_method': 'native fork/wait4 v1', 'wall_method': 'native boundary included'}

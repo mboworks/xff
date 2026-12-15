@@ -76,7 +76,7 @@ class BenchmarkExtendedCiTest(unittest.TestCase):
         self.assertEqual(len(value['controls']), len(self.fixture.cases))
         self.assertEqual(self.calls, len(self.fixture.cases) * 30 * 2)
         self.assertEqual(value['controls'][0]['revision'], value['contract']['anchor'])
-        self.assertTrue((self.root / 'observation.json').exists())
+        self.assertTrue(ci.offline.exists(self.root / 'observation.json'))
         self.assertEqual(ci.records.read(self.root / 'measurements/progress.json')['state'], 'complete')
 
     def test_control_failure_retains_complete_head_and_failed_attempt_diagnostics(self):
@@ -87,15 +87,15 @@ class BenchmarkExtendedCiTest(unittest.TestCase):
         ci.records.validate(value)
         self.assertEqual(value['controls'], [])
         self.assertIn('synthetic failed output', value['control_error'])
-        self.assertTrue(list((self.root / 'measurements/cells').glob('**/failure.json')))
+        self.assertTrue(ci.offline.glob(self.root / 'measurements/cells', '**/failure.json'))
         self.assertEqual(ci.records.read(self.root / 'measurements/progress.json')['state'], 'head-complete-controls-failed')
 
     def test_head_failure_never_creates_publishable_observation(self):
         self.fail_at = 1
         with self.assertRaisesRegex(ValueError, 'synthetic failed output'):
             self.collect()
-        self.assertFalse((self.root / 'observation.json').exists())
-        self.assertTrue((self.root / 'storage-release.json').exists())
+        self.assertFalse(ci.offline.exists(self.root / 'observation.json'))
+        self.assertTrue(ci.offline.exists(self.root / 'storage-release.json'))
 
     def test_ci_control_failure_retains_head_with_explicit_error_and_valid_workflow_binding(self):
         self.fail_at = len(self.fixture.cases) * 30 + 1
@@ -112,8 +112,8 @@ class BenchmarkExtendedCiTest(unittest.TestCase):
         self.mutate_at = len(self.fixture.cases) * 30 * 2
         with self.assertRaisesRegex(ValueError, 'reference executable changed'):
             self.collect()
-        self.assertFalse((self.root / 'observation.json').exists())
-        self.assertTrue((self.root / 'measurements/invalid.json').exists())
+        self.assertFalse(ci.offline.exists(self.root / 'observation.json'))
+        self.assertTrue(ci.offline.exists(self.root / 'measurements/invalid.json'))
 
     def test_ci_cannot_reuse_a_local_fixture_or_measure_a_different_head(self):
         collection = self.fixture.record(origin='ci', comparison='parent')['collection']

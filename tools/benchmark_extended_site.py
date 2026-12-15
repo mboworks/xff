@@ -3,6 +3,7 @@
 """Import measured extended history and expose it in the existing benchmark viewer."""
 
 import argparse
+import hashlib
 from datetime import datetime, timezone
 import html
 import json
@@ -10,6 +11,8 @@ import os
 from pathlib import Path
 import re
 
+import benchmark_database_storage as storage
+import benchmark_offline_store as offline
 import benchmark_datasets
 import benchmark_extended as suite
 import benchmark_extended_records as records
@@ -20,7 +23,7 @@ import benchmark_normalization
 
 
 def import_campaign(campaign, builds_root, root, series, platform, machine):
-    records.require(not (campaign / 'invalid.json').exists(), 'campaign integrity check failed')
+    records.require(not offline.exists(campaign / 'invalid.json'), 'campaign integrity check failed')
     progress = records.read(campaign / 'progress.json')
     records.require(progress['state'] == 'complete' and progress['completed'] == progress['total'],
                     'campaign is incomplete')
@@ -37,7 +40,12 @@ def import_campaign(campaign, builds_root, root, series, platform, machine):
         record = records.make_record(contract, revision, rows, builds, platform, machine, series, 'fixed-anchor',
                                      retention_reference=str(builds_root / 'binaries' / revision['sha'] / 'xff_full')
                                      + ' (original retained production executable)')
-        path = records.retain(root, record)
+        canonical = 'extended/observations/' + record['identity'] + '/report.json'
+        parts = ['Local', record['series'], platform, machine, record['contract']['recipe']]
+        key = hashlib.sha256(json.dumps(parts, ensure_ascii=False,
+                    separators=(',', ':'), allow_nan=False).encode()).hexdigest()[:20]
+        path = offline.package(root, {canonical: (json.dumps(record, allow_nan=False) + '\n').encode()},
+                               key, ' / '.join(parts))
         result.append(path)
         print(f'IMPORTED {len(result)}/{len(contract["revisions"])} {revision["sha"]} {path}', flush=True)
     return result
@@ -54,6 +62,7 @@ def descriptor(record, view):
 
 
 def retained(root):
+    storage.expand(root, ('extended/observations/',))
     paths = {*root.glob('extended/observations/*/report.json'),
              *(path.with_suffix('') for path in root.glob('extended/observations/*/report.json.gz'))}
     selected = {}
@@ -83,6 +92,7 @@ def retained(root):
 
 
 def publish(root, repository='mboworks/xff'):
+    storage.expand(root)
     selected = retained(root)
     catalog_path = root / 'catalog.json'
     catalog = benchmark_history_views.original_catalog(records.read(catalog_path)) if catalog_path.exists() else []

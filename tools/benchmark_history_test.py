@@ -218,6 +218,7 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertIn("retention-days: 30", shard_action)
         self.assertIn("shard: [0, 1, 2]", measure)
         self.assertIn("fail-fast: false", measure)
+
         self.assertIn("--adaptive --count=5", measure)
         self.assertIn("--partition=samples --repetitions=15 --keep=15", measure)
         self.assertIn("--shard-plan=benchmark-plan.json", shard_action)
@@ -225,6 +226,50 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertIn("--merge-adaptive-directory=candidate-shards", measure)
         self.assertNotIn('shards/*/*.json', measure)
         self.assertIn("git -C site add --all", publish)
+
+    def test_disposable_pages_regenerate_from_packed_observations_without_mutating_them(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            history.retain(root, record(), source(event='push'))
+            report = root / 'runs/1/1/report.json'
+            original = report.read_bytes()
+            packed = report.with_suffix('.json.gz')
+            payload = gzip.compress(original)
+            packed.write_bytes(payload)
+            report.unlink()
+            page = report.with_name('index.html')
+            page.unlink(missing_ok=True)
+            prepared = history.prepare_reports(root)
+            self.assertEqual(len(prepared), 1)
+            self.assertTrue(page.is_file())
+            self.assertFalse(report.exists())
+            self.assertEqual(packed.read_bytes(), payload)
+
+    def test_database_publication_verifies_remote_before_removing_old_backups(self):
+        workflow = repository_file('.github/workflows/benchmark_pages.yml').read_text()
+        pack = workflow.index('benchmark_database.py --root=site/benchmarks')
+        push = workflow.index('python3 source/tools/publish_site.py --repo=site', pack)
+        verify = workflow.index('benchmark_database_update.py verify-pushed', push)
+        prune = workflow.index('benchmark_database_update.py prune', verify)
+        cleanup_push = workflow.index('python3 source/tools/publish_site.py --repo=site', prune)
+        self.assertEqual(sorted((pack, push, verify, prune, cleanup_push)),
+                         [pack, push, verify, prune, cleanup_push])
+        self.assertIn('--defer-cleanup', workflow[pack:push])
+        self.assertIn('name: Retain benchmark database verification\n        if: always()', workflow)
+        self.assertIn('benchmark-update-verification.json', workflow)
+
+    def test_pages_waits_for_a_unique_uploaded_artifact_before_deployment(self):
+        workflow = repository_file('.github/workflows/pages_deploy.yml').read_text()
+        upload = workflow.index('uses: actions/upload-pages-artifact@')
+        wait = workflow.index('name: Wait for the uploaded Pages artifact', upload)
+        deploy = workflow.index('uses: actions/deploy-pages@', wait)
+        self.assertEqual(sorted((upload, wait, deploy)), [upload, wait, deploy])
+        guard = workflow[wait:deploy]
+        self.assertIn('for delay in 15 30 60', guard)
+        self.assertIn('gh api --paginate --slurp', guard)
+        self.assertIn('.expired == false', guard)
+        self.assertIn('length == 1', guard)
+        self.assertIn('exit 1', guard)
 
     def test_full_suite_runs_independently_of_paired_measurements(self):
         workflow = repository_file('.github/workflows/benchmarks.yml').read_text()

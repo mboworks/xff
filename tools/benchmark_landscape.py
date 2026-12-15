@@ -617,8 +617,8 @@ def publish(root, javascript, previews=(), incremental=False, repository='mbowor
                if incremental else [])
     links_path = root / 'version-links.json'
     version_links = json.loads(links_path.read_text()) if links_path.exists() else {}
-    records = [(path, json.loads(path.read_text())) for path in benchmark_records.paths(root)]
-    preview_records = [(path, json.loads(path.read_text())) for path in previews]
+    records = [(path, benchmark_records.read(path)) for path in benchmark_records.paths(root)]
+    preview_records = [(path, benchmark_records.read(path)) for path in previews]
     windows = benchmark_normalization.reference_windows([(path.relative_to(root).as_posix(), record)
                                                         for path, record in [*records, *preview_records]])
     task_orders = history_task_orders([(path.relative_to(root).as_posix(), record)
@@ -720,7 +720,7 @@ def main():
         return
     if args.report is None or args.output is None:
         parser.error('report and --output are required without --site-root')
-    data = json.loads(args.report.read_text())
+    data = benchmark_records.read(args.report)
     report = data.get('tool_comparisons', data)
     args.output.write_text(render(report, args.renderer_js.read_text()), encoding='utf-8')
     print(args.output)

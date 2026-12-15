@@ -15,6 +15,7 @@ import random
 import shutil
 import statistics
 
+import benchmark_offline_store as offline
 import benchmark_extended as suite
 import benchmark_landscape as landscape
 import benchmark_matrix as matrix
@@ -241,12 +242,12 @@ def main():
     parser.add_argument('--allow-partial', action='store_true')
     args = parser.parse_args()
     root = args.campaign
-    if (root / 'invalid.json').exists():
+    if offline.exists(root / 'invalid.json'):
         raise ValueError('campaign identity verification failed')
-    progress = json.loads((root / 'progress.json').read_text())
+    progress = offline.read(root / 'progress.json')
     if not args.allow_partial and progress['state'] != 'complete':
         raise ValueError('measurement campaign is not complete')
-    contract = json.loads((root / 'contract.json').read_text())
+    contract = offline.read(root / 'contract.json')
     output = args.output
     output.mkdir(parents=True, exist_ok=True)
     rows, revisions = [], []
@@ -254,9 +255,9 @@ def main():
         cells = []
         for case in contract['cases']:
             path = root / 'cells' / revision['sha'] / suite.Case(**case).key / 'complete.json'
-            if not path.exists() and args.allow_partial:
+            if not offline.exists(path) and args.allow_partial:
                 continue
-            row = json.loads(path.read_text())
+            row = offline.read(path)
             if row['case'] != case or row['revision'] != revision or row['anchor'] != contract['anchor']:
                 raise ValueError('cell provenance differs from campaign contract')
             rows.append(summarize_cell(row, contract))
@@ -289,7 +290,7 @@ def main():
                'interval': '95% paired-round bootstrap geometric ratio; within-cell variability only',
                'task_summary': 'Geometric means equally weight all declared shape/worker combinations; incomplete groups are omitted.',
                'current_reference_summary': 'Fixed-current/reference ratios across historical blocks; p10/p90 describe observed spread, not independent-machine confidence.',
-               'contract_sha256': hashlib.sha256((root / 'contract.json').read_bytes()).hexdigest(),
+               'contract_sha256': hashlib.sha256(offline.read_bytes(root / 'contract.json')).hexdigest(),
                'endpoints': endpoint_summaries(rows, contract)}
     (output / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
     if args.renderer_js and revisions:

@@ -6,6 +6,7 @@ import json
 from contextlib import closing
 import argparse
 import sqlite3
+import subprocess
 import unittest
 from unittest import mock
 
@@ -18,6 +19,8 @@ import benchmark_extended_campaign as campaign
 import benchmark_discovery as discovery
 import io
 import shutil
+import benchmark_offline_store as offline
+import benchmark_database_update as update
 from benchmark_extended_test_support import ExtendedFixture
 
 
@@ -64,6 +67,160 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         storage.expand(self.root)
         self.assertEqual(self.original.read_bytes(), original)
         self.assertEqual(sidecar.read_bytes(), proof)
+
+    def test_offline_database_documents_merge_directly_and_survive_republication(self):
+        first = database.publish(self.root, self.renderer)
+        revision = self.fixture.revisions[1]
+        record = records.make_record(self.fixture.contract, revision, self.fixture.rows(revision),
+                                     self.fixture.builds, 'linux', 'x86_64', 'synthetic-only', 'fixed-anchor')
+        name = 'extended/observations/' + record['identity'] + '/report.json'
+        original = (json.dumps(record, allow_nan=False) + '\n').encode()
+        series, label = database.identity(record)
+        package = offline.package(self.root, {name: original}, series, label)
+        self.assertFalse((self.root / name).exists())
+        site.publish(self.root)
+        latest = database.publish(self.root, self.renderer)
+        self.assertEqual(len(latest['catalog']), len(first['catalog']) + 2)
+        self.assertFalse(package.exists())
+        restored = self.fixture.root / 'offline-merged.sqlite'
+        storage.unpack(self.root, latest['series'][0], restored)
+        with closing(sqlite3.connect(restored)) as db:
+            row = db.execute('SELECT documents.id,original_bytes,payload FROM files JOIN documents '
+                             'ON document=documents.id WHERE path=?', (name,)).fetchone()
+            self.assertEqual(row[0], storage.digest(original))
+            self.assertEqual(storage.decompress(row[2], row[1]), original)
+        offline.package(self.root, {name: original}, series, label)
+        site.publish(self.root)
+        repeated = database.publish(self.root, self.renderer)
+        self.assertEqual(latest['series'][0]['sha256'], repeated['series'][0]['sha256'])
+
+    def test_loss_of_prior_evidence_blocks_activation_and_preserves_current_database(self):
+        sidecar = self.original.with_name('proof.json')
+        sidecar.write_bytes(b'{"original-proof":true}\n')
+        proof = storage.digest(sidecar.read_bytes())
+        first = database.publish(self.root, self.renderer)
+        before = (self.root / storage.MANIFEST).read_bytes()
+        transport = {name: (self.root / name).read_bytes() for series in first['series']
+                     for name in storage.transport_files(series)}
+        original = database.Builder.enrich_evidence
+
+        def lose_proof(builder):
+            original(builder)
+            for db in builder.connections.values():
+                db.execute('DELETE FROM files WHERE document=?', (proof,))
+                db.execute('DELETE FROM paths WHERE document=?', (proof,))
+                db.execute('DELETE FROM documents WHERE id=?', (proof,))
+            builder.changed.update(builder.connections)
+
+        with mock.patch.object(database.Builder, 'enrich_evidence', lose_proof):
+            with self.assertRaisesRegex(ValueError, 'lose original evidence'):
+                database.publish(self.root, self.renderer)
+        self.assertEqual((self.root / storage.MANIFEST).read_bytes(), before)
+        self.assertEqual({name: (self.root / name).read_bytes() for name in transport}, transport)
+
+    def test_older_backups_are_retained_until_updated_copy_is_published_and_cleanup_requested(self):
+        database.publish(self.root, self.renderer)
+        for generation in range(3):
+            storage.expand(self.root)
+            self.original.with_name('proof.json').write_text(json.dumps({'generation': generation}))
+            latest = database.publish(self.root, self.renderer, defer_cleanup=True)
+        self.assertGreater(len(list((self.root / 'data').glob('*.sqlite.zst'))), 2)
+        self.assertEqual(len(latest['series'][0]['generations']), 1)
+        update.prune(self.root)
+        self.assertEqual(len(list((self.root / 'data').glob('*.sqlite.zst'))), 2)
+        previous = latest['series'][0]['generations'][0]
+        storage.unpack(self.root, previous, self.fixture.root / 'rollback.sqlite')
+
+    def test_invalid_backup_stops_before_an_updated_copy_is_created(self):
+        first = database.publish(self.root, self.renderer)
+        before = (self.root / storage.MANIFEST).read_bytes()
+        original = update.shutil.copyfile
+
+        def corrupt(source, target):
+            original(source, target)
+            if str(target).endswith('.sqlite.zst'):
+                target.write_bytes(b'corrupted backup')
+
+        with mock.patch.object(update.shutil, 'copyfile', corrupt):
+            with self.assertRaisesRegex(ValueError, 'backup copy differs'):
+                database.publish(self.root, self.renderer)
+        self.assertEqual((self.root / storage.MANIFEST).read_bytes(), before)
+        storage.unpack(self.root, first['series'][0], self.fixture.root / 'unchanged.sqlite')
+
+    def test_verification_receipt_requires_matching_remote_commit_before_backup_cleanup(self):
+        report = self.fixture.root / 'verification.json'
+        database.publish(self.root, self.renderer, defer_cleanup=True, verification_report=report)
+        receipt = json.loads(report.read_text())
+        self.assertEqual(receipt['status'], 'PASS')
+        self.assertEqual(receipt['backup']['status'], 'PASS')
+        with mock.patch.object(subprocess, 'check_output', side_effect=['a' * 40, 'b' * 40 + '\tref\n']):
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                update.verify_pushed(self.root, report)
+        self.assertEqual(json.loads(report.read_text())['status'], 'PASS')
+        with mock.patch.object(subprocess, 'check_output', side_effect=['a' * 40, 'a' * 40 + '\tref\n']):
+            update.verify_pushed(self.root, report)
+        self.assertEqual(json.loads(report.read_text())['status'], 'PUBLISHED_VERIFIED')
+
+    def test_transport_checksum_failure_prevents_database_opening(self):
+        manifest = database.publish(self.root, self.renderer)
+        invalid = dict(manifest['series'][0], compressed_sha256='0' * 64)
+        with self.assertRaisesRegex(ValueError, 'transport checksum'):
+            storage.unpack(self.root, invalid, self.fixture.root / 'should-not-open.sqlite')
+
+    def test_released_scratch_inputs_restore_after_failure_and_new_inputs_are_preserved(self):
+        database.publish(self.root, self.renderer)
+        storage.expand(self.root)
+        original = self.original.read_bytes()
+        pending = self.original.with_name('new-proof.json')
+        pending.write_bytes(b'{"new":"not in the current database"}\n')
+        backup = update.Backup(self.root, self.fixture.root / 'scratch-backup')
+        self.assertGreater(backup.discard_restored(self.root), 0)
+        self.assertFalse(self.original.exists())
+        self.assertEqual(pending.read_bytes(), b'{"new":"not in the current database"}\n')
+        storage.expand(self.root)
+        self.assertEqual(self.original.read_bytes(), original)
+
+    def test_standalone_reader_restores_requested_original_without_an_explicit_expand(self):
+        original = self.original.read_bytes()
+        database.publish(self.root, self.renderer)
+        self.assertFalse(self.original.exists())
+        self.assertEqual(records.read(self.original), json.loads(original))
+        self.assertEqual(self.original.read_bytes(), original)
+
+    def test_changed_active_measurement_is_rejected_even_when_old_bytes_are_retained(self):
+        database.publish(self.root, self.renderer)
+        before = (self.root / storage.MANIFEST).read_bytes()
+        archive = database.Builder.archive_inputs
+
+        def alter_measurement(builder, root):
+            original = records.read(self.original)
+            original['rows'][0]['samples'][0]['elapsed_seconds'] *= 2
+            self.original.write_text(json.dumps(original, allow_nan=False) + '\n')
+            archive(builder, root)
+
+        with mock.patch.object(database.Builder, 'archive_inputs', alter_measurement):
+            with self.assertRaisesRegex(ValueError, 'alter an existing measurement'):
+                database.publish(self.root, self.renderer)
+        self.assertEqual((self.root / storage.MANIFEST).read_bytes(), before)
+
+    def test_partial_local_completion_merges_and_keeps_both_original_checkpoints(self):
+        first = database.publish(self.root, self.renderer)
+        series = first['series'][0]
+        name = 'local/host/' + 'b' * 64 + '/status.json'
+        checkpoints = [json.dumps({'a' * 40: {'status': 'complete'}, 'c' * 40: {'status': 'build-failed'}}).encode(),
+                       json.dumps({'a' * 40: {'status': 'build-failed'}, 'c' * 40: {'status': 'complete'}}).encode()]
+        for value in checkpoints:
+            offline.package(self.root, {name: value}, series['id'], series['label'])
+            site.publish(self.root)
+            latest = database.publish(self.root, self.renderer)
+        sql = self.fixture.root / 'completion.sqlite'
+        storage.unpack(self.root, latest['series'][0], sql)
+        with closing(sqlite3.connect(sql)) as db:
+            preserved = {sha for (sha,) in db.execute('SELECT document FROM paths WHERE path=?', (name,))}
+            self.assertTrue({storage.digest(value) for value in checkpoints} <= preserved)
+        storage.expand(self.root)
+        completed = records.read(self.root / name)
+        self.assertEqual({state['status'] for state in completed.values()}, {'complete'})
 
     def test_duplicate_views_share_canonical_document_and_query_rows(self):
         manifest = database.publish(self.root, self.renderer)

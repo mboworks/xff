@@ -26,6 +26,7 @@ import benchmark_overview as overview
 import benchmark_records as records
 import site_storage
 import benchmark_database_storage as storage
+import benchmark_database_update as update
 
 
 def encoded(value):
@@ -87,7 +88,8 @@ class Builder:
         self.output, self.state = output, state
         output.mkdir(parents=True, exist_ok=True)
         state.mkdir(parents=True, exist_ok=True)
-        self.previous = storage.read_manifest(output) or {}
+        self.backup = update.Backup(output, state / 'backup')
+        self.previous = self.backup.manifest or {}
         self.connections, self.labels, self.changed = {}, {}, set()
         self.navigation = {
             (r["platform"], r.get("source", "merged"), r["commit"]): r
@@ -115,7 +117,7 @@ class Builder:
             path = self.state / (series + ".sqlite")
             old = next((item for item in self.previous.get("series", []) if item["id"] == series), None)
             if not path.exists() and old:
-                storage.unpack(self.output, old, path)
+                self.backup.working_copy(old, path)
             # The working copy is the latest complete aggregate. New imports merge
             # into it transactionally; original documents and old report IDs remain.
             db = sqlite3.connect(path)
@@ -163,6 +165,63 @@ class Builder:
         )
         self.owners[path.relative_to(root).as_posix()] = series
         return sha
+
+    def merge_inputs(self, root):
+        """Copy verified offline documents directly into their per-series aggregate."""
+        self.imports = storage.import_roots(root)
+        for package in self.imports:
+            manifest = storage.read_manifest(package)
+            for item in manifest['series']:
+                source = self.state / ('import-' + package.name + '.sqlite')
+                storage.unpack(package, item, source)
+                with closing(sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True)) as incoming:
+                    if incoming.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+                        raise ValueError('offline import SQLite integrity failure')
+                    indexes = dict(incoming.execute('SELECT path,document FROM files'))
+                    if indexes != manifest['offline_import']:
+                        raise ValueError('offline import file index changed')
+                    target = self.db(item['id'], item['label'])
+                    for sha, size, payload in incoming.execute('SELECT id,original_bytes,payload FROM documents'):
+                        original = storage.decompress(payload, size)
+                        if len(original) != size or digest(original) != sha:
+                            raise ValueError('offline import document checksum changed')
+                        if target.execute('SELECT 1 FROM documents WHERE id=?', (sha,)).fetchone() is None:
+                            target.execute('INSERT INTO documents VALUES(?,?,?)', (sha, size, payload))
+                            self.changed.add(item['id'])
+                    for path, sha in indexes.items():
+                        storage.relative(path)
+                        previous = target.execute('SELECT document FROM files WHERE path=?', (path,)).fetchone()
+                        selected = sha
+                        if previous is not None and previous != (sha,):
+                            before_row = target.execute('SELECT original_bytes,payload FROM documents WHERE id=?', previous).fetchone()
+                            incoming_row = target.execute('SELECT original_bytes,payload FROM documents WHERE id=?', (sha,)).fetchone()
+                            merged = storage.merge_progress(path, storage.decompress(before_row[1], before_row[0]),
+                                                            storage.decompress(incoming_row[1], incoming_row[0]))
+                            if merged is None:
+                                raise ValueError('offline import conflicts with retained input: ' + path)
+                            selected = digest(merged)
+                            derived_document = target.execute('INSERT OR IGNORE INTO documents VALUES(?,?,?)',
+                                           (selected, len(merged), storage.compress(merged))).rowcount
+                            if previous != (selected,):
+                                target.execute('INSERT OR REPLACE INTO files VALUES(?,?)', (path, selected))
+                            derived_path = target.execute('INSERT OR IGNORE INTO paths VALUES(?,?,?)',
+                                           ('retained-benchmarks', path, selected)).rowcount
+                            if derived_document or derived_path or previous != (selected,):
+                                self.changed.add(item['id'])
+                        added_file = target.execute('INSERT OR IGNORE INTO files VALUES(?,?)', (path, sha)).rowcount
+                        added_path = target.execute('INSERT OR IGNORE INTO paths VALUES(?,?,?)',
+                                                    ('retained-benchmarks', path, sha)).rowcount
+                        self.owners[path] = item['id']
+                        if added_file or added_path:
+                            self.changed.add(item['id'])
+                    target.commit()
+                source.unlink()
+
+        if self.backup.manifest is None:
+            for name in self.backup.legacy:
+                if name.startswith('local/') and name.endswith('/status.json') and name in self.owners:
+                    series = self.owners[name]
+                    self.document(series, self.labels[series], self.backup.directory, self.backup.directory / name)
 
     def source(self, root):
         started = time.monotonic()
@@ -353,7 +412,7 @@ class Builder:
             if (
                 not path.is_file()
                 or path.name == storage.MANIFEST
-                or "data" == path.relative_to(root).parts[0]
+                or path.relative_to(root).parts[0] in ("data", "imports")
             ):
                 continue
             if not (path.name.endswith(".json") or path.name.endswith(".json.gz")) or path.name.startswith(
@@ -454,18 +513,6 @@ class Builder:
         for series in series_meta.values():
             for generation in [series, *series.get("generations", [])]:
                 storage.retain_transport(self.output, generation)
-        allowed = {
-            name
-            for s in series_meta.values()
-            for g in [s, *s.get("generations", [])]
-            for name in storage.transport_files(g)
-        }
-        for p in (self.output / "data").glob("*.sqlite.*"):
-            if (
-                re.fullmatch(r"[0-9a-f]{20}-[0-9a-f]{16}\.sqlite\.zst(?:\.part[0-9]{3})?(?:\.tmp)?", p.name)
-                and p.relative_to(self.output).as_posix() not in allowed
-            ):
-                p.unlink()
         aliases = dict(self.previous.get("aliases", {}))
         for series in series_meta:
             with closing(sqlite3.connect(self.state / (series + ".sqlite"))) as db:
@@ -481,6 +528,7 @@ class Builder:
         manifest = dict(
             schema=1,
             format="sqlite-zstd",
+            capabilities={"offline_sqlite_imports": 1},
             sources=sources,
             aliases=aliases,
             series=list(series_meta.values()),
@@ -495,6 +543,9 @@ class Builder:
             ),
             files=sum(p.is_file() for p in self.output.rglob("*")),
         )
+        # The old aggregates remain intact until the independently updated copy
+        # passes transport, SQLite, original-byte and historical-association checks.
+        self.verification = self.backup.verify(self.output, manifest, self.state)
         # Expose the new manifest only after every referenced immutable file exists.
         temporary = self.output / (storage.MANIFEST + ".tmp")
         temporary.write_text(encoded(manifest) + "\n")
@@ -522,7 +573,7 @@ class Builder:
         )
 
 
-def publish(root, renderer):
+def publish(root, renderer, *, defer_cleanup=False, verification_report=None):
     required = (
         "landscape.js",
         "database-app.js",
@@ -535,14 +586,27 @@ def publish(root, renderer):
     )
     if any(not (renderer / name).is_file() for name in required):
         raise ValueError("build the pinned benchmark renderer before packing databases")
-    storage.expand(root)
+    if verification_report is not None:
+        verification_report = verification_report.resolve()
+        if verification_report.is_relative_to(root.resolve()):
+            raise ValueError('verification report must be outside the public benchmark tree')
+        verification_report.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="xff-database-build-") as temporary:
         builder = Builder(root, Path(temporary))
+        if verification_report is not None:
+            backup = json.loads((builder.backup.directory / 'backup-verification.json').read_text())
+            verification_report.write_text(encoded(dict(status='BACKUP_VERIFIED', backup=backup)) + '\n')
         try:
+            storage.expand(root)
+            builder.merge_inputs(root)
             builder.source(root)
             builder.archive_inputs(root)
             builder.enrich_evidence()
+            builder.backup.discard_restored(root)
             builder.finish()
+            if verification_report is not None:
+                receipt = dict(builder.verification, backup=backup)
+                verification_report.write_text(encoded(receipt) + '\n')
         finally:
             for db in builder.connections.values():
                 db.close()
@@ -579,6 +643,13 @@ def publish(root, renderer):
     manifest = storage.read_manifest(root)
     manifest["storage"]["files"] = sum(path.is_file() for path in root.rglob("*"))
     (root / storage.MANIFEST).write_text(encoded(manifest) + "\n")
+    for package in builder.imports:
+        shutil.rmtree(package)
+    if not defer_cleanup:
+        update.prune(root)
+    manifest = storage.read_manifest(root)
+    manifest["storage"]["files"] = sum(path.is_file() for path in root.rglob("*"))
+    (root / storage.MANIFEST).write_text(encoded(manifest) + "\n")
     return manifest
 
 
@@ -586,8 +657,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, required=True)
     parser.add_argument("--renderer-dir", type=Path, default=HERE / "benchmark_web/dist")
+    parser.add_argument("--defer-cleanup", action="store_true",
+                        help="Keep older backup files until the new retained commit is verified remotely")
+    parser.add_argument("--verification-report", type=Path, help="Write backup and update verification evidence outside the public tree")
     args = parser.parse_args()
-    publish(args.root.resolve(), args.renderer_dir.resolve())
+    publish(args.root.resolve(), args.renderer_dir.resolve(), defer_cleanup=args.defer_cleanup,
+            verification_report=args.verification_report)
 
 
 if __name__ == "__main__":

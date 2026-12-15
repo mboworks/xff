@@ -27,6 +27,7 @@ import benchmark_discovery as discovery
 import benchmark_local as local
 import benchmark_records as records
 import benchmark_database_storage
+import benchmark_offline_store as offline
 
 
 def machine_identity():
@@ -61,10 +62,11 @@ def published_history(args):
         yield None
         return
     paths = batch.git(args.repo, 'ls-tree', '-r', '--name-only', args.history_ref, '--',
-                      'benchmarks/local', 'benchmarks/data', 'benchmarks/database-manifest.json').splitlines()
+                      'benchmarks/local', 'benchmarks/data', 'benchmarks/imports',
+                      'benchmarks/database-manifest.json').splitlines()
     paths = [path for path in paths if path.endswith(('/batch.json', '/status.json', '/report.json', '/report.json.gz',
                                                    '.sqlite.zst', '/database-manifest.json'))
-             or (path.startswith('benchmarks/data/') and '.sqlite.zst.part' in path)]
+             or (path.startswith(('benchmarks/data/', 'benchmarks/imports/')) and '.sqlite.zst.part' in path)]
     with tempfile.TemporaryDirectory(prefix='xff-benchmark-inventory-') as directory:
         root = Path(directory)
         if paths:
@@ -93,7 +95,7 @@ def available_revisions(repo, main_ref):
 
 
 def load_batches(root, history_root):
-    paths = {*root.glob('*/batch.json'), *root.glob('batches/*/batch.json')}
+    paths = {*offline.glob(root, '*/batch.json'), *offline.glob(root, 'batches/*/batch.json')}
     if history_root:
         paths.update(history_root.glob('local/*/*/batch.json'))
     result = []
@@ -340,14 +342,14 @@ def collection_lock(root, machine_id):
 
 
 def upload_batches(root, selections):
-    available = sorted(root.glob('batches/*/batch.json'))
+    available = offline.glob(root, 'batches/*/batch.json')
     result = []
     for selection in selections:
         path = Path(selection).expanduser()
         if path.is_dir():
             path = path / 'batch.json'
         matches = [candidate for candidate in available if candidate.parent.name.startswith(selection)]
-        if path.is_file():
+        if offline.exists(path):
             matches = [path]
         if len(matches) != 1:
             raise ValueError('batch must be a path or unique identity prefix: ' + selection)
@@ -363,7 +365,7 @@ def local_dataset_identity(directory, value, status):
     if not complete:
         return None
     sha = complete[0]
-    report_paths = sorted((directory / 'reports' / sha).glob('benchmark-report-*.json'))
+    report_paths = offline.glob(directory / 'reports' / sha, 'benchmark-report-*.json')
     report_paths.extend(path for path in (directory / sha / 'report.json', directory / sha / 'report.json.gz')
                         if path not in report_paths)
     report_path = next((path for path in report_paths if records.exists(path)), None)
@@ -402,7 +404,7 @@ def upload_candidates(root, pages_root):
         except (OSError, ValueError, KeyError, TypeError):
             continue
     candidates = []
-    for path in sorted(root.glob('batches/*/batch.json')):
+    for path in offline.glob(root, 'batches/*/batch.json'):
         try:
             value = records.read(path)
             contract = value['contract']
@@ -420,7 +422,7 @@ def upload_candidates(root, pages_root):
             present_revisions = tuple(sorted(set(completed_revisions) & published_for_dataset))
             candidates.append(dict(directory=path.parent.resolve(), identity=value['identity'],
                                    series=contract['series'], complete=complete,
-                                   total=len(contract['revisions']), uploaded=destination.exists(),
+                                   total=len(contract['revisions']), uploaded=set(completed_revisions) <= published_by_identity.get(value['identity'], set()),
                                    created=value.get('created_at', ''),
                                    planned_revisions=tuple(revision['sha'] for revision in contract['revisions']),
                                    completed_revisions=completed_revisions,
@@ -545,11 +547,16 @@ def upload(args):
                 else:
                     directories = upload_batches(args.root, args.batch)
                 destinations = [local.retain(checkout / 'benchmarks', directory) for directory in directories]
-            changed = subprocess.run(['git', '-C', str(checkout), 'status', '--porcelain', '--', 'benchmarks/local'],
+            changed = subprocess.run(['git', '-C', str(checkout), 'status', '--porcelain', '--', 'benchmarks/local', 'benchmarks/imports'],
                                      text=True, capture_output=True, check=True).stdout.strip()
             if not changed:
                 print('Selected benchmark observations are already uploaded.')
             else:
+                if benchmark_database_storage.import_roots(checkout / 'benchmarks'):
+                    manifest = benchmark_database_storage.read_manifest(checkout / 'benchmarks')
+                    if (manifest or {}).get('capabilities', {}).get('offline_sqlite_imports') != 1:
+                        raise ValueError('the retained publisher has not enabled offline SQLite imports; '
+                                         'publish with the updated main-branch publisher before uploading')
                 print('Upload completed observations from:')
                 for directory, destination in zip(directories, destinations):
                     print(f'  {directory} -> {destination.relative_to(checkout)}')
@@ -561,7 +568,7 @@ def upload(args):
                     if answer.strip().lower() not in ('y', 'yes'):
                         print('Cancelled; nothing was pushed.')
                         return 0
-                subprocess.run(['git', '-C', str(checkout), 'add', 'benchmarks/local'], check=True)
+                subprocess.run(['git', '-C', str(checkout), 'add', '--all', '--', 'benchmarks'], check=True)
                 subprocess.run(['git', '-C', str(checkout), 'commit', '-m',
                                 'benchmarks: retain completed local observations'], check=True)
                 subprocess.run(['git', '-C', str(checkout), 'push', args.remote, f'HEAD:{args.pages_ref}'], check=True)
@@ -720,11 +727,13 @@ def main(argv=None):
                 return 0
         result = 0
         with collection_lock(args.root, identity):
+            offline.initialize(args.root)
             for plan in plans:
                 if batch.make_contract(plan) != plan.expected_contract:
                     raise ValueError('measurement environment changed after confirmation; run backfill again')
                 result = max(result, batch.run(plan, batch.prepare(plan)))
-        print('Local reports saved. Upload/publication is a separate step; see docs/benchmark-backfill.md.')
+        print(f'Measurements saved in {args.root / offline.NAME}. '
+              'Upload/publication is a separate step; see docs/benchmark-backfill.md.')
         return result
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.error(str(error))

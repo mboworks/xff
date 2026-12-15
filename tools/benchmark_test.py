@@ -512,9 +512,18 @@ class BenchmarkTest(unittest.TestCase):
             staged = []
             def run(command, **kwargs):
                 if command[3:5] == ['worktree', 'add']:
-                    Path(command[6]).mkdir(parents=True)
+                    checkout = Path(command[6])
+                    checkout.mkdir(parents=True)
+                    (checkout / 'benchmarks').mkdir(exist_ok=True)
+                    (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
+                        schema=1, format='sqlite-zstd', series=[], catalog=[],
+                        capabilities=dict(offline_sqlite_imports=1))))
                 if command[3] == 'commit':
-                    batch_path = next((Path(command[2]) / 'benchmarks/local/macos-test').glob('*/batch.json'))
+                    pages = Path(command[2]) / 'benchmarks'
+                    self.assertTrue(list((pages / 'imports').glob('*/database-manifest.json')))
+                    self.assertFalse(list((pages / 'local').glob('**/*.json')))
+                    cli.benchmark_database_storage.expand(pages, ('local/',))
+                    batch_path = next((pages / 'local/macos-test').glob('*/batch.json'))
                     staged.append(json.loads(batch_path.read_text()))
                 return subprocess.CompletedProcess(command, 0, stdout=' M benchmarks/local/data\n')
             with mock.patch.object(cli.subprocess, 'run', side_effect=run) as execute, \
@@ -526,6 +535,26 @@ class BenchmarkTest(unittest.TestCase):
             self.assertEqual(answer.call_count, 1)
             self.assertEqual(json.loads((directory / 'batch.json').read_text()), original)
             self.assertTrue(any(call.args[0][3] == 'push' for call in execute.call_args_list))
+
+    def test_sqlite_upload_rejects_an_older_receiver_before_commit_or_push(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.incomplete_batch(root)
+            args = argparse.Namespace(repo=root, root=root, batch=[], remote='origin', pages_ref='coverage-pages',
+                                      github_repository='owner/repo', publish_ref='main', no_publish=True, yes=False)
+            commands = []
+
+            def run(command, **kwargs):
+                commands.append(command)
+                if command[3:5] == ['worktree', 'add']:
+                    Path(command[6]).mkdir(parents=True)
+                return subprocess.CompletedProcess(command, 0, stdout='?? benchmarks/imports/data\n')
+
+            with mock.patch.object(cli.subprocess, 'run', side_effect=run), \
+                    mock.patch('builtins.input', return_value='a'), contextlib.redirect_stdout(io.StringIO()):
+                with self.assertRaisesRegex(ValueError, 'publisher has not enabled offline SQLite imports'):
+                    cli.upload(args)
+            self.assertFalse(any('commit' in command or 'push' in command for command in commands))
 
     def test_upload_requires_confirmation_before_commit_and_push(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -539,7 +568,12 @@ class BenchmarkTest(unittest.TestCase):
                                       no_publish=False, yes=False)
             def run(command, **kwargs):
                 if command[3:5] == ['worktree', 'add']:
-                    Path(command[6]).mkdir(parents=True)
+                    checkout = Path(command[6])
+                    checkout.mkdir(parents=True)
+                    (checkout / 'benchmarks').mkdir(exist_ok=True)
+                    (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
+                        schema=1, format='sqlite-zstd', series=[], catalog=[],
+                        capabilities=dict(offline_sqlite_imports=1))))
                 return subprocess.CompletedProcess(command, 0, stdout=' M benchmarks/local/data\n')
             with mock.patch.object(cli.subprocess, 'run', side_effect=run) as execute, \
                     mock.patch.object(cli.local, 'retain',
@@ -562,7 +596,12 @@ class BenchmarkTest(unittest.TestCase):
 
             def run(command, **kwargs):
                 if command[3:5] == ['worktree', 'add']:
-                    Path(command[6]).mkdir(parents=True)
+                    checkout = Path(command[6])
+                    checkout.mkdir(parents=True)
+                    (checkout / 'benchmarks').mkdir(exist_ok=True)
+                    (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
+                        schema=1, format='sqlite-zstd', series=[], catalog=[],
+                        capabilities=dict(offline_sqlite_imports=1))))
                 changed = ''
                 if command[:1] == ['git'] and command[3] == 'status':
                     changed = '\n'.join(str(path) for path in Path(command[2]).glob('benchmarks/local/**/*.json'))

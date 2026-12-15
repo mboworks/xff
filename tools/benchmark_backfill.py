@@ -12,6 +12,7 @@ import html
 import json
 
 import benchmark_records
+import benchmark_offline_store as offline
 import os
 from pathlib import Path
 import platform
@@ -39,6 +40,10 @@ def log_progress(message, index, total):
 
 
 def write_json(path, value):
+    # Build proof sidecars remain beside retained executables for independent verification.
+    if not (path.name == 'build.json' and path.parent.parent.name == 'binaries'):
+        offline.write(path, value)
+        return
     temporary = path.with_suffix(path.suffix + '.tmp')
     temporary.write_text(json.dumps(value, indent=2) + '\n')
     temporary.replace(path)
@@ -142,7 +147,7 @@ def environment(resource_launcher=None):
 def driver_identity():
     result = {Path(module.__file__).name: compare.digest(module.__file__)
             for module in (sys.modules[__name__], compare, benchmark_fixture, benchmark_layouts,
-                           benchmark_matrix, benchmark_shards, benchmark_provenance, process_resources)}
+                           benchmark_matrix, benchmark_shards, benchmark_provenance, process_resources, offline)}
     source = Path(process_resources.__file__).with_name('process_resources_native.cc')
     result[source.name] = compare.digest(source)
     return result
@@ -219,14 +224,16 @@ def prepare(args, *, campaign=None, collection=None):
     contract = make_contract(args, campaign=campaign, collection=collection)
     args.output.mkdir(parents=True, exist_ok=True)
     path = args.output / 'batch.json'
-    if path.exists():
-        batch = json.loads(path.read_text())
+    if offline.exists(path):
+        batch = offline.read(path)
         difference = benchmark_shards.identity_difference(batch['contract'], contract)
         if difference:
             raise ValueError('cannot resume incompatible batch: ' + difference)
         return batch
     if any(args.output.iterdir()):
         raise ValueError('new batch requires an empty output directory')
+    if contract['purpose'] == 'local-addition' and offline.location(path) is None:
+        offline.initialize(args.output)
     batch = {'created_at': now(), 'contract': contract,
              'identity': hashlib.sha256(json.dumps(contract, sort_keys=True).encode()).hexdigest()}
     write_json(path, batch)
@@ -311,11 +318,12 @@ def build(repo, output, revision, contract, disk_cache):
 
 def render_index(output, batch, status):
     rows = []
+    stored = offline.location(output / 'batch.json')
     for revision in batch['contract']['revisions']:
         sha = revision['sha']
         state = status.get(sha, {'status': 'pending'})
         label = html.escape(sha[:10] + ' ' + revision['subject'])
-        if state['status'] == 'complete':
+        if state['status'] == 'complete' and stored is None:
             label = f'<a href="{html.escape(state["report"])}">{label}</a>'
         diagnostic = html.escape(state.get('error', ''))
         if state.get('log'):
@@ -323,11 +331,15 @@ def render_index(output, batch, status):
         rows.append(f'<tr><td>{label}</td><td>{html.escape(state["status"])}</td>'
                     f'<td>{diagnostic}</td></tr>')
     title = 'XFF benchmark backfill: ' + html.escape(batch['contract']['series'])
+    database_link = html.escape(os.path.relpath(stored[0], output), quote=True) if stored is not None else ''
+    storage_links = ('<a href="' + database_link + '">Measurement database</a>'
+                     if stored is not None else
+                     '<a href="batch.json">Frozen measurement contract</a> | '
+                     '<a href="status.json">Batch status</a>')
     (output / 'index.html').write_text(
         '<!doctype html><html lang="en"><meta charset="utf-8"><title>' + title + '</title>'
         '<style>body{font:16px system-ui;margin:2rem}td,th{padding:.4rem;text-align:left}</style>'
-        '<h1>' + title + '</h1><p><a href="batch.json">Frozen measurement contract</a> | '
-        '<a href="status.json">Batch status</a></p><p>' +
+        '<h1>' + title + '</h1><p>' + storage_links + '</p><p>' +
         ('CI replacement for ' + html.escape(batch['contract']['replacement_target'])
          if batch['contract']['purpose'] == 'ci-replacement' else 'Additional local series') +
         '. Raw observations are retained; '
@@ -351,7 +363,7 @@ def run(args, batch):
     contract, output = batch['contract'], args.output
     total = len(contract['revisions'])
     status_path = output / 'status.json'
-    status = json.loads(status_path.read_text()) if status_path.exists() else {}
+    status = offline.read(status_path) if offline.exists(status_path) else {}
     binaries = {}
     # Finish compilation before measuring so it does not compete with or alternate between measurements.
     for index, revision in enumerate(contract['revisions'], 1):
@@ -380,7 +392,7 @@ def run(args, batch):
         folder.mkdir(parents=True, exist_ok=True)
         basename = 'benchmark-report-' + ('macos' if sys.platform == 'darwin' else 'linux') + '-' + platform.machine().lower()
         path = folder / (basename + '.json')
-        if path.exists():
+        if offline.exists(path):
             record = benchmark_records.read(path)
             if (record['batch'] != batch['identity'] or record['head'] != sha
                     or record['tool_comparisons']['tools']['xff']['sha256'] != build_record['sha256']):
@@ -423,11 +435,14 @@ def run(args, batch):
                 render_index(output, batch, status)
                 continue
         page = path.with_suffix('.html')
-        page.write_text(compare.render_document(record['tool_comparisons']))
+        if offline.location(path) is None:
+            page.write_text(compare.render_document(record['tool_comparisons']))
         status[sha] = {'status': 'complete', 'report': page.relative_to(output).as_posix()}
         write_json(status_path, status)
         render_index(output, batch, status)
-        log_progress(f'Complete: {page}', index, total)
+        stored = offline.location(path)
+        saved = f'{stored[0]} [{stored[1]}]' if stored is not None else str(page)
+        log_progress(f'Complete: {saved}', index, total)
     failures = [item['sha'] for item in contract['revisions']
                 if status.get(item['sha'], {}).get('status') != 'complete']
     if failures:

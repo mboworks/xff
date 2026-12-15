@@ -67,6 +67,78 @@ sidecars. Historical report, PR and release URLs route through the shared viewer
 upload discovery, baseline selection, recovery and planning restore the canonical JSON needed by
 their existing validators. Legacy JSON/gzip sites remain readable.
 
+## Offline SQLite collection and import
+
+`benchmark backfill` stores all of its local batches in
+`~/xff-benchmarks/measurements.sqlite` (or `--root=PATH/measurements.sqlite`). A standalone
+`benchmark_backfill.py` run keeps one database in its output directory. The extended local
+collectors also use one `measurements.sqlite` per collection. They commit checked samples,
+completion checkpoints and failures after the measured interval. Retained executables and their
+independently verifiable build sidecars remain beside the database.
+
+The database retains exact original JSON bytes by SHA-256 and compresses document payloads
+with zstd. Its canonical file index keeps the existing batch/revision identities; a history
+index retains earlier checkpoint versions. Extended collection commits each checked sample to
+an ordered event table, so an interrupted cell keeps its attempted samples without claiming
+completion. Completed cells resume without measuring them again. Existing JSON/gzip batches
+remain readable and also upload through SQLite imports. A storage change does not waive frozen measurement-contract
+checks or manufacture missing build proofs.
+
+Uploads validate the complete original measurement contract and stage an immutable compressed
+SQLite import under `benchmarks/imports/`. Large imports use the existing 48 MiB transport parts.
+The publisher copies verified document, file and source-association rows directly into the
+matching per-series aggregate. Original bytes and hashes survive the merge. Additional completions from an already uploaded
+partial batch extend that batch; completion checkpoints merge monotonically, and existing
+measurements cannot be replaced. The current renderer
+still restores a disposable JSON working set to regenerate normalization and chart models;
+that scratch representation is temporary. Identical
+imports are idempotent; conflicting observations fail. Import transports are removed only after
+the aggregate passes verification. The original offline database is preserved. The uploader requires the retained publisher to
+advertise `offline_sqlite_imports: 1` before pushing these imports, so using the new collector
+against an older publisher fails clearly instead of submitting data it cannot ingest. Merge
+this support and allow one publisher to finish before uploading from the new tool. Older JSON
+producers and running backfills remain compatible.
+
+To create a local preview from a collected batch, first build the pinned renderer, then run:
+
+```sh
+bazel run //tools:benchmark_local -- --batch=/path/to/batch \
+  --root=/path/to/preview/benchmarks --preview \
+  --renderer-dir="$PWD/tools/benchmark_web/dist"
+python3 -m http.server 8000 --bind=127.0.0.1 --directory=/path/to/preview
+```
+
+Open `http://127.0.0.1:8000/benchmarks/`. This preview uses the shared SQLite viewer.
+
+## Update and rollback sequence
+
+Every aggregate update follows the same sequence:
+
+1. Copy the current compressed databases and manifest into a backup, verify the copied bytes,
+   expanded database hashes and SQLite integrity.
+2. Make an independent working copy from that verified backup. Apply imports and regenerate
+   comparison models in this copy; the current database files remain immutable.
+3. Verify the updated transports and SQLite integrity, every original document checksum,
+   report dependencies and navigation links. Require all earlier original documents and source
+   associations, every dataseries and every merged history selection to survive. Active original
+   measurement identities must remain unchanged; retaining an old document while pointing its
+   canonical path at altered timings also fails verification. Reject an
+   update that loses evidence before replacing the current manifest.
+4. Publish the new database generation and atomically switched manifest. CI checks that the
+   verified Git commit reached `coverage-pages`.
+5. After that remote check, remove older database files and publish the cleanup. The former
+   current generation remains as the one rollback backup per series. A failed push or check
+   leaves additional backups rather than deleting them early. Deployed Pages receives only
+   the current generations.
+
+Standalone local publication verifies the updated copy before activating its local manifest
+and cleaning older generations. CI uses `--defer-cleanup` to wait for the remote commit check.
+The publisher retains a verification artifact with the backup hashes, verified database and
+original-document counts, and confirmed remote commit. Pages waits for its newly uploaded
+artifact to become visible before deployment and verifies the live index and manifest afterward.
+The initial legacy migration backs up the original files because there is no earlier SQLite
+aggregate. This operates in addition to the independently archived pre-rollout production backup.
+
 ## Backfill transition
 
 1. Preserve the currently running backfill, its frozen plan and successful platform artifacts.
@@ -89,6 +161,11 @@ shared retry action. It makes at most three attempts, waiting 15 then 30 seconds
 to allow artifact indexing to catch up. A final failure still fails the job. Measurements always
 use the downloaded retained executable; successful builds or measurements are not restarted by
 the download retry.
+
+Core reconciliation also restores successful reports from earlier attempts after a failed-job
+retry. It assigns them their original trusted attempt metadata, and keeps reports from a newer
+core rerun under the newer attempt. Retrying an unrelated extended job does not hide or relabel
+successful core measurements.
 
 The core backfill planner similarly restores `runs/`. These compatibility changes concern input
 storage and discovery; they do not append samples, change measured commands or require a new
@@ -138,6 +215,15 @@ imports are stable. Both retained and deployed results recover every original in
 incoming report fails without replacing the committed manifest or aggregates. Focused regression
 tests also cover later extended results combining with an existing core result while preserving
 its timings, original bytes and old report link.
+
+The offline SQLite followup was qualified by staging 11 original documents from retained snapshot
+`60f94e7fa35a6a49c5b937601ec5aedfa5c429c8` as SQLite imports into the audited aggregate. Actual
+model regeneration and publication increased selectable reports from 638 to 640. Every prior
+document and source association survived, all 11 incoming hashes matched, and both original
+snapshots remained untouched. The final update verifier independently checked this result again.
+The existing regeneration took about 19 minutes; this change does not remove that cost. Both
+macOS and Linux passed 302 focused Python checks. A real rerun-artifact recovery check also retained
+both successful core platforms under their original attempt after an extended-only retry.
 
 This is not a fully normalized sample schema. Original documents are stored byte-for-byte rather
 than replaced by reconstructed JSON. The publisher currently restores the legacy JSON working set

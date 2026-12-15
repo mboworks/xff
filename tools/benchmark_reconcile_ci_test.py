@@ -68,6 +68,36 @@ class BenchmarkReconcileCiTest(unittest.TestCase):
         self.api = FakeAPI(self.fixture, self.record)
         self.root = self.fixture.root / 'site'
 
+    def test_core_reports_keep_the_original_attempt_after_retrying_only_extended_measurement(self):
+        self.api.source.update(run_started_at='2026-11-08T00:00:00Z')
+        latest = dict(self.api.source, run_attempt=2, run_started_at='2026-11-09T00:00:00Z')
+        earlier = dict(name='benchmark-report-linux-x86_64', id=201,
+                       created_at='2026-11-08T01:00:00Z')
+        with mock.patch.object(reconcile, 'retain_measurement_attempt', side_effect=[True, False]) as retain:
+            self.assertTrue(reconcile.retain_measurement(self.api, self.root, latest, [earlier]))
+        self.assertEqual([call.args[2]['run_attempt'] for call in retain.call_args_list], [1])
+        self.assertEqual([call.args[3] for call in retain.call_args_list], [[earlier]])
+        self.assertIn('actions/runs/12/attempts/1', self.api.requests)
+
+    def test_core_reruns_partition_older_and_new_artifacts_without_relabelling(self):
+        self.api.source.update(run_started_at='2026-11-08T00:00:00Z')
+        latest = dict(self.api.source, run_attempt=2, run_started_at='2026-11-09T00:00:00Z')
+        earlier = dict(name='benchmark-report-linux-x86_64', id=201,
+                       created_at='2026-11-08T01:00:00Z')
+        current = dict(earlier, id=202, created_at='2026-11-09T00:01:00Z')
+        with mock.patch.object(reconcile, 'retain_measurement_attempt', return_value=True) as retain:
+            self.assertTrue(reconcile.retain_measurement(self.api, self.root, latest, [current, earlier]))
+        self.assertEqual([call.args[3] for call in retain.call_args_list], [[earlier], [current]])
+
+    def test_core_earlier_attempt_metadata_must_match_the_trusted_run(self):
+        self.api.source.update(head_sha='f' * 40, run_started_at='2026-11-08T00:00:00Z')
+        latest = dict(self.api.source, head_sha='a' * 40, run_attempt=2,
+                      run_started_at='2026-11-09T00:00:00Z')
+        earlier = dict(name='benchmark-report-linux-x86_64', id=201,
+                       created_at='2026-11-08T01:00:00Z')
+        with self.assertRaisesRegex(ValueError, 'earlier core workflow attempt'):
+            reconcile.retain_measurement(self.api, self.root, latest, [earlier])
+
     def test_failed_workflow_keeps_valid_extended_head_even_when_core_retention_fails(self):
         with mock.patch.object(reconcile, 'retain_measurement', side_effect=ValueError('no core agreement')):
             self.assertTrue(reconcile.retain_benchmarks(self.api, self.root, self.api.source))
