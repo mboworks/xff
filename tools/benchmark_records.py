@@ -3,16 +3,16 @@
 """Retained benchmark paths and preference, without changing raw observations."""
 
 from datetime import datetime, timezone
-import gzip
 import json
 import benchmark_database_storage
+import benchmark_offline_store as offline
 
 
 def paths(root):
     benchmark_database_storage.expand(root, ('runs/', 'backfills/', 'local/'))
-    return sorted([*root.glob('runs/*/*/**/report.json'),
-                   *root.glob('backfills/*/*/*/*/report.json'),
-                   *root.glob('local/*/*/*/report.json')])
+    patterns = ('runs/*/*/**/report.json', 'backfills/*/*/*/*/report.json', 'local/*/*/*/report.json')
+    return sorted({path for pattern in patterns for path in root.glob(pattern)} |
+                  {path.with_suffix('') for pattern in patterns for path in root.glob(pattern + '.gz')})
 
 
 def run_paths(root):
@@ -22,14 +22,17 @@ def run_paths(root):
                    *(path.with_suffix('') for path in root.glob('runs/*/*/**/report.json.gz'))})
 
 
+def read_bytes(path):
+    """Read the exact source document from offline SQLite, retained SQLite, JSON or gzip."""
+    return offline.read_bytes(path)
+
+
 def read(path):
-    if path.exists():
-        return json.loads(path.read_text())
-    return json.loads(gzip.decompress(path.with_suffix('.json.gz').read_bytes()))
+    return offline.read(path)
 
 
 def exists(path):
-    return path.is_file() or path.with_suffix('.json.gz').is_file()
+    return offline.exists(path)
 
 
 def is_local(record):

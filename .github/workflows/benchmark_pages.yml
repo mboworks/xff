@@ -86,7 +86,8 @@ jobs:
             python3 source/tools/benchmark_extended_site.py publish \
               --root=site/benchmarks --repository="${GITHUB_REPOSITORY}"
             python3 source/tools/benchmark_database.py --root=site/benchmarks \
-              --renderer-dir=source/tools/benchmark_web/dist
+              --renderer-dir=source/tools/benchmark_web/dist --defer-cleanup \
+              --verification-report="${RUNNER_TEMP}/benchmark-update-verification.json"
             python3 source/tools/site_artwork.py source/docs/assets site
             python3 source/tools/compact_site.py site
             git -C site add --all
@@ -98,3 +99,23 @@ jobs:
           export -f refresh_site
           python3 source/tools/publish_site.py --repo=site -- \
             bash -c 'set -euo pipefail; refresh_site'
+          # Verify the new generation reached the remote before removing older backups.
+          python3 source/tools/benchmark_database_update.py verify-pushed --repo=site \
+            --report="${RUNNER_TEMP}/benchmark-update-verification.json"
+          python3 source/tools/benchmark_database_update.py prune --root=site/benchmarks
+          git -C site add --all
+          if ! git -C site diff --cached --quiet; then
+            git -C site commit -m 'benchmarks: retain one verified rollback generation'
+            python3 source/tools/publish_site.py --repo=site -- \
+              bash -c 'set -euo pipefail; refresh_site'
+            python3 source/tools/benchmark_database_update.py verify-pushed --repo=site \
+            --report="${RUNNER_TEMP}/benchmark-update-verification.json"
+          fi
+      - name: Retain benchmark database verification
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-database-verification-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/benchmark-update-verification.json
+          retention-days: 90
+          if-no-files-found: warn

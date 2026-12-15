@@ -3,6 +3,7 @@
 """Lossless, verified SQLite transport for retained benchmark JSON and evidence."""
 
 import hashlib
+import gzip
 from contextlib import closing
 import json
 from pathlib import Path, PurePosixPath
@@ -92,13 +93,18 @@ def read_manifest(root):
 
 def unpack(root, series, destination):
     path = root.joinpath(*relative(series["file"]).parts)
-    packed = (
-        path.read_bytes()
-        if path.exists()
-        else b"".join(
-            root.joinpath(*relative(chunk["file"]).parts).read_bytes() for chunk in series.get("chunks", [])
-        )
-    )
+    if path.exists():
+        packed = path.read_bytes()
+    else:
+        parts = []
+        for chunk in series.get('chunks', []):
+            value = root.joinpath(*relative(chunk['file']).parts).read_bytes()
+            if len(value) != chunk['bytes'] or digest(value) != chunk['sha256']:
+                raise ValueError('benchmark transport part identity changed')
+            parts.append(value)
+        packed = b''.join(parts)
+    if series.get('compressed_sha256') and digest(packed) != series['compressed_sha256']:
+        raise ValueError('benchmark transport checksum differs from manifest')
     if len(packed) != series["compressed_bytes"]:
         raise ValueError("benchmark transport size differs from manifest")
     data = decompress(packed, series["expanded_bytes"])
@@ -136,6 +142,57 @@ def retain_transport(root, series):
     path.unlink()
 
 
+def merge_progress(path, before, incoming):
+    """Local completion grows monotonically; original measurement reports stay immutable."""
+    if not re.fullmatch(r'local/[^/]+/[0-9a-f]{64}/status\.json', path):
+        return None
+    previous, latest = json.loads(before), json.loads(incoming)
+    if not isinstance(previous, dict) or not isinstance(latest, dict):
+        raise ValueError('invalid local completion checkpoint')
+    result = {}
+    for sha in sorted(previous.keys() | latest.keys()):
+        values = [value[sha] for value in (previous, latest) if sha in value]
+        if not re.fullmatch('[0-9a-f]{40}', sha) or any(not isinstance(value, dict) for value in values):
+            raise ValueError('invalid local completion checkpoint')
+        complete = [value for value in values if value.get('status') == 'complete']
+        result[sha] = max(complete or values, key=lambda value: json.dumps(value, sort_keys=True))
+    return (json.dumps(result, sort_keys=True, indent=2, allow_nan=False) + '\n').encode()
+
+
+def restore_path(path):
+    """Restore one explicitly requested canonical input for standalone readers."""
+    if path.is_file() or path.with_suffix(path.suffix + '.gz').is_file():
+        return True
+    for root in path.parents:
+        if (root / MANIFEST).is_file() or (root / 'imports').is_dir():
+            name = path.relative_to(root).as_posix()
+            expand(root, (name,))
+            return path.is_file() or path.with_suffix(path.suffix + '.gz').is_file()
+    return False
+
+
+def invalidate(root):
+    """Permit restoration again after a publisher releases verified scratch copies."""
+    identity = str(root.resolve())
+    _expanded.difference_update(key for key in tuple(_expanded) if key[0] == identity)
+
+
+def import_roots(root):
+    """Only complete content-addressed offline packages are eligible merge inputs."""
+    result = []
+    for path in sorted((root / 'imports').glob('*/' + MANIFEST)):
+        if not re.fullmatch('[0-9a-f]{64}', path.parent.name):
+            continue
+        manifest = read_manifest(path.parent)
+        if not isinstance(manifest.get('offline_import'), dict):
+            raise ValueError('missing offline import index')
+        expected = digest(json.dumps(manifest['offline_import'], sort_keys=True).encode())
+        if path.parent.name != expected:
+            raise ValueError('offline import identity changed')
+        result.append(path.parent)
+    return result
+
+
 def expand(root, prefixes=()):
     """Hydrate trusted tooling scratch inputs without executing retained site code.
 
@@ -143,39 +200,53 @@ def expand(root, prefixes=()):
     have not reached the aggregate yet. Symlink destinations are rejected.
     """
     root = root.resolve()
-    manifest = read_manifest(root)
-    if manifest is None:
+    sources = [(root, read_manifest(root)), *[(path, read_manifest(path)) for path in import_roots(root)]]
+    sources = [(source, manifest) for source, manifest in sources if manifest is not None]
+    if not sources:
         return 0
-    key = (str(root.resolve()), (root / MANIFEST).stat().st_mtime_ns)
+    key = (str(root), tuple((str(source), (source / MANIFEST).stat().st_mtime_ns)
+                           for source, _ in sources))
     if (*key, ()) in _expanded or (*key, prefixes) in _expanded:
         return 0
     count = 0
-    for series in manifest["series"]:
-        if prefixes and not any(path.startswith(prefixes) for path in series.get("paths", [])):
-            continue
-        with tempfile.TemporaryDirectory(prefix="xff-database-read-") as temporary:
-            database = Path(temporary) / "series.sqlite"
-            unpack(root, series, database)
-            with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as db:
-                db.execute("PRAGMA query_only=ON")
-                db.execute("PRAGMA trusted_schema=OFF")
-                for path, sha, size, payload in db.execute(
-                    "SELECT files.path,documents.id,original_bytes,payload FROM files "
-                    "JOIN documents ON documents.id=files.document ORDER BY files.path"
-                ):
-                    if prefixes and not path.startswith(prefixes):
-                        continue
-                    target = root.joinpath(*relative(path).parts)
-                    if any(part.is_symlink() for part in (target, *target.parents)):
-                        raise ValueError("benchmark database destination contains a symlink")
-                    if target.exists() or target.with_suffix(target.suffix + ".gz").exists():
-                        continue
-                    data = decompress(payload, size)
-                    if len(data) != size or digest(data) != sha:
-                        raise ValueError("retained benchmark JSON identity changed")
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(data)
-                    count += 1
+    for source, manifest in sources:
+        for series in manifest["series"]:
+            if prefixes and not any(path.startswith(prefixes) for path in series.get("paths", [])):
+                continue
+            with tempfile.TemporaryDirectory(prefix="xff-database-read-") as temporary:
+                database = Path(temporary) / "series.sqlite"
+                unpack(source, series, database)
+                with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as db:
+                    db.execute("PRAGMA query_only=ON")
+                    db.execute("PRAGMA trusted_schema=OFF")
+                    for path, sha, size, payload in db.execute(
+                        "SELECT files.path,documents.id,original_bytes,payload FROM files "
+                        "JOIN documents ON documents.id=files.document ORDER BY files.path"
+                    ):
+                        if prefixes and not path.startswith(prefixes):
+                            continue
+                        target = root.joinpath(*relative(path).parts)
+                        if any(part.is_symlink() for part in (target, *target.parents)):
+                            raise ValueError("benchmark database destination contains a symlink")
+                        if target.exists() or target.with_suffix(target.suffix + ".gz").exists():
+                            if source != root:
+                                existing = target.read_bytes() if target.exists() else gzip.decompress(
+                                    target.with_suffix(target.suffix + '.gz').read_bytes())
+                                if digest(existing) != sha:
+                                    incoming = decompress(payload, size)
+                                    if len(incoming) != size or digest(incoming) != sha:
+                                        raise ValueError("retained benchmark JSON identity changed")
+                                    merged = merge_progress(path, existing, incoming)
+                                    if merged is None:
+                                        raise ValueError("offline import conflicts with an existing observation: " + path)
+                                    target.write_bytes(merged)
+                            continue
+                        data = decompress(payload, size)
+                        if len(data) != size or digest(data) != sha:
+                            raise ValueError("retained benchmark JSON identity changed")
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        target.write_bytes(data)
+                        count += 1
     _expanded.add((*key, prefixes))
     return count
 

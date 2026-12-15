@@ -4,19 +4,21 @@
 """Import completed observations from a local batch without replacing CI data."""
 
 import argparse
+import hashlib
 from datetime import datetime
 import json
 from pathlib import Path
 import re
-import tempfile
 
 import benchmark_campaign as campaign
 import benchmark_records
+import benchmark_offline_store as offline
+import benchmark_database_storage as storage
 
 
 def retain(root, directory):
-    batch = json.loads((directory / 'batch.json').read_text())
-    status = json.loads((directory / 'status.json').read_text())
+    batch = offline.read(directory / 'batch.json')
+    status = offline.read(directory / 'status.json')
     contract = batch['contract']
     require = campaign.require
     require(batch['identity'] == campaign.identity(contract), 'batch identity changed')
@@ -42,7 +44,7 @@ def retain(root, directory):
     require(complete, 'local batch has no completed observations')
     expected_paths = {directory / 'reports' / sha / f"benchmark-report-{contract['platform']}-{arch}.json"
                       for sha in complete}
-    require(set(directory.glob('reports/*/*.json')) == expected_paths, 'unexpected report set')
+    require(set(offline.glob(directory, 'reports/*/*.json')) == expected_paths, 'unexpected report set')
     tools = {'xff': {'path': 'xff'}, 'find': {}, 'rg': {}, 'fzf': {}}
     tasks = {name: sorted(participants) for name, _, participants in
              campaign.compare.scenarios(Path('.'), [], tools)}
@@ -54,7 +56,7 @@ def retain(root, directory):
         if sha not in complete:
             continue
         path = directory / 'reports' / sha / f"benchmark-report-{contract['platform']}-{arch}.json"
-        record = json.loads(path.read_text())
+        record = offline.read(path)
         require('source' not in record, 'local observations cannot claim CI workflow provenance')
         started, completed = (datetime.fromisoformat(record[key]) for key in ('started_at', 'completed_at'))
         require(started.tzinfo is not None and completed.tzinfo is not None and completed >= started,
@@ -62,29 +64,64 @@ def retain(root, directory):
         campaign.validate_measurements(record, batch, revision, tasks)
         payloads[sha + '/report.json'] = record
     destination = root / 'local' / contract['series'] / batch['identity']
+    storage.expand(root, (destination.relative_to(root).as_posix() + '/',))
     if destination.exists():
+        saved_batch = destination / 'batch.json'
+        require(benchmark_records.exists(saved_batch) and benchmark_records.read(saved_batch) == batch,
+                'existing local batch cannot change')
+        saved_status = benchmark_records.read(destination / 'status.json')
         for name, value in payloads.items():
-            path = destination / name
-            require(benchmark_records.exists(path) and benchmark_records.read(path) == value,
-                    'existing local batch cannot change')
-        return destination
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix='.local-', dir=destination.parent) as temporary:
-        stage = Path(temporary) / 'complete'
-        for name, value in payloads.items():
-            path = stage / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            campaign.backfill.write_json(path, value)
-        stage.rename(destination)
-    return destination
+            if name in ('batch.json', 'status.json'):
+                continue
+            saved = destination / name
+            if benchmark_records.exists(saved):
+                require(benchmark_records.read(saved) == value, 'existing local batch cannot change')
+        already_complete = {sha for sha, state in saved_status.items() if state.get('status') == 'complete'}
+        if complete <= already_complete:
+            return destination
+    report = record['tool_comparisons']['contract']
+    layouts = report.get('layouts', [])
+    layout = (' + '.join(f"{item['name']}/v{item['revision']}" for item in layouts)
+              if layouts else 'broad/v1 + deep/v1')
+    parts = ['Local', contract['series'], report.get('machine', ''), layout]
+    encoded = json.dumps(parts, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
+    series = hashlib.sha256(encoded.encode()).hexdigest()[:20]
+    canonical = {}
+    for name in payloads:
+        source = (directory / name if name in ('batch.json', 'status.json') else
+                  directory / 'reports' / name.split('/')[0] /
+                  f"benchmark-report-{contract['platform']}-{arch}.json")
+        canonical[destination.relative_to(root).as_posix() + '/' + name] = offline.read_bytes(source)
+    return offline.package(root, canonical, series, ' / '.join(parts))
+
+
+def preview(root, renderer, repository='mboworks/xff'):
+    """Build the shared SQLite viewer from validated offline merge inputs."""
+    import benchmark_history
+    import benchmark_landscape
+    import benchmark_extended_site
+    import benchmark_database
+    storage.expand(root)
+    (root / 'index.html').write_text(benchmark_history.render_site(root, [], repository))
+    benchmark_history.prepare_reports(root)
+    javascript = (renderer / 'landscape.js').read_text()
+    benchmark_landscape.publish(root, javascript, repository=repository)
+    benchmark_extended_site.publish(root, repository)
+    return benchmark_database.publish(root, renderer)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True, help='benchmarks directory in a Pages checkout')
     parser.add_argument('--batch', type=Path, required=True, help='completed local backfill directory')
+    parser.add_argument('--preview', action='store_true', help='Build the shared SQLite viewer after import')
+    parser.add_argument('--renderer-dir', type=Path, default=Path(__file__).parent / 'benchmark_web/dist',
+                        help='Pinned built shared viewer assets for --preview')
     args = parser.parse_args()
     print(retain(args.root, args.batch))
+    if args.preview:
+        manifest = preview(args.root, args.renderer_dir)
+        print(f"Preview ready: {args.root / 'index.html'}; {len(manifest['series'])} SQLite series")
 
 
 if __name__ == '__main__':

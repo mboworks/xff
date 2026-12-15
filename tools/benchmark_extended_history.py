@@ -27,6 +27,7 @@ import subprocess
 import sys
 import time
 
+import benchmark_offline_store as offline
 import benchmark_extended as suite
 import process_resources
 
@@ -36,13 +37,11 @@ def digest(path):
 
 
 def write(path, value):
-    temporary = path.with_suffix(path.suffix + '.tmp')
-    temporary.write_text(json.dumps(value, indent=2) + '\n')
-    temporary.replace(path)
+    offline.write(path, value)
 
 
 def freeze(path, value):
-    if path.exists() and json.loads(path.read_text()) != value:
+    if offline.exists(path) and offline.read(path) != value:
         raise ValueError('cannot resume changed contract: ' + str(path))
     write(path, value)
 
@@ -135,8 +134,8 @@ def collect_cell(case, revision, anchor, root, fixture, tools, launcher, affinit
     directory = root / 'cells' / revision['sha'] / case.key
     directory.mkdir(parents=True, exist_ok=True)
     completed = directory / 'complete.json'
-    if completed.exists():
-        return json.loads(completed.read_text())
+    if offline.exists(completed):
+        return offline.read(completed)
     attempts = directory / 'attempts'
     attempts.mkdir(exist_ok=True)
     attempt = attempts / str(len(list(attempts.iterdir())) + 1)
@@ -153,19 +152,19 @@ def collect_cell(case, revision, anchor, root, fixture, tools, launcher, affinit
            'before': host_context(), 'samples': [], 'attempt': str(attempt)}
     write(attempt / 'start.json', row)
     try:
-        with (attempt / 'samples.jsonl').open('x') as raw:
-            for repetition in range(repetitions + 1):
-                for label in round_order(labels, index, repetition):
-                    spec = {'command': commands[label], 'cwd': str(cwd), 'environment': environment,
-                            'stdin': str(fixture / 'empty'), 'launcher': launcher,
-                            'affinity': affinity[:case.cpus]}
-                    record = {'label': label, 'round': repetition,
-                              'phase': 'warmup' if repetition == 0 else 'measured',
-                              'utc': datetime.now(timezone.utc).isoformat()}
-                    record.update(invoke(spec, wanted, separator, attempt / 'failed-output.gz'))
-                    row['samples'].append(record)
-                    raw.write(json.dumps(record) + '\n')
-                    raw.flush()
+        if offline.exists(attempt / 'samples.jsonl'):
+            raise ValueError('sample attempt already exists')
+        for repetition in range(repetitions + 1):
+            for label in round_order(labels, index, repetition):
+                spec = {'command': commands[label], 'cwd': str(cwd), 'environment': environment,
+                        'stdin': str(fixture / 'empty'), 'launcher': launcher,
+                        'affinity': affinity[:case.cpus]}
+                record = {'label': label, 'round': repetition,
+                          'phase': 'warmup' if repetition == 0 else 'measured',
+                          'utc': datetime.now(timezone.utc).isoformat()}
+                record.update(invoke(spec, wanted, separator, attempt / 'failed-output.gz'))
+                row['samples'].append(record)
+                offline.append(attempt / 'samples.jsonl', record)
         row['after'] = host_context()
         write(completed, row)
     except BaseException as error:
@@ -194,8 +193,10 @@ def main():
     root.mkdir(parents=True, exist_ok=True)
     collection_lock = (root / 'collection.lock').open('a')
     fcntl.flock(collection_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    if (root / 'invalid.json').exists():
+    if offline.exists(root / 'invalid.json'):
         raise ValueError('campaign identity changed previously; inspect invalid.json before starting a new campaign')
+    if not (root / 'contract.json').is_file():
+        offline.initialize(root)
     revisions = json.loads(args.revisions.read_text())
     cases = [suite.Case(**case) for case in json.loads(args.cases.read_text())] if args.cases else suite.cases(args.recipe)
     if not revisions or not cases or len({r['sha'] for r in revisions}) != len(revisions) or len({c.key for c in cases}) != len(cases):
@@ -233,7 +234,7 @@ def main():
                 'cpuinfo': Path('/proc/cpuinfo').read_text().split('\n\n')[0],
                 'python': sys.version, 'drivers': {Path(module).name: digest(module) for module in
                                                  (__file__, suite.__file__, process_resources.__file__)},
-                'build_contract_sha256': digest(builds / 'build-contract.json'),
+                'build_contract_sha256': hashlib.sha256(offline.read_bytes(builds / 'build-contract.json')).hexdigest(),
                 'order': ('oldest and anchor first; seed 20261107 shuffles remaining revisions; '
                           'seed 20261108 shuffles cells; participant start rotates each round'
                           if args.recipe == suite.DENSE_RECIPE else
@@ -261,7 +262,7 @@ def main():
     for revision in order:
         for case in ordered_cases:
             completed = root / 'cells' / revision['sha'] / case.key / 'complete.json'
-            existing = completed.exists()
+            existing = offline.exists(completed)
             try:
                 collect_cell(case, revision, anchor, root, fixture, {key: value['path'] for key, value in tools.items()},
                              launcher['path'], affinity, progress['completed'], args.repetitions)

@@ -1237,5 +1237,124 @@
     },
     "publication_contract": "Only shared viewer assets, navigation indexes and current SQLite aggregates enter the public copy. Retained incoming evidence is preserved for subsequent ingestion.",
     "retained_build_download": "Continuous extended measurements and extended backfills retry an immediately unavailable uploaded build up to three times, waiting 15 and 30 seconds; the final failure remains fatal."
+  },
+  "offline_sqlite_updates_20261215": {
+    "status": "PASS",
+    "source_snapshot": "f9230a4218ee78b1284e6236a8c11d30922b87bf",
+    "incoming_snapshot": "60f94e7fa35a6a49c5b937601ec5aedfa5c429c8",
+    "before_selectable_reports": 638,
+    "after_selectable_reports": 640,
+    "incoming_documents": 11,
+    "incoming_hashes_preserved": 11,
+    "previous_documents_preserved": 3115,
+    "previous_source_associations_preserved": 3488,
+    "original_source_unchanged": true,
+    "elapsed_seconds": 1131.1103000426665,
+    "final_verifier": {
+      "status": "PASS",
+      "series": [
+        {
+          "series": "70843ea8529d0482cd21",
+          "documents": 305,
+          "associations": 305,
+          "sqlite_sha256": "fcaa4f21cdd11edcee420e02da31398f95af683dce66365d815a45bac79f6342",
+          "compressed_sha256": "e7d7896dca4cf9ebadb208eda45e45018708c76786fe597429035aeb5e67a9c6"
+        },
+        {
+          "series": "4901bf1af9adc07cb002",
+          "documents": 146,
+          "associations": 146,
+          "sqlite_sha256": "21b4ee2627eded2ef07deb7f8d8ece84b0efc4cf577260db3b4dc44c73131180",
+          "compressed_sha256": "0c774c6b53c2a692413c77ae4a29e77f1a4019f9f22bce0ccebea114d0405b30"
+        },
+        {
+          "series": "01d2ba9eac89098b2a50",
+          "documents": 156,
+          "associations": 156,
+          "sqlite_sha256": "ccc1525b932994f0f099f6f00206018fd869cab6622cfc014ece46dfc222ad17",
+          "compressed_sha256": "e6890fb34966bfc23e6932c7cc4e4402d0055f43b534d0a10002a3fbc7ccfb1d"
+        },
+        {
+          "series": "39010b8edc41b3483291",
+          "documents": 968,
+          "associations": 1276,
+          "sqlite_sha256": "b4df13f1054f31aaa1f262617b8e97a078f7d8a5f5229c1c93751181ba549833",
+          "compressed_sha256": "b7cfbb0a669bb9e18cd90648ab932e51718cfbbffbd469d0f9d8879186234da7"
+        },
+        {
+          "series": "4a99ef151c72690d3a58",
+          "documents": 1556,
+          "associations": 1627,
+          "sqlite_sha256": "5451479fae2aae5cdc62d2122dc0d4afe6105d3ec4fea1451eb08767cd5696cd",
+          "compressed_sha256": "c8398f798b5b18eae550e01140862646dad4895b51c10e122a64c5932b740f7c"
+        }
+      ],
+      "merged_selections_preserved": 628,
+      "qualification": "Final verifier against the real 638 to 640 selection update; both source snapshots untouched."
+    },
+    "earlier_core_attempt_recovery": {
+      "status": "PASS",
+      "run": 49614572973,
+      "latest_attempt": 2,
+      "retained_core_attempt": 1,
+      "platforms": ["linux", "macos"],
+      "repeat_import": "unchanged"
+    },
+    "tests": {
+      "macos_python_tests": 302,
+      "linux_python_tests": 302,
+      "python_suites": 19,
+      "negative_controls": [
+        "corrupt backup",
+        "missing prior document or association",
+        "altered active measurement with original bytes retained",
+        "corrupt compressed transport",
+        "upload to an older receiver",
+        "conflicting canonical observation"
+      ],
+      "partial_completion": "Original status checkpoints retained; completed revisions merge monotonically.",
+      "bazel_targets": 20,
+      "repository_hooks": "PASS"
+    },
+    "code_sha256": {
+      "tools/BUILD.bazel": "fcf33cd111f43b6e484732f6984351b4e6cd4c5cb10675eaef33c674d5ce820f",
+      "tools/benchmark.py": "c90142ed8e0d2bcb174d980457e305744d5db365171548a2930bcae0e4fa1140",
+      "tools/benchmark_backfill.py": "9ac08054d8862ed84bbd73a8a45f10ccce39b958a939dcd1f781bc689cd37da9",
+      "tools/benchmark_backfill_test.py": "9587b6169944c10b3f12ec6cc1970616cf48819b3b3ad85f5d7742494bf8067e",
+      "tools/benchmark_database.py": "8fa7bb03846c2b787eacf5f6fd52b877a26a2be8c648566d20e5b3debec5f36f",
+      "tools/benchmark_database_storage.py": "b63e4d998545cd937ac8fe444ed5785e94277787c4ecde056a651f56fe5809d7",
+      "tools/benchmark_database_test.py": "f8ac761605a28555630747634e1abd8f136a91084bf9a563779c77ca7dadf91a",
+      "tools/benchmark_database_update.py": "8d99b6d27ff01c8b894e94acc39bf55a14caf270a090b1c128ab98dbedd9a7c6",
+      "tools/benchmark_datasets.py": "091f722a1ed87803bd728c19acbec77328e0a6269d4c22ad295a41a7e7300406",
+      "tools/benchmark_extended_ci.py": "687c98a96faaaaea18084bbaac4c5aa61ad9900cebd8954909a58235ff0ceeae",
+      "tools/benchmark_extended_ci_test.py": "f67e5580e53ea72993ecc6c3162308eecb022b0e5abed27f1956618399adf26a",
+      "tools/benchmark_extended_history.py": "e8e9f6e3c061ba9ebee2568a84895ee499fffe94848a828af53aa8a9fa697540",
+      "tools/benchmark_extended_records.py": "e759deeecea657bdbd903570e1e340b0061cf9f48b21da6f3d0ac60f8573b5fb",
+      "tools/benchmark_extended_report.py": "1a44ca3c5a87c5b28b92fe8f58465cb9f2170952e6704472e8b9e597b11b06d7",
+      "tools/benchmark_extended_site.py": "8e2f3b792d1c0df430e9bd05ad9828abc71739828f42589bb344f44fd3f46fe0",
+      "tools/benchmark_history.py": "d18646dfb04528fbd64c8e13e3f30ed3422928983f9e025af020d18ced3ca998",
+      "tools/benchmark_history_test.py": "3b90f37f75659213ddf75ee533c82db7accbefe1d84fe7edcd723a4c7fbceb26",
+      "tools/benchmark_landscape.py": "19596755f59279b13c9bf09cccaa322568e6320c6974e7bd13670b3a5fa6ad93",
+      "tools/benchmark_local.py": "8eb051f918ed480c61cf1d3422a8c3d9c71f2c2ac9ae361a0bbb764966b7c07c",
+      "tools/benchmark_local_test.py": "4dfedbcbde8716ef1fe436aebf1a723acefdfa35f4bcd0d1c10376ffef8118d9",
+      "tools/benchmark_offline_store.py": "52e0bd77f3cf197c16f1615dc3ae395eae36ca0521d09e95db0bec6e3b1a3042",
+      "tools/benchmark_offline_store_test.py": "a2e7063cb7bb7453320d3c12665a7b0fa8577d4e0310b4380b2b4c22d8b80d1a",
+      "tools/benchmark_preview.py": "c7d861e26f99e06153c66d274c7d8fd678d98a2f627d28380713dd7d4cd35643",
+      "tools/benchmark_reconcile_ci.py": "1904c34d4811aa53e7e7db60994e7f9754cde40b106f503b25111cb221b81f29",
+      "tools/benchmark_reconcile_ci_test.py": "ba010805fe8f37a6423052dc43d9fa1b494ef88dd9f29acc4ca5a457687a98bc",
+      "tools/benchmark_records.py": "766c47b8cab4f72bc6e84539edc04b12d5a9a2470f6465a2c80bc731ca45a4a0",
+      "tools/benchmark_test.py": "282d4fccbd52db48eb407e167ca5e589ee58602b5764913c8ee5a0b6582674d7"
+    },
+    "receipt_sha256": {
+      "offline-real-incremental/qualification.json": "3634757b394f36470488af267df9aac2e95f515d6a21f7490843ad3fdabd2235",
+      "offline-final-guard/qualification.json": "b1cd13f181d42d7535b6a46c6f8e45c4b8308e2f3cc0681328959ad273923efd",
+      "real-core-recovery/verification.json": "fa72d783657bea5061db37fd6a23477952f3e1ed92750bb02b67d83c0b0c83ba",
+      "main-attempt-1/verification.json": "c9833522139a8f630dc0b767058558366f64a64e182a44381c1855538b1f62f7",
+      "offline-release-python-tests.log": "2da3b003536e12d4c0f1e098bb0e82fd38fde28c2f72a3eab2a5ccb0d2a1c469",
+      "offline-release-linux-tests.log": "d7e3c549b8cf14b777028143e8bff51716ae7e0b0cde0db81bf0c2f69fce0886",
+      "offline-release-bazel-tests.log": "4a404165bdb10d09554fcabc52797772375b2828727543a96b53467e610e4d0e",
+      "offline-release-pre-commit.log": "95699c4074c7e9ed958053d256bf87469776048dc5b47ece157e69620890041b"
+    },
+    "limits": "Existing model regeneration still restores a legacy JSON scratch set; the real update took about 19 minutes. No measurement commands, samples, normalization, resource accounting or storage fixtures were changed. CI measurement artifacts remain compatible with already running workflows."
   }
 }

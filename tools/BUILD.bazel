@@ -724,6 +724,26 @@ py_test(
     deps = [":coverage_html_lib"],
 )
 
+py_library(
+    name = "coverage_index_test_support",
+    testonly = True,
+    srcs = ["coverage_index_test_support.py"],
+    imports = ["."],
+)
+
+# Real repositories and repeated Git subprocesses can exceed a minute on hosted macOS.
+py_test(
+    name = "coverage_index_history_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["coverage_index_history_test.py"],
+    tags = ["requires-host-tools"],
+    deps = [
+        ":coverage_index_lib",
+        ":coverage_index_test_support",
+    ],
+)
+
 py_test(
     name = "coverage_index_test",
     size = "small",
@@ -732,6 +752,7 @@ py_test(
     tags = ["requires-host-tools"],
     deps = [
         ":coverage_index_lib",
+        ":coverage_index_test_support",
         ":test_paths_lib",
     ],
 )
@@ -944,6 +965,7 @@ test_suite(
         ":benchmark_local_test",
         ":benchmark_matrix_test",
         ":benchmark_normalization_test",
+        ":benchmark_offline_store_test",
         ":benchmark_overview_test",
         ":benchmark_preview_ci_test",
         ":benchmark_preview_test",
@@ -971,6 +993,7 @@ test_suite(
         ":clang_tidy_scope_test",
         ":compact_site_test",
         ":coverage_html_test",
+        ":coverage_index_history_test",
         ":coverage_index_test",
         ":coverage_lcovrc_test",
         ":coverage_policy_test",
@@ -998,7 +1021,10 @@ py_library(
     name = "benchmark_records_lib",
     srcs = ["benchmark_records.py"],
     imports = ["."],
-    deps = [":benchmark_database_storage_lib"],
+    deps = [
+        ":benchmark_database_storage_lib",
+        ":benchmark_offline_store_lib",
+    ],
 )
 
 py_library(
@@ -1039,6 +1065,12 @@ py_library(
     imports = ["."],
     deps = [
         ":benchmark_campaign_lib",
+        ":benchmark_database_lib",
+        ":benchmark_database_storage_lib",
+        ":benchmark_extended_site_lib",
+        ":benchmark_history_lib",
+        ":benchmark_landscape_lib",
+        ":benchmark_offline_store_lib",
         ":benchmark_records_lib",
     ],
 )
@@ -1048,6 +1080,12 @@ py_binary(
     srcs = ["benchmark_local.py"],
     deps = [
         ":benchmark_campaign_lib",
+        ":benchmark_database_lib",
+        ":benchmark_database_storage_lib",
+        ":benchmark_extended_site_lib",
+        ":benchmark_history_lib",
+        ":benchmark_landscape_lib",
+        ":benchmark_offline_store_lib",
         ":benchmark_records_lib",
     ],
 )
@@ -1061,6 +1099,7 @@ py_test(
         ":benchmark_history_lib",
         ":benchmark_landscape_lib",
         ":benchmark_local_lib",
+        ":benchmark_offline_store_lib",
     ],
 )
 
@@ -1106,6 +1145,7 @@ py_library(
         ":benchmark_datasets_lib",
         ":benchmark_discovery_lib",
         ":benchmark_local_lib",
+        ":benchmark_offline_store_lib",
         ":benchmark_records_lib",
     ],
 )
@@ -1119,6 +1159,7 @@ py_binary(
         ":benchmark_datasets_lib",
         ":benchmark_discovery_lib",
         ":benchmark_local_lib",
+        ":benchmark_offline_store_lib",
         ":benchmark_records_lib",
     ],
 )
@@ -1144,6 +1185,7 @@ py_library(
         ":benchmark_fixture_lib",
         ":benchmark_layouts_lib",
         ":benchmark_matrix_lib",
+        ":benchmark_offline_store_lib",
         ":benchmark_provenance_lib",
         ":benchmark_records_lib",
         ":benchmark_shards_lib",
@@ -1159,6 +1201,7 @@ py_binary(
         ":benchmark_fixture_lib",
         ":benchmark_layouts_lib",
         ":benchmark_matrix_lib",
+        ":benchmark_offline_store_lib",
         ":benchmark_provenance_lib",
         ":benchmark_records_lib",
         ":benchmark_shards_lib",
@@ -1293,6 +1336,7 @@ py_library(
     imports = ["."],
     deps = [
         ":benchmark_extended_lib",
+        ":benchmark_offline_store_lib",
         ":process_resources_lib",
     ],
 )
@@ -1302,6 +1346,7 @@ py_binary(
     srcs = ["benchmark_extended_history.py"],
     deps = [
         ":benchmark_extended_lib",
+        ":benchmark_offline_store_lib",
         ":process_resources_lib",
     ],
 )
@@ -1324,6 +1369,7 @@ py_library(
         ":benchmark_extended_lib",
         ":benchmark_landscape_lib",
         ":benchmark_matrix_lib",
+        ":benchmark_offline_store_lib",
     ],
 )
 
@@ -1334,6 +1380,7 @@ py_binary(
         ":benchmark_extended_lib",
         ":benchmark_landscape_lib",
         ":benchmark_matrix_lib",
+        ":benchmark_offline_store_lib",
     ],
 )
 
@@ -1352,6 +1399,7 @@ py_library(
         ":benchmark_extended_campaign_lib",
         ":benchmark_extended_lib",
         ":benchmark_extended_report_lib",
+        ":benchmark_offline_store_lib",
         ":benchmark_provenance_lib",
     ],
 )
@@ -1372,6 +1420,7 @@ py_library(
         ":benchmark_extended_lib",
         ":benchmark_extended_records_lib",
         ":benchmark_extended_storage_lib",
+        ":benchmark_offline_store_lib",
         ":process_resources_lib",
     ],
 )
@@ -1385,6 +1434,7 @@ py_binary(
         ":benchmark_extended_lib",
         ":benchmark_extended_records_lib",
         ":benchmark_extended_storage_lib",
+        ":benchmark_offline_store_lib",
         ":process_resources_lib",
     ],
 )
@@ -1405,6 +1455,7 @@ py_library(
     srcs = ["benchmark_extended_site.py"],
     imports = ["."],
     deps = [
+        ":benchmark_database_storage_lib",
         ":benchmark_datasets_lib",
         ":benchmark_extended_lib",
         ":benchmark_extended_records_lib",
@@ -1412,6 +1463,7 @@ py_library(
         ":benchmark_landscape_lib",
         ":benchmark_matrix_lib",
         ":benchmark_normalization_lib",
+        ":benchmark_offline_store_lib",
     ],
 )
 
@@ -1434,6 +1486,7 @@ py_binary(
     name = "benchmark_extended_site",
     srcs = ["benchmark_extended_site.py"],
     deps = [
+        ":benchmark_database_storage_lib",
         ":benchmark_datasets_lib",
         ":benchmark_extended_lib",
         ":benchmark_extended_records_lib",
@@ -1441,6 +1494,7 @@ py_binary(
         ":benchmark_landscape_lib",
         ":benchmark_matrix_lib",
         ":benchmark_normalization_lib",
+        ":benchmark_offline_store_lib",
     ],
 )
 
@@ -1587,7 +1641,11 @@ py_library(
     name = "benchmark_preview_lib",
     srcs = ["benchmark_preview.py"],
     imports = ["."],
-    deps = [":benchmark_compare_lib"],
+    deps = [
+        ":benchmark_compare_lib",
+        ":benchmark_database_storage_lib",
+        ":benchmark_records_lib",
+    ],
 )
 
 py_test(
@@ -1872,6 +1930,7 @@ py_library(
     imports = ["."],
     deps = [
         ":benchmark_database_storage_lib",
+        ":benchmark_database_update_lib",
         ":benchmark_history_views_lib",
         ":benchmark_landscape_lib",
         ":benchmark_matrix_lib",
@@ -1894,12 +1953,14 @@ py_test(
     deps = [
         ":benchmark_database_lib",
         ":benchmark_database_storage_lib",
+        ":benchmark_database_update_lib",
         ":benchmark_discovery_lib",
         ":benchmark_extended_campaign_lib",
         ":benchmark_extended_lib",
         ":benchmark_extended_records_lib",
         ":benchmark_extended_site_lib",
         ":benchmark_extended_test_support_lib",
+        ":benchmark_offline_store_lib",
     ],
 )
 
@@ -1976,5 +2037,38 @@ cc_binary(
         "@abseil-cpp//absl/strings",
         "@abseil-cpp//absl/time",
         "@com_github_google_benchmark//:benchmark",
+    ],
+)
+
+py_library(
+    name = "benchmark_offline_store_lib",
+    srcs = ["benchmark_offline_store.py"],
+    imports = ["."],
+    deps = [":benchmark_database_storage_lib"],
+)
+
+py_library(
+    name = "benchmark_database_update_lib",
+    srcs = ["benchmark_database_update.py"],
+    imports = ["."],
+    deps = [
+        ":benchmark_database_storage_lib",
+        ":benchmark_provenance_lib",
+    ],
+)
+
+py_binary(
+    name = "benchmark_database_update",
+    srcs = ["benchmark_database_update.py"],
+    deps = [":benchmark_database_update_lib"],
+)
+
+py_test(
+    name = "benchmark_offline_store_test",
+    size = "small",
+    srcs = ["benchmark_offline_store_test.py"],
+    deps = [
+        ":benchmark_database_storage_lib",
+        ":benchmark_offline_store_lib",
     ],
 )

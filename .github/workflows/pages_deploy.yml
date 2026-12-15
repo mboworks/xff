@@ -68,6 +68,23 @@ jobs:
       - uses: actions/upload-pages-artifact@v5
         with:
           path: public
+      - name: Wait for the uploaded Pages artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          # The REST inventory can appear before the artifact service used by
+          # deploy-pages. Always allow propagation before the first check.
+          for delay in 15 30 60; do
+            if (( delay > 0 )); then sleep "${delay}"; fi
+            if gh api --paginate --slurp \
+                "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+                | jq --exit-status '[.[].artifacts[] | select(.name == "github-pages" and .expired == false)] | length == 1' >/dev/null; then
+              exit 0
+            fi
+          done
+          echo 'The uploaded Pages artifact is unavailable or ambiguous after three checks.' >&2
+          exit 1
       - name: Deploy immutable snapshot
         id: deployment
         uses: actions/deploy-pages@v5

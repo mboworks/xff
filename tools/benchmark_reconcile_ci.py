@@ -80,6 +80,27 @@ def run_artifacts(api, root, run):
 
 
 def retain_measurement(api, root, run, inventory=None):
+    """Keep successful core reports under their real attempt after a failed-job retry."""
+    entries = (artifacts(api, run, 'benchmark-report-') if inventory is None else
+               [item for item in inventory if item['name'].startswith('benchmark-report-')])
+    if not entries:
+        return retain_measurement_attempt(api, root, run, entries)
+    start = datetime.fromisoformat(run['run_started_at'])
+    earlier = [item for item in entries if datetime.fromisoformat(item['created_at']) < start]
+    retained = False
+    if earlier and run['run_attempt'] > 1:
+        attempt = run['run_attempt'] - 1
+        previous = api.request(f"actions/runs/{run['id']}/attempts/{attempt}")
+        if (previous['id'] != run['id'] or previous['run_attempt'] != attempt
+                or previous['head_sha'] != run['head_sha']
+                or datetime.fromisoformat(previous['run_started_at']) >= start):
+            raise ValueError('invalid earlier core workflow attempt metadata')
+        retained = retain_measurement(api, root, previous, earlier)
+    current = [item for item in entries if datetime.fromisoformat(item['created_at']) >= start]
+    return (retain_measurement_attempt(api, root, run, current) if current else False) or retained
+
+
+def retain_measurement_attempt(api, root, run, inventory):
     destination = root / 'runs' / str(run['id']) / str(run['run_attempt'])
     missing = {platform for platform in ('linux', 'macos')
                if not benchmark_records.exists(destination / platform / 'report.json')}
@@ -87,7 +108,7 @@ def retain_measurement(api, root, run, inventory=None):
         return False
     selected = [item for item in latest_artifacts(artifacts(api, run, 'benchmark-report-') if inventory is None else
                                                 [item for item in inventory if item['name'].startswith('benchmark-report-')])
-                if item['created_at'] >= run['run_started_at']]
+                if datetime.fromisoformat(item['created_at']) >= datetime.fromisoformat(run['run_started_at'])]
     reports = {}
     for item in selected:
         match = re.fullmatch(r'benchmark-report-(linux|macos)-[A-Za-z0-9_.-]+', item['name'])
