@@ -724,6 +724,26 @@ py_test(
     deps = [":coverage_html_lib"],
 )
 
+py_library(
+    name = "coverage_index_test_support",
+    testonly = True,
+    srcs = ["coverage_index_test_support.py"],
+    imports = ["."],
+)
+
+# Real repositories and repeated Git subprocesses can exceed a minute on hosted macOS.
+py_test(
+    name = "coverage_index_history_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["coverage_index_history_test.py"],
+    tags = ["requires-host-tools"],
+    deps = [
+        ":coverage_index_lib",
+        ":coverage_index_test_support",
+    ],
+)
+
 py_test(
     name = "coverage_index_test",
     size = "small",
@@ -732,6 +752,7 @@ py_test(
     tags = ["requires-host-tools"],
     deps = [
         ":coverage_index_lib",
+        ":coverage_index_test_support",
         ":test_paths_lib",
     ],
 )
@@ -972,6 +993,7 @@ test_suite(
         ":clang_tidy_scope_test",
         ":compact_site_test",
         ":coverage_html_test",
+        ":coverage_index_history_test",
         ":coverage_index_test",
         ":coverage_lcovrc_test",
         ":coverage_policy_test",
