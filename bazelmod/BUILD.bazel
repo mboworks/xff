@@ -28,6 +28,7 @@ exports_files([
     "llvm.MODULE.bazel",
     "pcre2-jit.patch",
     "re2-absl-mutex.patch",
+    "rules-cc-legacy-macos.patch",
     "xz-callback-types.patch",
     "xz-crc64-bounds.patch",
 ])

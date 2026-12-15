@@ -73,6 +73,11 @@ No tests contact GitHub or recursively invoke Bazel; the separate site integrati
 
 ## Compiler and sanitizer versions
 
+`rules_cc` 0.2.30 removes macOS support from its legacy Unix toolchain configuration, which
+`toolchains_llvm` 1.14.0 still uses. The root module applies `rules-cc-legacy-macos.patch` to retain
+the Darwin archive, link, deployment-target, and header-checking behavior. Remove this compatibility
+patch when the LLVM toolchain supports the replacement configuration.
+
 `--config=clang` selects the newest stable LLVM 23 release available for the host from the pinned
 `toolchains_llvm` catalogue (`latest:major==23`). Updating that module can adopt LLVM 23 fixes
 without a separate compiler-version edit; LLVM 24 requires an explicit selector change. The
