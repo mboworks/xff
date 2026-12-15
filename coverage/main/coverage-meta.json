@@ -2,18 +2,18 @@
   "schema": 1,
   "target": "main",
   "source": {
-    "created_at": "2026-12-09T07:35:26Z",
-    "started_at": "2026-12-09T07:35:26Z",
-    "completed_at": "2026-12-09T08:24:30Z",
-    "run_id": 48253282337,
+    "created_at": "2026-12-15T11:56:52Z",
+    "started_at": "2026-12-15T11:56:52Z",
+    "completed_at": "2026-12-15T13:07:02Z",
+    "run_id": 49534430184,
     "run_attempt": 1,
-    "head_sha": "6c71a4c9ac4fad8c9ce769bd4d6e23df57c63c41"
+    "head_sha": "c33e947360221a7c9e3b45e7a6aba27ab1a2af77"
   },
   "coverage": {
     "lines": {
-      "covered": 31992,
+      "covered": 31995,
       "total": 32880,
-      "percent": 97.3
+      "percent": 97.31
     },
     "functions": {
       "covered": 3088,
@@ -21,9 +21,9 @@
       "percent": 98.06
     },
     "branches": {
-      "covered": 16595,
+      "covered": 16592,
       "total": 17914,
-      "percent": 92.64
+      "percent": 92.62
     }
   },
   "pull_state": null,
