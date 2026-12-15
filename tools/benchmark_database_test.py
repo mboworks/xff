@@ -108,6 +108,133 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         self.assertTrue(path.exists())
         self.assertFalse(self.original.exists())
 
+    def test_appended_revision_preserves_previous_measurements_and_original_documents(self):
+        first = database.publish(self.root, self.renderer)
+        before = self.fixture.root / "before-update.sqlite"
+        storage.unpack(self.root, first["series"][0], before)
+        with closing(sqlite3.connect(before)) as db:
+            documents = db.execute("SELECT * FROM documents ORDER BY id").fetchall()
+            models = {
+                key: json.loads(model)["rows"]
+                for key, model in db.execute("SELECT id,model FROM reports")
+            }
+        storage.expand(self.root)
+        revision = self.fixture.revisions[1]
+        incoming = records.make_record(
+            self.fixture.contract,
+            revision,
+            self.fixture.rows(revision),
+            self.fixture.builds,
+            "linux",
+            "x86_64",
+            "synthetic-only",
+            "fixed-anchor",
+        )
+        records.retain(self.root, incoming)
+        site.publish(self.root)
+        latest = database.publish(self.root, self.renderer)
+        self.assertEqual(len(latest["catalog"]), len(first["catalog"]) + 2)
+        after = self.fixture.root / "after-update.sqlite"
+        storage.unpack(self.root, latest["series"][0], after)
+        with closing(sqlite3.connect(after)) as db:
+            for old in documents:
+                self.assertEqual(
+                    db.execute("SELECT * FROM documents WHERE id=?", (old[0],)).fetchone(), old
+                )
+            for key, rows in models.items():
+                self.assertEqual(
+                    json.loads(db.execute("SELECT model FROM reports WHERE id=?", (key,)).fetchone()[0])["rows"],
+                    rows,
+                )
+        self.assertEqual(latest["series"][0]["generations"][0]["sha256"], first["series"][0]["sha256"])
+        repeated = database.publish(self.root, self.renderer)
+        self.assertEqual(repeated["series"][0]["sha256"], latest["series"][0]["sha256"])
+
+    def test_report_task_order_survives_import_and_reimport(self):
+        revision = self.fixture.revisions[1]
+        records.retain(
+            self.root,
+            records.make_record(
+                self.fixture.contract,
+                revision,
+                self.fixture.rows(revision),
+                self.fixture.builds,
+                "linux",
+                "x86_64",
+                "synthetic-only",
+                "fixed-anchor",
+            ),
+        )
+        site.publish(self.root)
+        entry = json.loads((self.root / "catalog.json").read_text())[0]
+        chart = self.root / entry["figures"]
+        plots = json.loads(chart.read_text())
+        plots["task_order"]["pairs"].reverse()
+        plots["task_order"]["revisions"] = 123
+        chart.write_text(json.dumps(plots))
+        expected = plots["task_order"]
+        first = database.publish(self.root, self.renderer)
+        destination = self.fixture.root / "task-order.sqlite"
+        storage.unpack(self.root, first["series"][0], destination)
+        with closing(sqlite3.connect(destination)) as db:
+            matching = [
+                json.loads(model)["order"]
+                for catalog, model in db.execute("SELECT catalog,model FROM reports")
+                if json.loads(catalog)["commit"] == entry["commit"]
+                and json.loads(catalog)["platform"] == entry["platform"]
+            ]
+        self.assertEqual(matching, [expected])
+        second = database.publish(self.root, self.renderer)
+        self.assertEqual(
+            [s["sha256"] for s in first["series"]],
+            [s["sha256"] for s in second["series"]],
+        )
+
+    def test_later_extended_results_preserve_core_measurements_and_old_report_link(self):
+        root = self.fixture.root / "partial-ci"
+        root.mkdir()
+        wrapper = records.view_report(self.fixture.record(origin="ci", comparison="parent"), "traditional")
+        core = root / "runs/1/1/linux/report.json"
+        core.parent.mkdir(parents=True)
+        original = json.dumps(wrapper).encode()
+        core.write_bytes(original)
+        entry = dict(
+            platform="linux / x86_64", source="merged", commit=wrapper["head"],
+            date=self.fixture.revisions[0]["date"], label="Synthetic core",
+            report="runs/1/1/linux/", figures="runs/1/1/linux/landscape.json",
+        )
+        (root / "catalog.json").write_text(json.dumps([entry]))
+        first = database.publish(root, self.renderer)
+        old_id = first["catalog"][0]["record_id"]
+        storage.expand(root)
+        extended = root / "extended/views/series" / wrapper["head"] / "report.json"
+        extended.parent.mkdir(parents=True)
+        extended.write_text(json.dumps(wrapper))
+        extra = dict(entry, extended=True, platform="CI / linux / extended",
+                     report=extended.parent.relative_to(root).as_posix() + "/")
+        catalog = database.history.publish(root, [entry], [(extra, extended, wrapper, {})])
+        (root / "catalog.json").write_text(json.dumps(catalog))
+        latest = database.publish(root, self.renderer)
+        self.assertEqual(len(latest["catalog"]), 1)
+        new_id = latest["catalog"][0]["record_id"]
+        self.assertNotEqual(new_id, old_id)
+        self.assertEqual(latest["aliases"][old_id], new_id)
+        destination = self.fixture.root / "combined-update.sqlite"
+        storage.unpack(root, latest["series"][0], destination)
+        with closing(sqlite3.connect(destination)) as db:
+            rows = json.loads(db.execute("SELECT model FROM reports WHERE id=?", (new_id,)).fetchone()[0])["rows"]
+            core_rows = [
+                {key: value for key, value in row.items() if key != "workload"}
+                for row in rows if not row["task"].startswith("extended / ")
+            ]
+            self.assertEqual(core_rows, database.matrix.relative_results(wrapper["tool_comparisons"]))
+            sha = database.digest(original)
+            payload = db.execute("SELECT payload FROM documents WHERE id=?", (sha,)).fetchone()[0]
+            self.assertEqual(storage.decompress(payload), original)
+        repeated = database.publish(root, self.renderer)
+        self.assertEqual(repeated["aliases"], latest["aliases"])
+        self.assertEqual(repeated["series"][0]["sha256"], latest["series"][0]["sha256"])
+
     def test_new_upload_takes_precedence_over_retained_database(self):
         database.publish(self.root, self.renderer)
         self.original.parent.mkdir(parents=True, exist_ok=True)

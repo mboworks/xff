@@ -31,12 +31,13 @@ sys.path.insert(0, sys.argv[1])
 import benchmark_landscape as landscape
 import benchmark_matrix as matrix
 from benchmark_landscape_test import report
-r=report((1,3))
+r=report((1,3,10))
 r['tasks'].pop(4)
 rows=matrix.relative_results(r)
 order=landscape.common_task_order([rows])
+order['pairs'].append(['unmeasured future workload','find'])
 model=dict(rows=rows,normalization={},order=order,overview={},counts=r['contract']['file_counts'],
-           cpus=r['contract']['cpu_counts'],allocations={str(n):matrix.allocation_label(r,n) for n in (1,3)},
+           cpus=r['contract']['cpu_counts'],allocations={str(n):matrix.allocation_label(r,n) for n in r['contract']['cpu_counts']},
            title=matrix.platform_title(r))
 print(json.dumps(dict(model=model,expected=landscape.figures(r,{},order))))
 `,
@@ -46,24 +47,35 @@ print(json.dumps(dict(model=model,expected=landscape.figures(r,{},order))))
     ),
   );
   const actual = databaseFigures(fixture.model);
-  for (const order of ["similarity", "average", "alphabetical"])
-    for (const scale of ["percent", "factor"]) {
-      const source = fixture.expected[order][scale].data.filter(
-        (row) => row.type === "surface",
-      );
-      const target = actual[order][scale].data.filter(
-        (row) => row.type === "surface",
-      );
-      assert.equal(target.length, source.length);
-      target.forEach((row, index) => {
-        for (const axis of ["x", "y", "z", "surfacecolor"])
-          assert.deepEqual(
-            row[axis],
-            source[index][axis],
-            `${order}/${scale}/${index}/${axis}`,
-          );
-      });
-    }
+  function compareViews(actual, expected) {
+    for (const order of ["similarity", "average", "alphabetical"])
+      for (const scale of ["percent", "factor"]) {
+        const source = expected[order][scale].data.filter(
+          (row) => row.type === "surface",
+        );
+        const target = actual[order][scale].data.filter(
+          (row) => row.type === "surface",
+        );
+        assert.equal(target.length, source.length);
+        target.forEach((row, index) => {
+          for (const axis of ["x", "y", "z", "surfacecolor"])
+            assert.deepEqual(
+              row[axis],
+              source[index][axis],
+              `${order}/${scale}/${index}/${axis}`,
+            );
+        });
+      }
+  }
+  compareViews(actual, fixture.expected);
+  assert.equal(actual.allocation_pairs.length, 3);
+  actual.allocation_pairs.forEach((pair, index) => {
+    assert.equal(pair.value, fixture.expected.allocation_pairs[index].value);
+    compareViews(
+      pair.figures,
+      fixture.expected.allocation_pairs[index].figures,
+    );
+  });
 });
 
 test("series database browser shows loading, reuses data and downloads exact originals", async () => {
@@ -140,6 +152,16 @@ fixture.close()
   const browser = await chromium.launch(options);
   try {
     const page = await browser.newPage({ acceptDownloads: true });
+    await page.addInitScript(() => {
+      const postMessage = Worker.prototype.postMessage;
+      Worker.prototype.postMessage = function (message, ...args) {
+        if (window.holdReport && message.action === "report") {
+          window.releaseReport = () => postMessage.call(this, message, ...args);
+          return;
+        }
+        return postMessage.call(this, message, ...args);
+      };
+    });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     const url = `http://127.0.0.1:${server.address().port}/?report=${first.record_id}`;
@@ -164,15 +186,45 @@ fixture.close()
     const fetches = requests.filter((path) =>
       path.endsWith(".sqlite.zst"),
     ).length;
+    await page.evaluate(() => {
+      window.loaderShown = false;
+      new MutationObserver(() => {
+        if (!document.getElementById("database-loading").hidden)
+          window.loaderShown = true;
+      }).observe(document.getElementById("database-loading"), {
+        attributes: true,
+        attributeFilter: ["hidden"],
+      });
+    });
+    const initialReport = new URL(page.url()).searchParams.get("report");
     await page.locator("[data-control=version]").evaluate((el) => {
       el.value = "1";
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
+    await page.waitForFunction(
+      (previous) =>
+        new URL(location.href).searchParams.get("report") !== previous,
+      initialReport,
+    );
     await page.locator("#database-loading").waitFor({ state: "hidden" });
+    assert.equal(await page.evaluate(() => window.loaderShown), false);
     const other = manifest.catalog.find(
       (row) => row.platform !== first.platform,
     );
+    await page.evaluate(() => {
+      window.holdReport = true;
+    });
     await page.locator("[data-control=platform]").selectOption(other.platform);
+    await page.waitForFunction(
+      () => typeof window.releaseReport === "function",
+    );
+    await page.waitForTimeout(1200);
+    assert.equal(await page.locator("#database-loading").isVisible(), false);
+    await page.locator("#database-loading").waitFor({ state: "visible" });
+    await page.evaluate(() => {
+      window.holdReport = false;
+      window.releaseReport();
+    });
     await page.locator("#database-loading").waitFor({ state: "hidden" });
     assert.equal(
       requests.filter((path) => path.endsWith(".sqlite.zst")).length,

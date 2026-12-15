@@ -24,16 +24,28 @@ async function start() {
     current,
     selection = 0;
   let activeSeries;
+  let initialLoad = true,
+    loadingTimer;
   const loading = document.getElementById("database-loading");
   function loadingState(stage, label = "") {
-    loading.hidden = false;
     loading.querySelector("[data-loading-stage]").textContent = stage;
     loading.querySelector("[data-loading-label]").textContent = label;
+  }
+  function beginLoading(stage, label) {
+    clearTimeout(loadingTimer);
+    loadingState(stage, label);
+    loading.hidden = !initialLoad;
+    if (!initialLoad)
+      loadingTimer = setTimeout(() => {
+        loading.hidden = false;
+      }, 2000);
     document
       .getElementById("benchmark-explorer")
       .setAttribute("aria-busy", "true");
   }
   function loadedState() {
+    clearTimeout(loadingTimer);
+    initialLoad = false;
     loading.hidden = true;
     document
       .getElementById("benchmark-explorer")
@@ -91,7 +103,7 @@ async function start() {
     if (data.progress) {
       metrics.set(data.series, { ...metrics.get(data.series), ...data });
       storage();
-      if (!loading.hidden && data.series === activeSeries)
+      if (data.series === activeSeries)
         loadingState(data.stage, series.get(data.series)?.label);
       return;
     }
@@ -245,7 +257,7 @@ async function start() {
     async load(entry, signal) {
       const selected = ++selection;
       activeSeries = entry.database;
-      loadingState(
+      beginLoading(
         "Preparing measurement view\u2026",
         series.get(entry.database)?.label,
       );
@@ -320,6 +332,7 @@ async function start() {
 }
 start().catch((error) => {
   const panel = document.getElementById("database-loading");
+  panel.hidden = false;
   panel.querySelector(".loading-spinner").remove();
   panel.querySelector("[data-loading-stage]").textContent =
     "Unable to load benchmark history";

@@ -20,10 +20,11 @@ const key = (parts) => JSON.stringify(parts);
 const signed = (n, digits = 2) => (n >= 0 ? "+" : "") + n.toFixed(digits);
 
 function pairs(model, rows, mode) {
+  const compare = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const comparePair = (a, b) => compare(a[0], b[0]) || compare(a[1], b[1]);
   const all = new Map(
     rows.map((r) => [key([r.task, r.reference]), [r.task, r.reference]]),
   );
-  for (const pair of model.order.pairs || []) all.set(key(pair), pair);
   if (mode === "similarity" && model.order.pairs?.length) {
     const known = new Set(model.order.pairs.map(key));
     return [
@@ -31,12 +32,10 @@ function pairs(model, rows, mode) {
       ...[...all]
         .filter(([k]) => !known.has(k))
         .map(([, v]) => v)
-        .sort(),
+        .sort(comparePair),
     ];
   }
-  const result = [...all.values()].sort(
-    (a, b) => a[0].localeCompare(b[0]) || a[1].localeCompare(b[1]),
-  );
+  const result = [...all.values()].sort(comparePair);
   if (mode === "average") {
     const means = new Map();
     for (const row of rows) {
@@ -49,9 +48,17 @@ function pairs(model, rows, mode) {
     result.sort((a, b) => {
       const x = means.get(key(a)) || [0, 1],
         y = means.get(key(b)) || [0, 1];
-      return y[0] / y[1] - x[0] / x[1] || key(a).localeCompare(key(b));
+      return y[0] / y[1] - x[0] / x[1] || comparePair(a, b);
     });
   }
+  // Match the retained Python renderer: absent workloads follow measured
+  // workloads in average order rather than acquiring an artificial zero mean.
+  result.push(
+    ...(model.order.pairs || [])
+      .filter((pair) => !all.has(key(pair)))
+      .sort(comparePair),
+  );
+  if (mode === "alphabetical") result.sort(comparePair);
   return result;
 }
 

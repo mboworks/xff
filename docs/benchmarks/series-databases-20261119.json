@@ -98,5 +98,1123 @@
       "tolerance": 1e-12,
       "mismatches": 0
     }
-  ]
+  ],
+  "losslessness_audit_20261215": {
+    "status": "PASS",
+    "completed_at": "2026-12-15T17:29:46.905095+00:00",
+    "published_snapshot": "f9230a4218ee78b1284e6236a8c11d30922b87bf",
+    "before_source": "a00da82b39",
+    "proposed_source_before_local_corrections": "58e0e1ec7f11dfdc00286e058c01581ad413dae5",
+    "backup": {
+      "status": "PASS",
+      "published_commit": "f9230a4218ee78b1284e6236a8c11d30922b87bf",
+      "verified_files": 20735,
+      "verified_bytes": 842356263,
+      "archive_bytes": 733368467,
+      "archive_sha256": "282da887c6102e02d179db5fed3d8d88e0b7228bb45baff401273ce1b02aeca8",
+      "manifest_sha256": "cbf4db11499927bd3985fa01a0af9d1d4a29a647375ec1dd6aab48a590a29cf4"
+    },
+    "local_backup_directory": "/Users/marcus/Documents/xff-benchmark-backups/20261215-pr1167",
+    "original_proposal": {
+      "input_preservation": "PASS",
+      "chart_parity": "FAIL",
+      "corrections": [
+        "Preserve each historical report's own recorded task order, including after repeated imports.",
+        "Append unmeasured tasks after measured tasks in average order; match literal Python task sorting."
+      ]
+    },
+    "canonical_inputs": {
+      "status": "PASS",
+      "results": [
+        {
+          "format": "retained",
+          "restored_inputs": 3488,
+          "checked_inputs": 3490,
+          "original_bytes": 9407934296,
+          "failures": []
+        },
+        {
+          "format": "all-database-documents",
+          "checked_documents": 3115,
+          "failures": []
+        },
+        {
+          "format": "deployment",
+          "restored_inputs": 3488,
+          "checked_inputs": 3490,
+          "original_bytes": 9407934296,
+          "failures": []
+        }
+      ]
+    },
+    "charts": {
+      "status": "PASS",
+      "selections": 638,
+      "checks": 136387078,
+      "numeric_values": 16319383,
+      "missing_cells": 1109472,
+      "hover_cells": 8467200,
+      "max_float_error": 2.220446049250313e-16,
+      "row_failures": [],
+      "reports_with_failures": 0
+    },
+    "numeric_comparison": {
+      "raw_comparison_rows": "exact equality",
+      "normalization_inputs": "exact equality",
+      "derived_float_bound": "1e-12 * max(1, abs(expected)); maximum observed 2.220446049250313e-16"
+    },
+    "incremental_updates": {
+      "status": "PASS",
+      "source_snapshot": "f9230a4218ee78b1284e6236a8c11d30922b87bf",
+      "method": "Withhold three real merged revisions, publish older history, append unchanged real results in two batches, then repeat the final import",
+      "stages": [
+        {
+          "stage": "base",
+          "selections": 632,
+          "documents": 3069
+        },
+        {
+          "stage": "update-1",
+          "commits": [
+            "13f6afa53879f756ed2ed5854aab734001df5ed1",
+            "6c71a4c9ac4fad8c9ce769bd4d6e23df57c63c41"
+          ],
+          "selections": 636,
+          "documents": 3101,
+          "unchanged_previous_rows": {
+            "documents": 3069,
+            "paths": 3434,
+            "files": 3434,
+            "reports": 632,
+            "aliases": 0
+          },
+          "rollback_verified": true
+        },
+        {
+          "stage": "update-2",
+          "commits": ["c33e947360221a7c9e3b45e7a6aba27ab1a2af77"],
+          "selections": 638,
+          "documents": 3115,
+          "unchanged_previous_rows": {
+            "documents": 3101,
+            "paths": 3470,
+            "files": 3470,
+            "reports": 636,
+            "aliases": 0
+          },
+          "rollback_verified": true
+        }
+      ],
+      "repeated_import": "PASS",
+      "final_full_import_equivalence": {
+        "documents": 3115,
+        "paths": 3488,
+        "files": 3488,
+        "reports": 638,
+        "aliases": 0
+      },
+      "canonical_restoration": [
+        {
+          "format": "retained",
+          "checked_inputs": 3490,
+          "original_bytes": 9407934296
+        },
+        {
+          "format": "deployment",
+          "checked_inputs": 3490,
+          "original_bytes": 9407934296
+        }
+      ],
+      "failed_update_keeps_manifest_and_aggregates": "PASS",
+      "synthetic_measurements": false
+    },
+    "old_publisher_regeneration": {
+      "status": "PASS",
+      "checked_json_paths": 4884,
+      "common_payloads_compared": 4702,
+      "rebuilt_figure_payloads": 1212,
+      "numeric_values": 22695533,
+      "retired_preview_payloads": [
+        {
+          "path": "previews/1147/42495196136/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1147/42495196136/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1149/42506513521/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1149/42506513521/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1151/42533217001/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1151/42533217001/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1151/42537194482/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1151/42537194482/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1151/42557985691/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1151/42557985691/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1153/42541613444/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1153/42541613444/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1153/42602178891/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1153/42602178891/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1154/42551767785/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1154/42551767785/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1155/42587197181/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1155/42587197181/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1157/42634678865/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1157/42634678865/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1159/42693049145/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1159/42693049145/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1159/43727504763/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1159/43727504763/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1162/43970185959/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1162/43970185959/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1162/44007672622/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1162/44007672622/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1162/44177603458/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1162/44177603458/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1166/44207944702/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1166/44207944702/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1167/44441430092/1/linux/landscape.json",
+          "reason": "superseded branch head",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1167/44441430092/1/macos/landscape.json",
+          "reason": "superseded branch head",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1168/45276568976/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1168/45276568976/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1169/45276605776/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1169/45276605776/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/45276620451/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/45276620451/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/46739423870/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/46739423870/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/46758773207/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/46758773207/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/47663640316/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/47663640316/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/47951413754/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/47951413754/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/48024326445/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/48024326445/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/48186689276/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1170/48186689276/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1171/46523853671/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1171/46523853671/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1171/46758771347/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1171/46758771347/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1172/47930346247/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1172/47930346247/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1172/47951358854/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1172/47951358854/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1173/47930378450/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1173/47930378450/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1173/47951106767/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1173/47951106767/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1174/47930410740/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1174/47930410740/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1175/49404642195/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/1175/49404642195/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/954/37134130448/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/954/37134130448/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/955/37135695325/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/955/37135695325/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/955/37138152127/2/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/955/37138152127/2/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37147055720/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37147055720/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37150013276/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37150013276/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37152423045/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37152423045/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37153480358/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37153480358/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37161469427/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/956/37161469427/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/957/37189681072/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/957/37189681072/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/957/37191635706/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/957/37191635706/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/958/37191869993/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/958/37191869993/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/959/37201706425/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/959/37201706425/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/959/37201706425/2/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/959/37201706425/2/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/960/37203099430/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/960/37203099430/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/960/37205245979/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/960/37205245979/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/960/37209738848/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/960/37209738848/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/961/37209868979/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/961/37209868979/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/962/37212352244/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/962/37212352244/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/963/37215644909/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/963/37215644909/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/963/37257423615/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/963/37257423615/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/964/37215715262/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/964/37215715262/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/964/37219310369/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/964/37219310369/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/964/37257424049/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/964/37257424049/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/964/37267686693/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/964/37267686693/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/965/37229668019/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/965/37229668019/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/965/37267686176/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/965/37267686176/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/965/37305541352/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/965/37305541352/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/966/37219730788/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/966/37219730788/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/966/37229869096/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/966/37229869096/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/966/37310796401/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/966/37310796401/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/967/37230175339/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/967/37230175339/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/967/37257424086/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/967/37257424086/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/967/37267686648/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/967/37267686648/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/967/37317295410/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/967/37317295410/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/968/37224067597/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/968/37224067597/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/968/37230277995/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/968/37230277995/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/968/37244275474/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/968/37244275474/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/968/37267686334/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/968/37267686334/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/969/37224426616/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/969/37224426616/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/969/37230428480/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/969/37230428480/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/969/37244274680/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/969/37244274680/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/969/37267687092/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/969/37267687092/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/970/37230585490/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/970/37230585490/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/970/37267687156/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/970/37267687156/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/971/37235761322/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/971/37235761322/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/971/37353931437/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/971/37353931437/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/972/37239061733/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/972/37239061733/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/972/37375289932/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/972/37375289932/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/972/37375289932/2/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/972/37375289932/2/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/973/37240327400/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/973/37240327400/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/975/37240475525/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/975/37240475525/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/975/37285887933/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/975/37285887933/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/976/37241690798/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/976/37241690798/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/976/37388746043/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/976/37388746043/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/977/37243241330/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/977/37243241330/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/979/37380474641/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/979/37380474641/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/980/37380490972/1/linux/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        },
+        {
+          "path": "previews/980/37380490972/1/macos/landscape.json",
+          "reason": "closed pull request",
+          "raw_evidence": "byte-identical in both rebuilt trees"
+        }
+      ],
+      "failures": []
+    },
+    "negative_controls": {
+      "status": "PASS",
+      "clean_control": "PASS",
+      "negative_controls": [
+        {
+          "control": "Drop a measured cell",
+          "detected": true,
+          "first_difference": {
+            "path": "pair/1/10/similarity/percent/3/y/2/12",
+            "actual": "null",
+            "expected": "-37.922673167343326"
+          }
+        },
+        {
+          "control": "Alter measured wall time",
+          "detected": true,
+          "first_difference": {
+            "path": "default/similarity/percent/0/text/8/12/XFF time",
+            "actual": "2.256 ms",
+            "expected": "1.128 ms"
+          }
+        },
+        {
+          "control": "Alter normalization correction",
+          "detected": true,
+          "first_difference": {
+            "path": "default/similarity/percent/0/normalized_text/8/12/Correction factor",
+            "actual": "2.1336",
+            "expected": "1.0668"
+          }
+        },
+        {
+          "control": "Corrupt database transport bytes",
+          "detected": true,
+          "error": "ZstdError"
+        }
+      ]
+    },
+    "browser": {
+      "status": "PASS",
+      "before_after_scenarios": 21,
+      "javascript_errors": [],
+      "focused_suites": 5,
+      "loader": "Immediate first load; subsequent loads display only after 2000 ms; completion cancels the timer."
+    },
+    "regression_tests": {
+      "python_suites": 11,
+      "python_tests": 171,
+      "database_tests": 13
+    },
+    "audited_code_sha256": {
+      "tools/benchmark_database.py": "0858228e2c4e7248f2dc6d6a08a116959a96a2b07130e32a33dad59f79fd10d2",
+      "tools/benchmark_database_storage.py": "32dcd06da679436078fb81781ed49de05f11801768dc74cd358d06c673c4d721",
+      "tools/benchmark_database_test.py": "5299435ae5977fcaf91c2d3c1095fdad5ddeeceba23897a2850c3a5a2bd2aa15",
+      "tools/benchmark_web/database_app.js": "c6e63dc1c22be07f810b5c836d9689ed7fba977506cb6894509ed8f822aeac72",
+      "tools/benchmark_web/database_figures.js": "bacb9bc57a8eb7e8619de6900ddca5da7a41b655815362f6164c05cc3c4edaf3",
+      "tools/benchmark_web/landscape.test.mjs": "8821ed4df88a55566c457b563ada41016087535dc40f3a51d0281e3e02aa7198"
+    },
+    "receipt_sha256": {
+      "backup-verification.json": "e94c13abbb3545b070348baa724024a6979f06d2be11db014c148abe47cfd310",
+      "corrected-input-audit.json": "899a6b0d9f69d93332d32ffb3bca2e61941a048f8a7b1805dd0e3bb9a7c83a88",
+      "corrected-chart-audit.json": "2e84fbcdfce20e06eb457206985654a583e3b747d0094cec91c8d674c95ab04c",
+      "negative-controls.json": "29eeab861aca7e1f4c58139e538c3368d9ba8af06c1e88f7bad7a6b73a3f5a86",
+      "browser-audit.json": "9127df4d4c31baf921e56dfffe9d6271d732c057d4d5f6dcb3d86e4262529a3c",
+      "incremental-update-audit.json": "1ee2f1e890b75726eae133964e5828a783400e8aafb85e8262e76b29a0ee7d38",
+      "regeneration-audit.json": "85b09408a1b44edc231221015c61041291f7d17f476f87016f4f17fa1eaf7acc"
+    },
+    "scope": "Frozen published snapshot and real append/repeat/failure update controls; no new performance measurements or production publication."
+  }
 }

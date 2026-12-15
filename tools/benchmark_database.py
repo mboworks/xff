@@ -237,11 +237,22 @@ class Builder:
             rows = matrix.relative_results(report)
             if not rows:
                 continue
+            key = digest(
+                encoded(
+                    [entry["platform"], entry.get("source", "merged"), entry["commit"], entry["report"]]
+                ).encode()
+            )
+            db = self.db(series, label)
+            previous = db.execute("SELECT model FROM reports WHERE id=?", (key,)).fetchone()
+            order = json.loads(previous[0])["order"] if previous else orders.get(entry["platform"], {})
+            chart = root / entry["figures"]
+            if records.exists(chart):
+                order = site_storage.unpacked(records.read(chart)).get("task_order", order)
             contract = report["contract"]
             model = dict(
                 rows=rows,
                 normalization=normalization,
-                order=orders.get(entry["platform"], {}),
+                order=order,
                 overview=overview.summarize(report),
                 counts=contract["file_counts"],
                 cpus=contract["cpu_counts"],
@@ -249,11 +260,6 @@ class Builder:
                     str(cpu): matrix.allocation_label(report, cpu) for cpu in contract["cpu_counts"]
                 },
                 title=matrix.platform_title(report),
-            )
-            key = digest(
-                encoded(
-                    [entry["platform"], entry.get("source", "merged"), entry["commit"], entry["report"]]
-                ).encode()
             )
             item = dict(
                 entry,

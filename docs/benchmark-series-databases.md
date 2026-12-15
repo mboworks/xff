@@ -48,8 +48,9 @@ It assembles the current databases and enforces the 1,000,000,000-byte whole-sit
 uploading Pages. The retained tree may be larger because it includes rollback generations.
 
 The shared viewer uses locally served SQL.js and zstd WebAssembly in a worker. A spinner covers
-download, decompression, integrity checking, database opening and chart preparation. Download
-progress and measured load timings are visible under **Storage & loading**. The worker keeps at
+download, decompression, integrity checking, database opening and chart preparation. It appears
+immediately for the initial load; subsequent selections show it only after two seconds of loading.
+Download progress and measured load timings are visible under **Storage & loading**. The worker keeps at
 most two open databases with a combined 384 MiB cache budget; a single larger selected series is
 allowed and evicts other open series. Downloads may also use browser Cache Storage. Switching a
 selection discards obsolete results. A stale database URL causes a manifest refresh and retry.
@@ -82,7 +83,7 @@ benchmark population. See [the extended history procedure](benchmark-dense-histo
 
 ## Qualification and limits
 
-The [real-data qualification](benchmarks/series-databases-20261119.json) uses retained snapshot
+The initial [real-data qualification](benchmarks/series-databases-20261119.json) uses retained snapshot
 `03bd081a292526df117cfcae8160d833e941d508`, including the first completed extended backfill.
 All 3,110 input JSON paths, totaling 8,168,894,339 expanded bytes, were checked after migration.
 There were no mismatches; the catalog was preserved byte-for-byte and `datasets.json` was compared
@@ -101,10 +102,34 @@ values: the largest difference was 1.12e-16 from the Python/JavaScript logarithm
 Both continuous and PR aggregation jobs fetch database-backed baselines; their workflow guards and
 baseline/shard tests pass.
 
+The full 2026-12-15 audit, recorded in the same qualification JSON, freezes published snapshot
+`f9230a4218ee78b1284e6236a8c11d30922b87bf`. An independently restored, hash-verified backup
+contains all 20,735 original files. Both retained and deployed databases restore all 3,490
+non-chart JSON inputs (9,407,934,296 expanded bytes), including every original observation,
+normalization input and proof sidecar. All 3,115 stored documents pass independent byte checks.
+
+All 638 selectable reports pass exhaustive comparisons across every order, scale and worker pair:
+136,387,078 checks, with exact raw comparison rows and normalization inputs. The audit caught and
+fixed historical report ordering and absent-task average ordering. Derived cross-runtime math has
+a 1e-12 bound; the largest observed difference is 2.22e-16. Both actual viewers passed 21 browser
+scenarios. The unchanged old publisher also regenerates matching outputs from original and
+recovered inputs. Old chart copies for 182 closed or superseded previews are excluded by that
+publisher's current PR selection; their raw evidence remains byte-identical, and the separate
+638-report comparison covers every selection in the frozen published viewer.
+
+Incremental publication was checked with real measurements: withhold three recent merged
+revisions, build the older history, then append their Linux/macOS results in two batches
+(632 -> 636 -> 638 reports). Every prior evidence/model row survives unchanged. The final SQL
+contents equal the separately qualified full import, rollback generations restore, and repeated
+imports are stable. Both retained and deployed results recover every original input. An invalid
+incoming report fails without replacing the committed manifest or aggregates. Focused regression
+tests also cover later extended results combining with an existing core result while preserving
+its timings, original bytes and old report link.
+
 This is not a fully normalized sample schema. Original documents are stored byte-for-byte rather
 than replaced by reconstructed JSON. The publisher currently restores the legacy JSON working set
-and generates existing read models before packing: this snapshot requires over 8 GB of scratch
+and generates existing read models before packing: the audited snapshot requires over 9 GB of scratch
 space, beyond database and working-copy storage. Direct database readers and column-oriented sample
-storage remain possible follow-ups. CI series currently require a 175 MB or 148 MB first download
-and roughly 543 MB or 473 MB of SQLite data; the spinner makes that work visible but does not remove
+storage remain possible follow-ups. CI series in the latest audited snapshot require a 220 MB or 174 MB first download
+and roughly 619 MB or 525 MB of SQLite data; the spinner makes that work visible but does not remove
 its network or memory cost. Safari and Firefox have not been qualified by the local Chrome tests.
