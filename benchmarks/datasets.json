@@ -5814,6 +5814,16 @@
           "batch": null,
           "batch_identity": null,
           "method": "f66c93be22b1f3bd710f12ad7439c635bdb30a7d599c3a5d51d999abb47e0898"
+        },
+        {
+          "commit": "a00da82b3918e4f6ec61fd7b6a127147c1111979",
+          "date": "2026-12-15T15:16:40Z",
+          "measured": "2026-12-15T15:16:44Z",
+          "report": "runs/49573697425/1/linux/report.json",
+          "report_identity": "8325cafadb95d79ee976e9f15007c6f18daf65625fa8d8fd8c9717f2307e7bfb",
+          "batch": null,
+          "batch_identity": null,
+          "method": "f66c93be22b1f3bd710f12ad7439c635bdb30a7d599c3a5d51d999abb47e0898"
         }
       ],
       "history_series": "github-ci-linux/x86_64"
@@ -7418,6 +7428,91 @@
             "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded"
           }
         },
+        "841198e22d79cfaf67234335a7fcfb8cc50ef97eec2c2169231ad441de2c25a3": {
+          "driver": null,
+          "tools": {
+            "find": {
+              "sha256": "5ea02023b2db53f991518ac64773d1bff5ce9f6147118e2da4478cd0410452dd",
+              "version": "find (GNU findutils) 4.10.0\nCopyright (C) 2024 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by Eric B. Decker, James Youngman, and Kevin Dalley.\nFeatures enabled: D_TYPE O_NOFOLLOW(enabled) LEAF_OPTIMISATION FTS(FTS_CWDFD) CBO(level=1)",
+              "status": "available"
+            },
+            "rg": {
+              "sha256": "017e3e47559613b83654bc4d34d0094385d8449395a413d3ba82c34604f5892f",
+              "version": "ripgrep 15.1.0\n\nfeatures:+pcre2\nsimd(compile):+SSE2,-SSSE3,-AVX2\nsimd(runtime):+SSE2,+SSSE3,+AVX2\n\nPCRE2 10.43 is available (JIT is available)",
+              "status": "available"
+            },
+            "tar": {
+              "sha256": "c16a2b593f73995bd1bf52e9734be71a75fd5464bb82ce9f3e8e0811c3f32706",
+              "version": "tar (GNU tar) 1.35\nCopyright (C) 2023 Free Software Foundation, Inc.\nLicense GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.\nThis is free software: you are free to change and redistribute it.\nThere is NO WARRANTY, to the extent permitted by law.\n\nWritten by John Gilmore and Jay Fenlason.",
+              "status": "available"
+            }
+          },
+          "build": {
+            "source": {
+              "revision": "a00da82b3918e4f6ec61fd7b6a127147c1111979",
+              "tree": "f73d2e2dbf3435adce26c134f518ba5e997095fe",
+              "clean": true
+            },
+            "sha256": "1bd3880053e53557afbbb5ccdede160276a8a127e4379d5ad3b4fc479024ed13",
+            "bytes": 18575264,
+            "command": [
+              "bazel",
+              "--nosystem_rc",
+              "--nohome_rc",
+              "build",
+              "//xff/cli:xff_full",
+              "--config=clang_release",
+              "--config=xff_full",
+              "--disk_cache=/home/runner/.cache/bazel-disk",
+              "--jobs=3"
+            ],
+            "query": [
+              "bazel",
+              "--nosystem_rc",
+              "--nohome_rc",
+              "cquery",
+              "config(//xff/cli:xff_full, target)",
+              "--config=clang_release",
+              "--config=xff_full",
+              "--disk_cache=/home/runner/.cache/bazel-disk",
+              "--jobs=3",
+              "--output=starlark",
+              "--starlark:expr=target.files_to_run.executable.path"
+            ],
+            "artifact": "bazel-out/k8-opt/bin/xff/cli/xff_full",
+            "elapsed_seconds": 246.23259711799994,
+            "completed_at": "2026-12-15T15:26:52.362751+00:00",
+            "configuration": {
+              ".bazelrc": "d194a75cb8f8e5d39dd3dc8a853aae4d1215a4539aafa92fb044713ef1ddbea1",
+              ".bazelversion": "4d9dfd02f463b487bd0bff68cf9292b3626b31c81febb54e8911e493f64793d0",
+              "MODULE.bazel": "b7ea26e6cb9aa1ba1d8af137e2d913bead8716e7c16de612ec33483219e6dd85",
+              "MODULE.bazel.lock": "e2bb9eeb5b23587d9185b78e9319b983832dfbb38cfba347a7a31ba73dbcc79c",
+              "bazelmod/llvm.MODULE.bazel": "12e49f2312bb8778119ba414b75995b38294836b6f4693507d4fd24be6dc0b19"
+            }
+          },
+          "sampling": null,
+          "environment": null,
+          "platform": "Linux-7.0.0-1020-azure-x86_64-with-glibc2.43",
+          "cpu_count": null,
+          "affinity": {
+            "1": [
+              0
+            ],
+            "3": [
+              0,
+              1,
+              2
+            ]
+          },
+          "storage": {
+            "filesystem": "tmpfs",
+            "memory_required": true
+          },
+          "resource_accounting": {
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded"
+          }
+        },
         "316fb6851dca82aea4841f4572f6dc03f312519a869fdd32fc5f6c6fab50a046": {
           "driver": null,
           "tools": {
@@ -8704,6 +8799,16 @@
           "batch": null,
           "batch_identity": null,
           "method": "83b1f087b77981b28b4e685813e37c32edfdef43ac1efd99609a4c9fb5e891af"
+        },
+        {
+          "commit": "a00da82b3918e4f6ec61fd7b6a127147c1111979",
+          "date": "2026-12-15T15:16:40Z",
+          "measured": "2026-12-15T15:35:24.780680+00:00",
+          "report": "extended/views/55a6083bc23ab3e65825f0848c2a5502491a24d526d9edf3387718fe6498af5a/a00da82b3918e4f6ec61fd7b6a127147c1111979/report.json",
+          "report_identity": "4dd3d953315406cae7f798d1861a690e23a2fa6f9df45193a852e282b33a02b6",
+          "batch": null,
+          "batch_identity": null,
+          "method": "841198e22d79cfaf67234335a7fcfb8cc50ef97eec2c2169231ad441de2c25a3"
         },
         {
           "commit": "a600f8e307feef9a7238fa253e9ce1b682a38758",
@@ -20321,6 +20426,46 @@
             "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded",
             "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown"
           }
+        },
+        "63a29e46ed47b3480f646fe8145496a8e76dbc1ce4acc422940ec9fec1762230": {
+          "driver": null,
+          "tools": {
+            "find": {
+              "status": "available",
+              "version": "BSD find; macOS-26.7.3-arm64-arm-64bit-Mach-O",
+              "sha256": "6c0ed3efc994f93eb962f517d27fa9afb981f036ffb7a759f8ea3b0899792c76"
+            },
+            "rg": {
+              "status": "available",
+              "version": "ripgrep 16.0.0\n\nfeatures:+pcre2\nsimd(compile):+NEON\nsimd(runtime):+NEON\n\nPCRE2 10.45 is available (JIT is available)",
+              "sha256": "d7def79c57d0459a402b47a3be68908ce6e6d51111956b3e5edd11d1e9d841fb"
+            },
+            "fzf": {
+              "status": "available",
+              "version": "0.75.0 (Homebrew)",
+              "sha256": "9788763e4e47330f0441169e39ea6dd9aefd06dc5d0245ed3cccfe96120d03d0"
+            }
+          },
+          "build": "9a1a73a1d3dc3982330e74bba5196195b24fca75d11d26a9280a02b35115d566",
+          "sampling": null,
+          "environment": "inherited platform environment; isolated HOME; LC_ALL=C; FZF defaults removed; rg config disabled",
+          "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+          "cpu_count": 3,
+          "affinity": {
+            "1": null,
+            "3": null
+          },
+          "storage": {
+            "parent": "/Users/runner/work/_temp",
+            "filesystem": "unverified host filesystem",
+            "memory_required": false,
+            "scope": "fixture storage only; filesystem syscalls and production VFS remain measured"
+          },
+          "resource_accounting": {
+            "sha256": "d1a2476dce032a717bc5d36ced05c6c84c20321b97fdd6f686137dee9cfedab3",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded",
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown"
+          }
         }
       },
       "observations": [
@@ -22413,6 +22558,16 @@
           "batch": null,
           "batch_identity": null,
           "method": "543f75fb3d66b20e89c1d9b6b824de2956adbbf71d79fd6296a12444ea5aa371"
+        },
+        {
+          "commit": "a00da82b3918e4f6ec61fd7b6a127147c1111979",
+          "date": "2026-12-15T15:16:40Z",
+          "measured": "2026-12-15T15:16:44Z",
+          "report": "runs/49573697425/1/macos/report.json",
+          "report_identity": "2e29cbd93641ba09b50335d81d32d3ed610c48555fdd1e13a5ed504d95326a15",
+          "batch": null,
+          "batch_identity": null,
+          "method": "63a29e46ed47b3480f646fe8145496a8e76dbc1ce4acc422940ec9fec1762230"
         }
       ],
       "history_series": "github-ci-macos/arm64"
