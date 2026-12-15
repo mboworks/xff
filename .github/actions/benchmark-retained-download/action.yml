@@ -1,0 +1,38 @@
+name: Download retained benchmark build
+description: Retry newly uploaded build downloads while the artifact index becomes available
+inputs:
+  name:
+    description: Exact retained build artifact name
+    required: true
+  path:
+    description: Directory receiving the retained build
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/download-artifact@v8
+      id: initial
+      continue-on-error: true
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+    - name: Allow the newly uploaded artifact to become available
+      if: steps.initial.outcome == 'failure'
+      shell: bash
+      run: sleep 15
+    - uses: actions/download-artifact@v8
+      id: retry
+      if: steps.initial.outcome == 'failure'
+      continue-on-error: true
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}
+    - name: Allow a second artifact propagation interval
+      if: steps.retry.outcome == 'failure'
+      shell: bash
+      run: sleep 30
+    - uses: actions/download-artifact@v8
+      if: steps.retry.outcome == 'failure'
+      with:
+        name: ${{ inputs.name }}
+        path: ${{ inputs.path }}

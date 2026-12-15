@@ -146,7 +146,7 @@ class BenchmarkExtendedCiTest(unittest.TestCase):
         head = extended.index('--role=head')
         parent = extended.index('--role=base')
         upload = extended.index('name: benchmark-extended-build-${{ matrix.platform }}')
-        download = extended.index('actions/download-artifact@')
+        download = extended.index('uses: ./.github/actions/benchmark-retained-download')
         restore = extended.index('tar -xf "${RUNNER_TEMP}/extended-retention/benchmark-extended-build.tar"')
         measure = extended.index('benchmark_extended_ci.py collect')
         self.assertEqual(sorted((helper, head, parent, upload, download, restore, measure)),
@@ -155,6 +155,19 @@ class BenchmarkExtendedCiTest(unittest.TestCase):
         diagnostics = extended.split('name: Retain extended build diagnostics', 1)[1]
         self.assertIn('if: always()', diagnostics)
         self.assertIn('/extended-build/binaries/*/build.log', diagnostics)
+
+    def test_retained_build_download_retries_are_bounded_and_keep_the_final_failure(self):
+        action = repository_file('.github/actions/benchmark-retained-download/action.yml').read_text()
+        self.assertEqual(action.count('uses: actions/download-artifact@v8'), 3)
+        self.assertEqual(action.count('continue-on-error: true'), 2)
+        self.assertIn("if: steps.initial.outcome == 'failure'", action)
+        self.assertIn("if: steps.retry.outcome == 'failure'", action)
+        self.assertIn('run: sleep 15', action)
+        self.assertIn('run: sleep 30', action)
+        final = action.rsplit('    - uses: actions/download-artifact@v8', 1)[1]
+        self.assertNotIn('continue-on-error', final)
+        self.assertIn('name: ${{ inputs.name }}', final)
+        self.assertIn('path: ${{ inputs.path }}', final)
 
 
 if __name__ == '__main__':

@@ -14,6 +14,10 @@ import argparse
 MANIFEST = "database-manifest.json"
 MAX_DATABASE = 2 * 1024 * 1024 * 1024
 PART_BYTES = 48 * 1024 * 1024
+VIEWER_ASSETS = frozenset((
+    "three-landscape.js", "database-app.js", "database-worker.js", "database.css",
+    "sql-wasm.js", "sql-wasm.wasm", "zstd.wasm", "database-NOTICES.txt",
+))
 _expanded = set()
 
 
@@ -177,7 +181,7 @@ def expand(root, prefixes=()):
 
 
 def stage_deployment(root):
-    """Keep rollback generations on the retained branch, serve current aggregates."""
+    """Serve current aggregates and shared assets from a disposable public copy."""
     manifest = read_manifest(root)
     if manifest is None:
         return
@@ -209,6 +213,14 @@ def stage_deployment(root):
                     root.joinpath(*relative(name).parts).unlink(missing_ok=True)
                 previous["retained_file"] = previous.pop("file")
                 previous["retained_in"] = "coverage-pages"
+    allowed = current | {MANIFEST, "index.html", "catalog.json", "datasets.json"} | {
+        "assets/" + name for name in VIEWER_ASSETS
+    }
+    # Working JSON and pending local uploads belong to the retained input tree.
+    # They become public only after the publisher merges them into an aggregate.
+    for path in root.rglob("*"):
+        if path.is_file() and path.relative_to(root).as_posix() not in allowed:
+            path.unlink()
     manifest["storage"]["files"] = sum(path.is_file() for path in root.rglob("*"))
     (root / MANIFEST).write_text(json.dumps(manifest, separators=(",", ":"), allow_nan=False) + "\n")
 

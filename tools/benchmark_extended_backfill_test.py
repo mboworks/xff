@@ -123,6 +123,7 @@ class BenchmarkExtendedBackfillTest(unittest.TestCase):
         self.assertIn('--extended-only', workflow)
         self.assertIn('benchmark-extended-backfill-plan-${{ needs.plan.outputs.attempt }}', workflow)
         self.assertIn('benchmark-extended-backfill-build-${{ matrix.id }}-${{ github.run_attempt }}', workflow)
+        self.assertIn('uses: ./.github/actions/benchmark-retained-download', workflow)
         self.assertIn('benchmark-extended-backfill-report-${{ matrix.id }}-${{ github.run_attempt }}', workflow)
         upload = workflow.split('name: benchmark-extended-backfill-report-', 1)[1].split('retention-days:', 1)[0]
         self.assertNotIn('${{ runner.temp }}/historical-runtime', upload)

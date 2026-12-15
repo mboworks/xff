@@ -510,6 +510,23 @@ def choose_upload(candidates):
     return [displayed[selected - 1]['directory']]
 
 
+@contextmanager
+def upload_inventory(root):
+    """Restore database inputs for selection without uploading their loose copies."""
+    directory = root / 'local'
+    existing = {path for path in directory.rglob('*') if path.is_file()}
+    benchmark_database_storage.expand(root, ('local/',))
+    restored = {path: hashlib.sha256(path.read_bytes()).hexdigest()
+                for path in directory.rglob('*') if path.is_file() and path not in existing}
+    try:
+        yield
+    finally:
+        for path, sha in restored.items():
+            # Changed observations and new uploads must remain for the publisher.
+            if path.is_file() and hashlib.sha256(path.read_bytes()).hexdigest() == sha:
+                path.unlink()
+
+
 def upload(args):
     if args.yes and not args.batch:
         raise ValueError('--yes requires an explicit --batch')
@@ -519,15 +536,15 @@ def upload(args):
         subprocess.run(['git', '-C', str(args.repo), 'worktree', 'add', '--detach', str(checkout),
                         f'{args.remote}/{args.pages_ref}'], check=True)
         try:
-            benchmark_database_storage.expand(checkout / 'benchmarks', ('local/',))
             interactive = not args.batch
-            if interactive:
-                directories = choose_upload(upload_candidates(args.root, checkout / 'benchmarks'))
-                if directories is None:
-                    return 0
-            else:
-                directories = upload_batches(args.root, args.batch)
-            destinations = [local.retain(checkout / 'benchmarks', directory) for directory in directories]
+            with upload_inventory(checkout / 'benchmarks'):
+                if interactive:
+                    directories = choose_upload(upload_candidates(args.root, checkout / 'benchmarks'))
+                    if directories is None:
+                        return 0
+                else:
+                    directories = upload_batches(args.root, args.batch)
+                destinations = [local.retain(checkout / 'benchmarks', directory) for directory in directories]
             changed = subprocess.run(['git', '-C', str(checkout), 'status', '--porcelain', '--', 'benchmarks/local'],
                                      text=True, capture_output=True, check=True).stdout.strip()
             if not changed:

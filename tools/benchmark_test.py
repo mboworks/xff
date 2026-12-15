@@ -563,9 +563,19 @@ class BenchmarkTest(unittest.TestCase):
             def run(command, **kwargs):
                 if command[3:5] == ['worktree', 'add']:
                     Path(command[6]).mkdir(parents=True)
-                return subprocess.CompletedProcess(command, 0, stdout='')
+                changed = ''
+                if command[:1] == ['git'] and command[3] == 'status':
+                    changed = '\n'.join(str(path) for path in Path(command[2]).glob('benchmarks/local/**/*.json'))
+                return subprocess.CompletedProcess(command, 0, stdout=changed)
+
+            def expand(pages, prefixes):
+                self.assertEqual(prefixes, ('local/',))
+                path = pages / 'local/old/batch.json'
+                path.parent.mkdir(parents=True)
+                path.write_text('{"already":"stored in SQLite"}')
 
             with mock.patch.object(cli.subprocess, 'run', side_effect=run) as execute, \
+                    mock.patch.object(cli.benchmark_database_storage, 'expand', side_effect=expand), \
                     mock.patch.object(cli.local, 'retain',
                                       side_effect=lambda pages, unused: pages / 'local/series/batch'), \
                     contextlib.redirect_stdout(io.StringIO()) as output:
@@ -574,6 +584,45 @@ class BenchmarkTest(unittest.TestCase):
             self.assertTrue(any(command[:3] == ['gh', 'workflow', 'run'] for command in commands))
             self.assertFalse(any('commit' in command or 'push' in command for command in commands))
             self.assertIn('already uploaded', output.getvalue())
+
+    def test_upload_inventory_preserves_new_changed_and_preexisting_inputs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / 'local/series'
+            directory.mkdir(parents=True)
+            existing = directory / 'existing.json'
+            existing.write_text('{"pending":"earlier upload"}')
+            unchanged = directory / 'unchanged.json'
+            changed = directory / 'changed.json'
+            incoming = directory / 'new.json'
+
+            def expand(unused, prefixes):
+                self.assertEqual(prefixes, ('local/',))
+                for path in (unchanged, changed):
+                    path.write_text('{"retained":"original"}')
+
+            with mock.patch.object(cli.benchmark_database_storage, 'expand', side_effect=expand):
+                with cli.upload_inventory(root):
+                    self.assertTrue(unchanged.exists())
+                    changed.write_text('{"retained":"updated"}')
+                    incoming.write_text('{"incoming":"new observation"}')
+            self.assertFalse(unchanged.exists())
+            self.assertEqual(json.loads(changed.read_text()), {'retained': 'updated'})
+            self.assertEqual(json.loads(existing.read_text()), {'pending': 'earlier upload'})
+            self.assertEqual(json.loads(incoming.read_text()), {'incoming': 'new observation'})
+
+    def test_upload_inventory_removes_restored_inputs_after_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / 'local/series/batch.json'
+            def expand(unused, prefixes):
+                path.parent.mkdir(parents=True)
+                path.write_text('{}')
+            with mock.patch.object(cli.benchmark_database_storage, 'expand', side_effect=expand):
+                with self.assertRaisesRegex(ValueError, 'cancelled'):
+                    with cli.upload_inventory(root):
+                        raise ValueError('cancelled')
+            self.assertFalse(path.exists())
 
     def test_published_recipe_drives_list_defaults_and_reuses_observations(self):
         with tempfile.TemporaryDirectory() as temporary:
