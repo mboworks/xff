@@ -16,7 +16,7 @@ from python.runfiles import runfiles
 class GoldenDriverTest(unittest.TestCase):
     def test_runfiles(self):
         resolver = runfiles.Create()
-        driver, bashtest, library = [resolver.Rlocation(key) for key in INPUT_KEYS]
+        driver, bashtest, library, implementation = [resolver.Rlocation(key) for key in INPUT_KEYS]
         for manifest_only in (False, True):
             for ordered in (False, True):
                 with self.subTest(manifest_only=manifest_only, ordered=ordered):
@@ -37,6 +37,8 @@ class GoldenDriverTest(unittest.TestCase):
                         executable.chmod(0o755)
                         entries = {
                             "bazel_tools/tools/bash/runfiles/runfiles.bash": library,
+                            # rules_shell's Bash entry point sources its adjacent implementation.
+                            "bazel_tools/tools/bash/runfiles/runfiles.sh": implementation,
                             "framework+/bashtest.sh": bashtest,
                             "fixtures+/setup.sh": str(setup),
                             "fixtures+/find.txt": str(golden),
@@ -86,5 +88,5 @@ class GoldenDriverTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    INPUT_KEYS = sys.argv[1:4]
+    INPUT_KEYS = sys.argv[1:5]
     unittest.main(argv=[sys.argv[0]])
