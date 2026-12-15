@@ -320,6 +320,44 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         self.assertEqual(storage.digest((public / series["file"]).read_bytes()), series["compressed_sha256"])
         self.assertFalse(any((public / chunk["file"]).exists() for chunk in series["chunks"]))
 
+    def test_deployment_omits_working_inputs_and_preserves_pending_upload_on_branch(self):
+        manifest = database.publish(self.root, self.renderer)
+        storage.expand(self.root)
+        revision = self.fixture.revisions[1]
+        pending = records.retain(self.root, records.make_record(
+            self.fixture.contract, revision, self.fixture.rows(revision), self.fixture.builds,
+            "linux", "x86_64", "synthetic-only", "fixed-anchor"))
+        original = pending.read_bytes()
+        legacy = self.root / "old-report/index.html"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_text("obsolete report")
+        (self.root / "assets/plotly-landscape.js").write_text("obsolete renderer")
+        public = self.fixture.root / "working-input-public"
+        shutil.copytree(self.root, public)
+        storage.stage_deployment(public)
+        expected = {storage.MANIFEST, "index.html", "catalog.json", "datasets.json"}
+        expected.update("assets/" + name for name in storage.VIEWER_ASSETS)
+        expected.update(series["file"] for series in manifest["series"])
+        self.assertEqual({path.relative_to(public).as_posix() for path in public.rglob("*")
+                          if path.is_file()}, expected)
+        self.assertEqual(pending.read_bytes(), original)
+        self.assertTrue(legacy.is_file())
+        self.assertEqual(storage.read_manifest(public)["storage"]["files"], len(expected))
+        # A later publisher still finds the unmodified incoming observation.
+        site.publish(self.root)
+        latest = database.publish(self.root, self.renderer)
+        self.assertEqual(len(latest["catalog"]), len(manifest["catalog"]) + 2)
+        storage.expand(self.root)
+        self.assertEqual(pending.read_bytes(), original)
+
+    def test_deployment_preserves_legacy_tree_until_database_migration_exists(self):
+        before = {path.relative_to(self.root): path.read_bytes()
+                  for path in self.root.rglob("*") if path.is_file()}
+        storage.stage_deployment(self.root)
+        after = {path.relative_to(self.root): path.read_bytes()
+                 for path in self.root.rglob("*") if path.is_file()}
+        self.assertEqual(after, before)
+
 
 if __name__ == "__main__":
     unittest.main()

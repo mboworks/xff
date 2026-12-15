@@ -83,7 +83,7 @@ jobs:
           path: ${{ runner.temp }}/benchmark-extended-build.tar
           retention-days: 30
           if-no-files-found: error
-      - uses: actions/download-artifact@v8
+      - uses: ./.github/actions/benchmark-retained-download
         with:
           name: benchmark-extended-build-${{ matrix.platform }}
           path: ${{ runner.temp }}/extended-retention

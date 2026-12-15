@@ -47,6 +47,13 @@ writer lock and push/reconcile retry remain in force.
 It assembles the current databases and enforces the 1,000,000,000-byte whole-site budget before
 uploading Pages. The retained tree may be larger because it includes rollback generations.
 
+Deployment exports only the shared viewer, its pinned assets, navigation indexes and current
+databases. Expanded working JSON, pending uploads, old report pages and chart copies are omitted
+from the disposable public copy. Pending observations remain on the retained branch until the
+publisher incorporates them into the next database generation. Legacy sites remain unchanged
+until a database manifest exists. Local uploads remove byte-identical inventory files restored
+from SQLite before committing; new, changed and previously pending inputs are preserved.
+
 The shared viewer uses locally served SQL.js and zstd WebAssembly in a worker. A spinner covers
 download, decompression, integrity checking, database opening and chart preparation. It appears
 immediately for the initial load; subsequent selections show it only after two seconds of loading.
@@ -76,6 +83,12 @@ their existing validators. Legacy JSON/gzip sites remain readable.
 5. Retry only failed work when needed. Original artifact names, proof validation, frozen plans,
    measurement recipes and 30-day artifact retention are unchanged. Old in-flight runs remain
    valid inputs to the new publisher.
+
+Continuous extended measurements and extended backfills download their uploaded build through a
+shared retry action. It makes at most three attempts, waiting 15 then 30 seconds after failures
+to allow artifact indexing to catch up. A final failure still fails the job. Measurements always
+use the downloaded retained executable; successful builds or measurements are not restarted by
+the download retry.
 
 The core backfill planner similarly restores `runs/`. These compatibility changes concern input
 storage and discovery; they do not append samples, change measured commands or require a new

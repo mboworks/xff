@@ -77,6 +77,7 @@ filegroup(
         ".github/actions/bazel-cache-restore/action.yml",
         ".github/actions/bazel-cache-save/action.yml",
         ".github/actions/benchmark-measure/action.yml",
+        ".github/actions/benchmark-retained-download/action.yml",
         ".github/workflows/benchmark_backfill.yml",
         ".github/workflows/benchmark_extended_backfill.yml",
         ".github/workflows/benchmark_pages.yml",

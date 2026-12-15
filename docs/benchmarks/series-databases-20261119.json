@@ -1216,5 +1216,26 @@
       "regeneration-audit.json": "85b09408a1b44edc231221015c61041291f7d17f476f87016f4f17fa1eaf7acc"
     },
     "scope": "Frozen published snapshot and real append/repeat/failure update controls; no new performance measurements or production publication."
+  },
+  "deployment_cleanup_20261215": {
+    "status": "PASS",
+    "before_files": 465,
+    "public_files": 17,
+    "loose_json_omitted": 448,
+    "source_loose_json_preserved": 448,
+    "current_databases": 5,
+    "database_bytes": "all five compressed database hashes unchanged",
+    "source_snapshot": "f9230a4218ee78b1284e6236a8c11d30922b87bf",
+    "tests": {
+      "python_tests": 191,
+      "python_suites": 13,
+      "bazel_targets": 4
+    },
+    "code_sha256": {
+      "tools/benchmark.py": "eb2caef6638d3865a57297f4b3f27277d51de0ba2a2d1e54ee74439868cddc3b",
+      "tools/benchmark_database_storage.py": "412a68a07107d676fc554cc2e89594464919fb0cfd32c49b09dc5c18f728dadf"
+    },
+    "publication_contract": "Only shared viewer assets, navigation indexes and current SQLite aggregates enter the public copy. Retained incoming evidence is preserved for subsequent ingestion.",
+    "retained_build_download": "Continuous extended measurements and extended backfills retry an immediately unavailable uploaded build up to three times, waiting 15 and 30 seconds; the final failure remains fatal."
   }
 }
