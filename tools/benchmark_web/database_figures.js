@@ -132,60 +132,68 @@ function figure(model, groups, mode, metric) {
             metric === "factor" ? -Math.log10(1 - percent / 100) : percent,
           );
           colors.push(percent);
-          const details = [
-            ["Task", task],
-            ["Tree", dataset[0].toUpperCase() + dataset.slice(1)],
-            ["Allocation", row.workload?.allocation || model.allocations[cpu]],
-            ["File count", files.toLocaleString("en-US")],
-            ["Reference tool", reference],
-            ["Relative performance", signed(percent) + "%"],
-            [
-              "Performance factor",
-              (1 / row.xff_over_reference).toFixed(2) + "x (reference/xff)",
-            ],
-            ["xff/reference", row.xff_over_reference.toFixed(2)],
-            ["XFF time", (row.xff_seconds * 1000).toFixed(3) + " ms"],
-            [
-              "Reference time",
-              (row.reference_seconds * 1000).toFixed(3) + " ms",
-            ],
-          ];
-          for (const [label, k] of [
-            ["Workload recipe", "recipe"],
-            ["Production target", "target"],
-            ["XFF SHA-256", "sha256"],
-            ["Sampling", "sampling"],
-            ["Measured", "measured"],
-            ["Platform", "platform"],
-          ])
-            if (row.workload?.[k]) details.push([label, row.workload[k]]);
-          hover.push(table(details));
-          const value = norm.get(key([dataset, task, cpu, files, reference]));
-          const extra =
-            value?.status === "available"
-              ? [
-                  [
-                    "Reference-normalized XFF",
-                    (value.xff_seconds * 1000).toFixed(3) + " ms",
-                  ],
-                  [
-                    "Window reference mean",
-                    (value.reference_mean_seconds * 1000).toFixed(3) + " ms",
-                  ],
-                  ["Correction factor", value.factor.toFixed(4)],
-                  ["Reference window", value.window.length + " measurements"],
-                  ["Window start", value.window[0].date.slice(0, 10)],
-                  ["Window end", value.window.at(-1).date.slice(0, 10)],
-                ]
-              : [
-                  [
-                    "Reference window",
-                    "Unavailable: " +
-                      (value?.reason ||
-                        "No compatible reference history is available."),
-                  ],
-                ];
-          normalized.push(table([...details, ...extra]));
+          // The renderer reads only the picked point's text.
+          const describe = (withNormalization) => {
+            const details = [
+              ["Task", task],
+              ["Tree", dataset[0].toUpperCase() + dataset.slice(1)],
+              [
+                "Allocation",
+                row.workload?.allocation || model.allocations[cpu],
+              ],
+              ["File count", files.toLocaleString("en-US")],
+              ["Reference tool", reference],
+              ["Relative performance", signed(percent) + "%"],
+              [
+                "Performance factor",
+                (1 / row.xff_over_reference).toFixed(2) + "x (reference/xff)",
+              ],
+              ["xff/reference", row.xff_over_reference.toFixed(2)],
+              ["XFF time", (row.xff_seconds * 1000).toFixed(3) + " ms"],
+              [
+                "Reference time",
+                (row.reference_seconds * 1000).toFixed(3) + " ms",
+              ],
+            ];
+            for (const [label, k] of [
+              ["Workload recipe", "recipe"],
+              ["Production target", "target"],
+              ["XFF SHA-256", "sha256"],
+              ["Sampling", "sampling"],
+              ["Measured", "measured"],
+              ["Platform", "platform"],
+            ])
+              if (row.workload?.[k]) details.push([label, row.workload[k]]);
+            if (!withNormalization) return table(details);
+            const value = norm.get(key([dataset, task, cpu, files, reference]));
+            const extra =
+              value?.status === "available"
+                ? [
+                    [
+                      "Reference-normalized XFF",
+                      (value.xff_seconds * 1000).toFixed(3) + " ms",
+                    ],
+                    [
+                      "Window reference mean",
+                      (value.reference_mean_seconds * 1000).toFixed(3) + " ms",
+                    ],
+                    ["Correction factor", value.factor.toFixed(4)],
+                    ["Reference window", value.window.length + " measurements"],
+                    ["Window start", value.window[0].date.slice(0, 10)],
+                    ["Window end", value.window.at(-1).date.slice(0, 10)],
+                  ]
+                : [
+                    [
+                      "Reference window",
+                      "Unavailable: " +
+                        (value?.reason ||
+                          "No compatible reference history is available."),
+                    ],
+                  ];
+            return table([...details, ...extra]);
+          };
+          hover.push(() => describe(false));
+          normalized.push(() => describe(true));
         }
         x.push(xs);
         y.push(heights);
@@ -287,12 +295,14 @@ export function figures(model) {
     Object.fromEntries(
       ["similarity", "average", "alphabetical"].map((mode) => [
         mode,
-        Object.fromEntries(
-          ["percent", "factor"].map((metric) => [
-            metric,
-            figure(model, groups, mode, metric),
-          ]),
-        ),
+        {
+          get percent() {
+            return figure(model, groups, mode, "percent");
+          },
+          get factor() {
+            return figure(model, groups, mode, "factor");
+          },
+        },
       ]),
     );
   const result = {

@@ -1,7 +1,6 @@
 // SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 // SPDX-License-Identifier: Apache-2.0
 import { init as initZstd, decompress } from "@bokuweb/zstd-wasm";
-import { figures } from "./database_figures.js";
 
 importScripts("sql-wasm.js");
 let SQL, zstdReady;
@@ -125,7 +124,15 @@ async function database(series) {
     decodeMs: decoded - decodeStart,
     openMs: performance.now() - decoded,
   };
-  const value = { db, metrics, sha: series.sha256 };
+  // The file index is immutable for the lifetime of this database. Avoid
+  // scanning it once per source document and again for every related file.
+  const files = query(db, "SELECT path, document FROM files ORDER BY path");
+  const paths = new Map();
+  for (const { path, document } of files) {
+    if (!paths.has(document)) paths.set(document, []);
+    paths.get(document).push(path);
+  }
+  const value = { db, metrics, sha: series.sha256, files, paths };
   databases.set(series.id, value);
   while (databases.size > 2) evict();
   tell({ ...metrics, resident: databases.size });
@@ -135,7 +142,7 @@ async function database(series) {
 async function handle({ id, action, series, record, document }) {
   try {
     if (cancelled.has(id)) return;
-    const { db } = await database(series);
+    const { db, files, paths } = await database(series);
     if (cancelled.has(id)) return;
     if (action === "document") {
       const row = query(
@@ -157,7 +164,7 @@ async function handle({ id, action, series, record, document }) {
       return;
     }
     const started = performance.now();
-    tell({ series: series.id, stage: "Preparing chart and report\u2026" });
+    tell({ series: series.id, stage: "Reading measurements\u2026" });
     const row = query(
       db,
       "SELECT catalog,model,documents FROM reports WHERE id=?",
@@ -170,30 +177,17 @@ async function handle({ id, action, series, record, document }) {
       related = [...primary],
       directories = new Set();
     for (const sha of primary)
-      for (const { path } of query(
-        db,
-        "SELECT path FROM files WHERE document=?",
-        [sha],
-      ))
+      for (const path of paths.get(sha) || [])
         directories.add(path.slice(0, path.lastIndexOf("/") + 1));
     for (const directory of directories)
-      related.push(
-        ...query(
-          db,
-          "SELECT document FROM files WHERE substr(path,1,?)=? ORDER BY path",
-          [directory.length, directory],
-        ).map((row) => row.document),
-      );
+      for (const file of files)
+        if (file.path.startsWith(directory)) related.push(file.document);
     const documents = [...new Set(related)].map((sha) => ({
       sha,
-      paths: query(
-        db,
-        "SELECT path FROM files WHERE document=? ORDER BY path",
-        [sha],
-      ).map((row) => row.path),
+      paths: paths.get(sha) || [],
       ...query(db, "SELECT original_bytes FROM documents WHERE id=?", [sha])[0],
     }));
-    const result = { catalog, model, documents, figures: figures(model) };
+    const result = { catalog, model, documents };
     tell({
       series: series.id,
       stage: "Ready",

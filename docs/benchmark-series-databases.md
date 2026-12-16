@@ -3,7 +3,10 @@
 The benchmark publisher builds one lossless SQLite aggregate per dataseries and one shared
 viewer. It combines each new publication with the latest retained aggregate. Switching versions,
 workloads, order, scale or worker allocation queries the selected database; it does not download
-another generated report. Measurement contracts, normalization and the original sample bytes
+another generated report. While the version slider moves, the viewer finishes the current
+frame and then draws the latest requested version. It builds only the selected chart and
+formats hover details when a point is picked. The full comparison table and URL update
+after 120 ms without a new result. Measurement contracts, normalization and the original sample bytes
 remain unchanged.
 
 ## Retained and deployed files

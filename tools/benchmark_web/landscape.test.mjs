@@ -208,6 +208,32 @@ fixture.close()
     );
     await page.locator("#database-loading").waitFor({ state: "hidden" });
     assert.equal(await page.evaluate(() => window.loaderShown), false);
+    // Multiple inputs in one turn must finish the first chart and then draw
+    // the newest selection, even when intermediate requests would be stale.
+    const drawn = await page.evaluate(async () => {
+      const slider = document.querySelector("[data-control=version]");
+      const chart = document.querySelector("[data-chart]");
+      const original = chart.dataset.commit;
+      const commits = [];
+      const observer = new MutationObserver(() => {
+        commits.push(chart.dataset.commit);
+      });
+      observer.observe(chart, {
+        attributes: true,
+        attributeFilter: ["data-commit"],
+      });
+      for (const index of [0, 1, 0, 1]) {
+        slider.value = String(index);
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      for (let i = 0; i < 60 && commits.length < 2; ++i)
+        await new Promise(requestAnimationFrame);
+      observer.disconnect();
+      return { original, commits };
+    });
+    assert.equal(drawn.commits.length, 2);
+    assert.notEqual(drawn.commits[0], drawn.original);
+    assert.equal(drawn.commits[1], drawn.original);
     const other = manifest.catalog.find(
       (row) => row.platform !== first.platform,
     );

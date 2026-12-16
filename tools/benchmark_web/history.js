@@ -268,7 +268,28 @@ window.XffBenchmarkHistory = function historyExplorer(
   }
   source?.addEventListener("change", selectSource);
   platform.addEventListener("change", selectPlatform);
-  version.addEventListener("input", selectVersion);
+  // Finish one frame while dragging and keep only the latest pending index.
+  // A platform/source change or a button click still supersedes the drag.
+  let drawingVersion;
+  async function slide() {
+    if (!options.provider) return selectVersion();
+    if (drawingVersion === serial) return;
+    while (true) {
+      const index = version.value;
+      const drawing = selectVersion();
+      const submitted = serial;
+      drawingVersion = submitted;
+      await drawing;
+      if (submitted !== serial) return;
+      if (version.value === index) {
+        drawingVersion = undefined;
+        return;
+      }
+      await new Promise(requestAnimationFrame);
+      if (submitted !== serial) return;
+    }
+  }
+  version.addEventListener("input", slide);
   for (const [button, delta] of [
     [previousVersion, -1],
     [nextVersion, 1],
