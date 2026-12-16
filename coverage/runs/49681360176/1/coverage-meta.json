@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "target": "pr/1179",
+  "source": {
+    "created_at": "2026-12-16T00:13:39Z",
+    "started_at": "2026-12-16T00:13:39Z",
+    "completed_at": "2026-12-16T00:54:28Z",
+    "run_id": 49681360176,
+    "run_attempt": 1,
+    "head_sha": "9fad14a839151e925ab7ed7aa56b7f7a11435ef7"
+  },
+  "coverage": {
+    "lines": {
+      "covered": 31994,
+      "total": 32880,
+      "percent": 97.31
+    },
+    "functions": {
+      "covered": 3088,
+      "total": 3149,
+      "percent": 98.06
+    },
+    "branches": {
+      "covered": 16605,
+      "total": 17914,
+      "percent": 92.69
+    }
+  }
+}
