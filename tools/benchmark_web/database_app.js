@@ -1,5 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 // SPDX-License-Identifier: Apache-2.0
+import { figures } from "./database_figures.js";
+
 async function start() {
   const response = await fetch(
     new URL("../database-manifest.json", import.meta.url),
@@ -21,7 +23,8 @@ async function start() {
     loaded = new Map(),
     metrics = new Map();
   let sequence = 0,
-    current,
+    tableTimer,
+    urlTimer,
     selection = 0;
   let activeSeries;
   let initialLoad = true,
@@ -79,7 +82,7 @@ async function start() {
         m.downloadMs !== undefined ? ms(m.downloadMs) + " download" : "",
         m.decodeMs !== undefined ? ms(m.decodeMs) + " decode" : "",
         m.openMs !== undefined ? ms(m.openMs) + " verify/open" : "",
-        m.queryMs !== undefined ? ms(m.queryMs) + " query/chart" : "",
+        m.queryMs !== undefined ? ms(m.queryMs) + " query" : "",
       ]) {
         const td = document.createElement("td");
         td.textContent = value;
@@ -150,7 +153,7 @@ async function start() {
   }
 
   function report(result) {
-    current = result;
+    clearTimeout(tableTimer);
     const { catalog, model, documents } = result;
     document.getElementById("report-status").textContent =
       `${catalog.platform} \u00b7 ${catalog.label} \u00b7 ${model.rows.length.toLocaleString()} measured comparisons \u00b7 ${catalog.binary?.state || "Not recorded"}`;
@@ -249,8 +252,16 @@ async function start() {
       table.append(tbody);
       host.append(table);
     }
-    search.oninput = renderRows;
-    renderRows();
+    search.oninput = () => {
+      clearTimeout(tableTimer);
+      renderRows();
+    };
+    // Keep thousands of off-screen table cells out of the slider's frame budget.
+    if (initialLoad) renderRows();
+    else {
+      host.replaceChildren();
+      tableTimer = setTimeout(renderRows, 120);
+    }
   }
 
   const provider = {
@@ -292,6 +303,7 @@ async function start() {
               );
             result = await request("report", updated, undefined, signal);
           }
+          result.figures = figures(result.model);
           loaded.set(id, result);
           while (loaded.size > 4) loaded.delete(loaded.keys().next().value);
         }
@@ -301,7 +313,11 @@ async function start() {
         const url = new URL(location.href);
         url.searchParams.set("series", entry.database);
         url.searchParams.set("report", id);
-        history.replaceState(null, "", url);
+        // Browsers rate-limit history writes during sustained slider input.
+        clearTimeout(urlTimer);
+        const updateURL = () => history.replaceState(null, "", url);
+        if (initialLoad) updateURL();
+        else urlTimer = setTimeout(updateURL, 120);
         return result.figures;
       } catch (error) {
         if (selected === selection && error.name !== "AbortError")

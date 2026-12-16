@@ -146,11 +146,13 @@ window.XffLandscape = function createLandscape(root, figures) {
   }
   function resize() {
     if (!root.clientWidth || !root.clientHeight) return;
-    width = root.clientWidth;
-    height = root.clientHeight;
-    renderer.setSize(width, height);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
+    if (width !== root.clientWidth || height !== root.clientHeight) {
+      width = root.clientWidth;
+      height = root.clientHeight;
+      renderer.setSize(width, height);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+    }
     draw();
   }
   const observer = new ResizeObserver(resize);
@@ -367,18 +369,21 @@ window.XffLandscape = function createLandscape(root, figures) {
           values.push(surface.surfacecolor[row][column] ?? 0);
           rangeValues.push(value ?? 0);
           valid.push(value !== null && (!cut || Math.abs(value) <= ymax));
-          let text = view.normalized
-            ? surface.normalized_text?.[row][column] ||
-              surface.text[row][column]
-            : surface.text[row][column];
-          if (value !== null && Math.abs(value) > ymax) {
-            text = text.replace(
-              "</tbody></table>",
-              `<tr><th scope="row">Capped at</th><td>${value > 0 ? "+" : "-"}${ymax}${metric === "percent" ? "%" : " (log10)"}</td></tr></tbody></table>`,
-            );
-          }
           points.push({
-            text,
+            get text() {
+              let text = view.normalized
+                ? surface.normalized_text?.[row][column] ||
+                  surface.text[row][column]
+                : surface.text[row][column];
+              if (typeof text === "function") text = text();
+              if (value !== null && Math.abs(value) > ymax) {
+                text = text.replace(
+                  "</tbody></table>",
+                  `<tr><th scope="row">Capped at</th><td>${value > 0 ? "+" : "-"}${ymax}${metric === "percent" ? "%" : " (log10)"}</td></tr></tbody></table>`,
+                );
+              }
+              return text;
+            },
             position: vertex,
             value,
             row,
@@ -618,7 +623,7 @@ window.XffLandscape = function createLandscape(root, figures) {
     raiseThreshold.setAttribute("aria-label", "Raise performance threshold");
     thresholdControls.append(lowerThreshold, threshold, raiseThreshold);
     let hoveredThreshold = null;
-    function applyThreshold() {
+    function applyThreshold(redraw = true) {
       const fraction = hoveredThreshold ?? thresholdFraction;
       minimumPerformance.value = (2 * fraction - 1) * ymax;
       preview.visible = true;
@@ -633,7 +638,7 @@ window.XffLandscape = function createLandscape(root, figures) {
       filterNote.textContent = `Minimum: ${minimumPerformance.value.toFixed(2)}${metric === "percent" ? "%" : " log10"}`;
       lowerThreshold.disabled = thresholdFraction <= 0;
       raiseThreshold.disabled = thresholdFraction >= 1;
-      draw();
+      if (redraw) draw();
     }
     function setThreshold(fraction) {
       thresholdFraction = Math.max(0, Math.min(1, fraction));
@@ -689,7 +694,7 @@ window.XffLandscape = function createLandscape(root, figures) {
         : "Out of range: capped in bright green/red"
       : "Range: Auto";
     legendBody.append(note);
-    applyThreshold();
+    applyThreshold(false);
     resize();
   }
   const ray = new THREE.Raycaster();
@@ -731,7 +736,7 @@ window.XffLandscape = function createLandscape(root, figures) {
     }
     showHover(point);
     tooltip.hidden = false;
-    // All record text has already been escaped by the Python figure generator.
+    // Both the SQLite and Python figure generators escape record text.
     tooltip.innerHTML = point.text;
   });
   canvas.addEventListener("pointerleave", () => {
