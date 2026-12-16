@@ -76,6 +76,21 @@ class BenchmarkHistoryViewsTest(unittest.TestCase):
         self.assertEqual(data['overview'], overview.summarize(core_report))
         self.assertEqual({path: path.read_bytes() for path in originals}, originals)
 
+    def test_database_history_matches_chart_order_without_rendering(self):
+        catalog = history.publish(self.root, [self.core_entry], self.extra())
+        name = catalog[0]['figures']
+        chart = self.root / name
+        expected = records.read(chart)['task_order']
+        page = chart.with_name('index.html')
+        chart.unlink()
+        page.unlink()
+        orders = {}
+        direct = history.publish(self.root, [self.core_entry], self.extra(), database_orders=orders)
+        self.assertEqual(direct, catalog)
+        self.assertEqual(json.loads(json.dumps(orders[name])), expected)
+        self.assertFalse(chart.exists())
+        self.assertFalse(page.exists())
+
     def test_republication_unwraps_core_and_never_duplicates_extended_tasks(self):
         first = history.publish(self.root, [self.core_entry], self.extra())
         second = history.publish(self.root, history.original_catalog(first), self.extra())

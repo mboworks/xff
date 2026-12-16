@@ -339,9 +339,8 @@ def prepare_reports(root, baselines=None):
     return records
 
 
-def reference_pages(root, pulls, repository_path, repository="mboworks/xff", baselines=None):
+def reference_pages(root, pulls, repository_path, repository="mboworks/xff", baselines=None, *, links_only=False):
     """Resolve stable PR/tag URLs without inventing measurements or rerunning them."""
-    records = prepare_reports(root, baselines)
     tags = subprocess.check_output(
         ["git", "-C", str(repository_path), "tag", "--list", "v*"], text=True).splitlines()
     references = {}
@@ -367,6 +366,9 @@ def reference_pages(root, pulls, repository_path, repository="mboworks/xff", bas
         add_link(pull.get('merge_commit_sha') if pull.get('merged_at') else None, f'PR #{number}', f'pull/{number}')
         add_link(pull.get('head', {}).get('sha'), f'PR #{number}', f'pull/{number}')
     (root / 'version-links.json').write_text(json.dumps(version_links, indent=2) + '\n')
+    if links_only:
+        return
+    records = prepare_reports(root, baselines)
     for relative, (label, commit, number) in references.items():
         candidates = {}
         for record, report_path in records:
@@ -436,6 +438,7 @@ def main():
     for name in ("root", "pulls", "checkout"):
         refresh.add_argument("--" + name, type=Path, required=True)
     refresh.add_argument("--repository", required=True)
+    refresh.add_argument("--links-only", action="store_true", help="Refresh SQLite viewer links without HTML pages")
     args = parser.parse_args()
     if args.action == "measure":
         measure_pair(args)
@@ -447,6 +450,9 @@ def main():
             retain(args.root, record, source)
         pages = json.loads(args.pulls.read_text())
         pulls = [pull for group in pages for pull in group] if pages and isinstance(pages[0], list) else pages
+        if args.action == "refresh" and args.links_only:
+            reference_pages(args.root, pulls, args.checkout, args.repository, links_only=True)
+            return 0
         baselines = presentation_baselines(args.root, args.checkout) if args.action == "refresh" else {}
         (args.root / "index.html").write_text(render_site(args.root, pulls, args.repository, baselines))
         if args.action == "refresh":

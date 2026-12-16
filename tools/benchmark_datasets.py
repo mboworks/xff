@@ -217,11 +217,11 @@ def render(catalog):
             '<th>File counts</th><th>Sampling</th><th>Revisions</th></tr>' + ''.join(rows) + '</table></details>')
 
 
-def publish(root):
+def publish(root, *, render_page=True):
     catalog = build_catalog(root)
     (root / 'datasets.json').write_text(json.dumps(catalog, indent=2, allow_nan=False) + '\n')
     page = root / 'index.html'
-    if page.exists():
+    if render_page and page.exists():
         text = page.read_text()
         start, end = '<!-- benchmark-datasets:start -->', '<!-- benchmark-datasets:end -->'
         if start in text:

@@ -82,7 +82,7 @@ def presentation(components, grid):
                 overview_report=core or dict(tasks=[], contract=contract))
 
 
-def publish(root, catalog, extended):
+def publish(root, catalog, extended, *, database_orders=None):
     """Join only CI records for the same platform, architecture and commit.
 
     `extended` contains traditional-tool views already validated by the extended
@@ -146,23 +146,26 @@ def publish(root, catalog, extended):
         directory.mkdir(parents=True, exist_ok=True)
         grid = {name: sorted(values) for name, values in grids[key].items()}
         report = presentation(components, grid)
-        data = landscape.figures(report, normalization, orders[key])
         observations = [part['observation'] for part in components]
         binary = aggregate_binary(observations)
         wrapper = dict(schema=1, kind='ci-history-view', head=commit, platform=key[0], machine=key[1],
                        observations=observations, binary=binary,
                        overview_scope='Core workloads only; extended workloads do not change the historical score.')
         (directory / 'report.json').write_text(json.dumps(wrapper, allow_nan=False) + '\n')
-        (directory / 'landscape.json').write_text(json.dumps(data, allow_nan=False) + '\n')
         (directory / 'normalization.json').write_text(json.dumps(normalization, allow_nan=False) + '\n')
-        document = landscape.render(report, '', normalization, orders[key])
-        asset = html.escape(os.path.relpath(root / 'assets/three-landscape.js', directory), quote=True)
-        document = document.replace('<script></script>', '<script src="' + asset + '"></script>')
-        introduction = ('<p>CI workload history. Each workload keeps its original binary, fixture, sampling and '
-                        'machine evidence. Missing cells remain unmeasured. The aggregate overview retains the '
-                        'core workload population.</p>')
-        document = document.replace('</h1>', '</h1>' + introduction, 1)
-        (directory / 'index.html').write_text(document)
+        if database_orders is not None:
+            database_orders[(directory / 'landscape.json').relative_to(root).as_posix()] = orders[key]
+        else:
+            data = landscape.figures(report, normalization, orders[key])
+            (directory / 'landscape.json').write_text(json.dumps(data, allow_nan=False) + '\n')
+            document = landscape.render(report, '', normalization, orders[key])
+            asset = html.escape(os.path.relpath(root / 'assets/three-landscape.js', directory), quote=True)
+            document = document.replace('<script></script>', '<script src="' + asset + '"></script>')
+            introduction = ('<p>CI workload history. Each workload keeps its original binary, fixture, sampling and '
+                            'machine evidence. Missing cells remain unmeasured. The aggregate overview retains the '
+                            'core workload population.</p>')
+            document = document.replace('</h1>', '</h1>' + introduction, 1)
+            (directory / 'index.html').write_text(document)
         original = core[0] if core else extra[0]
         entry = dict(original, platform=key[0] + (' / ' + key[1] if key[1] else ''),
                      platform_name=key[0] + (' / ' + key[1] if key[1] else ''),

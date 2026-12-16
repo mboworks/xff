@@ -629,8 +629,13 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 return (HEAD if command[-1] == "v1.0.0^{commit}" else BASE) + "\n"
 
             with mock.patch.object(history.subprocess, "check_output", side_effect=git):
+                with mock.patch.object(history, "prepare_reports", side_effect=AssertionError):
+                    history.reference_pages(root, pulls, root, links_only=True)
+                direct = (root / 'version-links.json').read_bytes()
+                self.assertFalse((root / 'pr/9/index.html').exists())
                 history.reference_pages(root, pulls, root)
-            links = json.loads((root / 'version-links.json').read_text())
+            self.assertEqual(direct, (root / 'version-links.json').read_bytes())
+            links = json.loads(direct)
             self.assertIn({'label': 'Release v1.0.0', 'href': 'https://github.com/mboworks/xff/releases/tag/v1.0.0'}, links[HEAD])
             self.assertIn({'label': 'PR #9', 'href': 'https://github.com/mboworks/xff/pull/9'}, links[HEAD])
             for reference in ("tag/1.0.0", "pr/9"):
@@ -687,7 +692,10 @@ class BenchmarkHistoryTest(unittest.TestCase):
             "      - uses: actions/upload-pages-artifact", 1)[0]
         self.assertNotIn("SOURCE_RUN", refresh)
         self.assertNotIn("download-artifact", refresh)
-        self.assertIn("benchmark_history.py refresh", refresh)
+        self.assertIn("benchmark_history.py refresh --links-only", refresh)
+        self.assertIn("--refresh-pulls=pulls.json", refresh)
+        self.assertNotIn("benchmark_landscape.py --site-root", refresh)
+        self.assertNotIn("benchmark_extended_site.py publish", refresh)
 
     def test_html_escapes_provenance_and_scenario_text(self):
         value = record()

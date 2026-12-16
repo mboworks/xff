@@ -48,6 +48,36 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         ):
             (self.renderer / name).write_text("synthetic renderer fixture")
 
+    def test_direct_refresh_matches_rendered_models_and_reuses_unchanged_measurements(self):
+        first = database.publish(self.root, self.renderer)
+        with mock.patch.object(database.landscape, 'figures', side_effect=AssertionError('chart rendered')), \
+                mock.patch.object(database.landscape, 'render', side_effect=AssertionError('HTML rendered')), \
+                mock.patch.object(database.overview, 'summarize', side_effect=AssertionError('model rebuilt')):
+            direct = database.publish(self.root, self.renderer, pulls=[])
+        self.assertEqual(first['catalog'], direct['catalog'])
+        self.assertEqual(first['series'], direct['series'])
+        revision = self.fixture.revisions[1]
+        records.retain(self.root, records.make_record(
+            self.fixture.contract, revision, self.fixture.rows(revision), self.fixture.builds,
+            'linux', 'x86_64', 'synthetic-only', 'fixed-anchor'))
+        with mock.patch.object(database.overview, 'summarize', wraps=database.overview.summarize) as summarize:
+            latest = database.publish(self.root, self.renderer, pulls=[])
+        self.assertEqual(summarize.call_count, 2)
+        self.assertEqual(len(latest['catalog']), 4)
+        sql = self.fixture.root / 'incremental.sqlite'
+        storage.unpack(self.root, latest['series'][0], sql)
+        with closing(sqlite3.connect(sql)) as db:
+            orders = [json.loads(row[0])['order']['revisions'] for row in db.execute('SELECT model FROM reports')]
+        self.assertEqual(orders, [2] * 4)
+        with mock.patch.object(database.landscape, 'publish', side_effect=AssertionError('history rebuilt')):
+            again = database.publish(self.root, self.renderer, pulls=[])
+        self.assertEqual(again['series'], latest['series'])
+        self.assertEqual(again['catalog'], latest['catalog'])
+        (self.root / 'version-links.json').write_text('{}')
+        with mock.patch.object(database.landscape, 'publish', wraps=database.landscape.publish) as refresh:
+            database.publish(self.root, self.renderer, pulls=[])
+        refresh.assert_called_once()
+
     def test_import_retains_exact_originals_sidecars_and_single_renderer(self):
         (self.root / "assets").mkdir(exist_ok=True)
         (self.root / "assets/plotly-landscape.js").write_text("obsolete benchmark renderer")

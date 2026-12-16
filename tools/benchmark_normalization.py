@@ -32,16 +32,21 @@ def compatibility(record):
 def reference_windows(records):
     """Use the first five references initially, then the current and four prior."""
     merged = [(identity, record) for identity, record in records if not benchmark_records.is_preview(record)]
-    results = _reference_windows(merged)
+    groups, results = _candidates(merged)
+    _apply_windows(groups, results)
     # A preview can use merged references, but must not change their windows or
     # contribute to another PR's reference performance.
     for identity, record in records:
         if benchmark_records.is_preview(record):
-            results[identity] = _reference_windows([*merged, (identity, record)]).get(identity, {})
+            # Overlay just this preview's compatible cells. Reuse the merged
+            # candidates without admitting one preview into another's window.
+            preview, values = _candidates([(identity, record)], groups)
+            _apply_windows(preview, values)
+            results[identity] = values.get(identity, {})
     return results
 
 
-def _reference_windows(records):
+def _candidates(records, merged=None):
     groups = {}
     results = {}
     for identity, record in records:
@@ -61,6 +66,7 @@ def _reference_windows(records):
         series = (benchmark_records.platform_key(record), report['contract'].get('machine'),
                   record['series'] if local else 'CI')
         rank = ((record['completed_at'], identity) if local else benchmark_records.preference(record))
+        contract = None
         for task in report['tasks']:
             if 'xff' not in task['participants']:
                 continue
@@ -75,7 +81,8 @@ def _reference_windows(records):
                 if missing:
                     results[identity][key] = {'status': 'unavailable', 'reason': 'Incomplete measurement identity.'}
                     continue
-                contract = compatibility(record)
+                if contract is None:
+                    contract = compatibility(record)
                 xff_args = [command[1:] for command in task['participants']['xff'].get('pipeline', [])]
                 grouping = json.dumps([series, contract, key, matrix.cell_contract(task),
                                       matrix.participant_contract(report, reference, entry), xff_args], sort_keys=True)
@@ -88,13 +95,21 @@ def _reference_windows(records):
                 }
                 # Select duplicates within each compatible cell. A newer workload
                 # or smaller grid must not discard another retained dataset's cells.
-                selected = groups.setdefault(grouping, {})
+                if grouping not in groups:
+                    groups[grouping] = dict(merged.get(grouping, {})) if merged else {}
+                selected = groups[grouping]
                 if commit not in selected or rank > selected[commit][0]:
                     selected[commit] = (rank, candidate)
+    return groups, results
+
+
+def _apply_windows(groups, results):
     for selected in groups.values():
         measurements = [candidate for _, candidate in selected.values()]
         measurements.sort(key=lambda item: (item['date'], item['commit']))
         for index, current in enumerate(measurements):
+            if current['identity'] not in results:
+                continue
             if len(measurements) < 5:
                 results[current['identity']][current['key']] = {
                     'status': 'unavailable', 'reason': f'Only {len(measurements)} compatible measurements; five required.'}
@@ -108,4 +123,3 @@ def _reference_windows(records):
                 'window': [{'commit': item['commit'], 'date': item['date'], 'report': item['identity']}
                            for item in window],
             }
-    return results

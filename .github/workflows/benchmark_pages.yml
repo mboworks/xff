@@ -78,14 +78,10 @@ jobs:
             python3 source/tools/benchmark_reconcile_ci.py \
               --repository="${GITHUB_REPOSITORY}" --root=site/benchmarks
             gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/pulls?state=all&per_page=100" > pulls.json
-            python3 source/tools/benchmark_history.py refresh \
+            python3 source/tools/benchmark_history.py refresh --links-only \
               --root=site/benchmarks --pulls=pulls.json --checkout=source --repository="${GITHUB_REPOSITORY}"
-            python3 source/tools/benchmark_landscape.py --site-root=site/benchmarks \
-              --renderer-js=source/tools/benchmark_web/dist/landscape.js --pulls=pulls.json \
-              --repository="${GITHUB_REPOSITORY}"
-            python3 source/tools/benchmark_extended_site.py publish \
-              --root=site/benchmarks --repository="${GITHUB_REPOSITORY}"
             python3 source/tools/benchmark_database.py --root=site/benchmarks \
+              --refresh-pulls=pulls.json --repository="${GITHUB_REPOSITORY}" \
               --renderer-dir=source/tools/benchmark_web/dist --defer-cleanup \
               --verification-report="${RUNNER_TEMP}/benchmark-update-verification.json"
             python3 source/tools/site_artwork.py source/docs/assets site

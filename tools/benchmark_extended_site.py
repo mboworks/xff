@@ -91,7 +91,7 @@ def retained(root):
     return sorted(values, key=lambda item: (item[2]['revision']['date'], item[2]['revision']['sha'], item[3]))
 
 
-def publish(root, repository='mboworks/xff'):
+def publish(root, repository='mboworks/xff', *, database_orders=None):
     storage.expand(root)
     selected = retained(root)
     catalog_path = root / 'catalog.json'
@@ -116,19 +116,22 @@ def publish(root, repository='mboworks/xff'):
             (directory / 'report.json').write_text(json.dumps(wrapper, allow_nan=False) + '\n')
             report = wrapper['tool_comparisons']
             normalization = windows.get(record['identity'], {})
-            data = landscape.figures(report, normalization, order)
-            (directory / 'landscape.json').write_text(json.dumps(data, allow_nan=False) + '\n')
-            (directory / 'normalization.json').write_text(json.dumps(normalization, allow_nan=False) + '\n')
-            document = landscape.render(report, '', normalization, order)
-            asset = html.escape(os.path.relpath(root / 'assets/three-landscape.js', directory), quote=True)
-            document = document.replace('<script></script>', f'<script src="{asset}"></script>')
-            raw = html.escape(os.path.relpath(path, directory), quote=True)
             title = ('Traditional tools' if view == 'traditional' else 'Parent XFF' if record['comparison'] == 'parent'
                      else 'Fixed XFF ' + anchor['sha'][:12])
-            introduction = ('<p>Extended production suite: <code>' + recipe + '</code>; full production CLI. '
-                            + html.escape(title) + '. <a href="' + raw + '">Original observations and provenance</a>.</p>')
-            document = document.replace('</h1>', '</h1>' + introduction, 1)
-            (directory / 'index.html').write_text(document)
+            (directory / 'normalization.json').write_text(json.dumps(normalization, allow_nan=False) + '\n')
+            if database_orders is not None:
+                database_orders[(directory / 'landscape.json').relative_to(root).as_posix()] = order
+            else:
+                data = landscape.figures(report, normalization, order)
+                (directory / 'landscape.json').write_text(json.dumps(data, allow_nan=False) + '\n')
+                document = landscape.render(report, '', normalization, order)
+                asset = html.escape(os.path.relpath(root / 'assets/three-landscape.js', directory), quote=True)
+                document = document.replace('<script></script>', f'<script src="{asset}"></script>')
+                raw = html.escape(os.path.relpath(path, directory), quote=True)
+                introduction = ('<p>Extended production suite: <code>' + recipe + '</code>; full production CLI. '
+                                + html.escape(title) + '. <a href="' + raw + '">Original observations and provenance</a>.</p>')
+                document = document.replace('</h1>', '</h1>' + introduction, 1)
+                (directory / 'index.html').write_text(document)
             local = record['origin'] == 'local'
             experiment = local and revision['pr'] <= 0
             label = ('Experiment ' + revision['sha'][:12] if experiment else
@@ -165,10 +168,11 @@ def publish(root, repository='mboworks/xff'):
                 parent_series = records.identity(descriptor(record, 'anchor'))
                 entry['parent_report'] = f'extended/views/{parent_series}/{revision["sha"]}/'
                 ci_views.append((entry, directory / 'report.json', wrapper, normalization))
-    catalog = benchmark_history_views.publish(root, catalog, ci_views)
+    catalog = benchmark_history_views.publish(root, catalog, ci_views, database_orders=database_orders)
     catalog_path.write_text(json.dumps(catalog, indent=2, allow_nan=False) + '\n')
-    landscape.publish_history(root, catalog)
-    benchmark_datasets.publish(root)
+    if database_orders is None:
+        landscape.publish_history(root, catalog)
+    benchmark_datasets.publish(root, render_page=database_orders is None)
     return len(selected)
 
 
