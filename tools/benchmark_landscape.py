@@ -603,11 +603,12 @@ def render(report, javascript, normalization=None, task_order=None):
             '<h2>Measurements</h2>' + matrix.render_html(report) + '</body></html>')
 
 
-def publish(root, javascript, previews=(), incremental=False, repository='mboworks/xff'):
+def publish(root, javascript, previews=(), incremental=False, repository='mboworks/xff', *, database_orders=None):
     """Decorate retained report pages, sharing one plotting bundle across all reports."""
     asset = root / 'assets' / 'three-landscape.js'
-    asset.parent.mkdir(parents=True, exist_ok=True)
-    asset.write_text(javascript, encoding='utf-8')
+    if database_orders is None:
+        asset.parent.mkdir(parents=True, exist_ok=True)
+        asset.write_text(javascript, encoding='utf-8')
     start_marker = '<!-- benchmark-landscape:start -->'
     end_marker = '<!-- benchmark-landscape:end -->'
     count = 0
@@ -623,9 +624,10 @@ def publish(root, javascript, previews=(), incremental=False, repository='mbowor
                                                         for path, record in [*records, *preview_records]])
     task_orders = history_task_orders([(path.relative_to(root).as_posix(), record)
                                       for path, record in [*records, *preview_records]])
-    for path, record in preview_records:
-        relative = '../' * len(path.parent.relative_to(root).parts)
-        path.with_name('index.html').write_text(benchmark_preview.render_report(record, repository, relative))
+    if database_orders is None:
+        for path, record in preview_records:
+            relative = '../' * len(path.parent.relative_to(root).parts)
+            path.with_name('index.html').write_text(benchmark_preview.render_report(record, repository, relative))
     for path, record in ([*preview_records] if incremental else [*records, *preview_records]):
         report = record.get('tool_comparisons')
         if not report or allocation_groups(report) is None:
@@ -640,7 +642,10 @@ def publish(root, javascript, previews=(), incremental=False, repository='mbowor
         path.with_name('normalization.json').write_text(json.dumps(normalization, allow_nan=False), encoding='utf-8')
         if (source or local) and (not preview or path in previews):
             payload = path.with_name('landscape.json')
-            payload.write_text(json.dumps(figures(report, normalization, task_order), allow_nan=False), encoding='utf-8')
+            if database_orders is None:
+                payload.write_text(json.dumps(figures(report, normalization, task_order), allow_nan=False), encoding='utf-8')
+            else:
+                database_orders[payload.relative_to(root).as_posix()] = task_order
             contract = report.get('contract', {})
             platform = benchmark_records.platform_key(record) or contract.get('platform', 'Unknown platform')
             machine = contract.get('machine', record.get('contract', {}).get('machine', ''))
@@ -676,6 +681,8 @@ def publish(root, javascript, previews=(), incremental=False, repository='mbowor
                                 report=path.parent.relative_to(root).as_posix() + '/',
                                 figures=payload.relative_to(root).as_posix(), identity=matrix.platform_title(report),
                                 platform_details=platform_details(contract.get('platform', 'Platform details not recorded'))))
+        if database_orders is not None:
+            continue
         page = path.with_name('index.html')
         text = page.read_text()
         if start_marker in text:
@@ -694,8 +701,9 @@ def publish(root, javascript, previews=(), incremental=False, repository='mbowor
         page.write_text(text[:insertion] + section + text[insertion:], encoding='utf-8')
         count += 1
     catalog_path.write_text(json.dumps(catalog, indent=2, allow_nan=False) + '\n')
-    publish_history(root, catalog)
-    benchmark_datasets.publish(root)
+    if database_orders is None:
+        publish_history(root, catalog)
+        benchmark_datasets.publish(root)
     return count
 
 

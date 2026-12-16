@@ -38,9 +38,24 @@ file for a selected dataseries. No database binaries belong in the source-code P
 ## Publishing and reading
 
 The existing `Publish benchmarks` workflow remains the sole benchmark publisher. It restores
-retained inputs into a disposable checkout, reconciles every available valid artifact, regenerates
-the existing comparison models and runs `tools/benchmark_database.py`. Packing completes before
-the manifest is replaced and before any redundant input files are removed. The existing shared
+retained inputs into a disposable checkout and reconciles every available valid artifact.
+It refreshes PR and tag links with `benchmark_history.py refresh --links-only`, then runs
+`tools/benchmark_database.py --refresh-pulls=pulls.json`. This path passes task order directly
+to the database writer and skips standalone HTML and chart generation for core, preview,
+extended and combined reports. The standalone rendering commands remain available for previews.
+
+Each report stores a fingerprint of its source bytes, component reports and the Python code
+that computes its numeric model. The first refresh seeds these fingerprints. Later refreshes
+reuse unchanged rows and overview scores. When inputs change, the publisher checks the full population for
+changes to normalization windows and task order, including changes caused by older backfills.
+PR previews share merged reference candidates while remaining isolated from one another.
+
+Repeated jobs can skip comparison processing when the repository, Python version, benchmark
+code, selected previews, catalogs and expanded inputs match the previous verified publication.
+Pending offline imports force processing. Reconciliation checkpoints are archived independently
+even when comparisons are unchanged. Every job still backs up and verifies the databases.
+
+Packing completes before the manifest is replaced and before any redundant input files are removed. The existing shared
 writer lock and push/reconcile retry remain in force.
 
 `Deploy retained site` runs `benchmark_database_storage.py stage-deployment` on its public copy.
@@ -221,7 +236,7 @@ The offline SQLite followup was qualified by staging 11 original documents from 
 model regeneration and publication increased selectable reports from 638 to 640. Every prior
 document and source association survived, all 11 incoming hashes matched, and both original
 snapshots remained untouched. The final update verifier independently checked this result again.
-The existing regeneration took about 19 minutes; this change does not remove that cost. Both
+That audit used the previous HTML and chart regeneration path, which took about 19 minutes. Both
 macOS and Linux passed 302 focused Python checks. A real rerun-artifact recovery check also retained
 both successful core platforms under their original attempt after an extended-only retry.
 

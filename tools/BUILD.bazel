@@ -1931,10 +1931,12 @@ py_library(
     deps = [
         ":benchmark_database_storage_lib",
         ":benchmark_database_update_lib",
+        ":benchmark_extended_site_lib",
         ":benchmark_history_views_lib",
         ":benchmark_landscape_lib",
         ":benchmark_matrix_lib",
         ":benchmark_overview_lib",
+        ":benchmark_preview_lib",
         ":benchmark_records_lib",
         ":site_storage_lib",
     ],

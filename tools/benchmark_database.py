@@ -19,10 +19,12 @@ import time
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 sys.path.insert(0, str(REPO / "tools"))
+import benchmark_extended_site as extended_site
 import benchmark_history_views as history
 import benchmark_landscape as landscape
 import benchmark_matrix as matrix
 import benchmark_overview as overview
+import benchmark_preview as preview
 import benchmark_records as records
 import site_storage
 import benchmark_database_storage as storage
@@ -90,6 +92,7 @@ class Builder:
         state.mkdir(parents=True, exist_ok=True)
         self.backup = update.Backup(output, state / 'backup')
         self.previous = self.backup.manifest or {}
+        self.refresh_key = None
         self.connections, self.labels, self.changed = {}, {}, set()
         self.navigation = {
             (r["platform"], r.get("source", "merged"), r["commit"]): r
@@ -223,7 +226,7 @@ class Builder:
                     series = self.owners[name]
                     self.document(series, self.labels[series], self.backup.directory, self.backup.directory / name)
 
-    def source(self, root):
+    def source(self, root, database_orders=None):
         started = time.monotonic()
         qualification = root.parent.parent / "qualification.json"
         try:
@@ -242,10 +245,20 @@ class Builder:
             raw = records.read(canonical)
             self.raw_index[raw["revision"]["sha"], raw["platform"], raw["series"]].append((root, canonical))
         catalog = records.read(root / "catalog.json")
+        # Numeric models depend on the original component bytes and the code
+        # interpreting them. Normalization, order, links and proofs refresh separately.
+        recipe = digest(encoded([sys.version, digest(Path(__file__).read_bytes()),
+                                 *[digest(Path(module.__file__).read_bytes())
+                                   for module in (matrix, overview, history, records)]]).encode())
+        reused = 0
         orders = dict(self.orders)
         found_orders = set()
         for entry in reversed(sorted(catalog, key=lambda e: e.get("date", ""))):
             if entry["platform"] in found_orders:
+                continue
+            if database_orders is not None:
+                orders[entry["platform"]] = database_orders[entry["figures"]] or {}
+                found_orders.add(entry["platform"])
                 continue
             chart = root / entry["figures"]
             if records.exists(chart):
@@ -255,7 +268,9 @@ class Builder:
         self.orders.update(orders)
         for index, entry in enumerate(catalog, 1):
             path = root / entry["report"] / "report.json"
-            wrapper = records.read(path)
+            payload = original_bytes(path)
+            wrapper = json.loads(payload)
+            inputs = [recipe, digest(payload)]
             series, label = identity(wrapper, entry, path)
             self.owners[path.relative_to(root).as_posix()] = series
             documents = (
@@ -269,7 +284,9 @@ class Builder:
                 components = []
                 for part in wrapper["observations"]:
                     dependency = root / part["report"]
-                    sub = records.read(dependency)
+                    payload = original_bytes(dependency)
+                    inputs.append(digest(payload))
+                    sub = json.loads(payload)
                     if not part["report"].startswith("extended/views/"):
                         documents.append(self.document(series, label, root, dependency))
                     components.append(
@@ -293,33 +310,46 @@ class Builder:
                     (entry["commit"], wrapper.get("platform"), wrapper.get("series")), []
                 ):
                     documents.append(self.document(series, label, source_root, raw_path))
-            rows = matrix.relative_results(report)
-            if not rows:
-                continue
             key = digest(
                 encoded(
                     [entry["platform"], entry.get("source", "merged"), entry["commit"], entry["report"]]
                 ).encode()
             )
             db = self.db(series, label)
-            previous = db.execute("SELECT model FROM reports WHERE id=?", (key,)).fetchone()
-            order = json.loads(previous[0])["order"] if previous else orders.get(entry["platform"], {})
-            chart = root / entry["figures"]
-            if records.exists(chart):
-                order = site_storage.unpacked(records.read(chart)).get("task_order", order)
-            contract = report["contract"]
-            model = dict(
-                rows=rows,
-                normalization=normalization,
-                order=order,
-                overview=overview.summarize(report),
-                counts=contract["file_counts"],
-                cpus=contract["cpu_counts"],
-                allocations={
-                    str(cpu): matrix.allocation_label(report, cpu) for cpu in contract["cpu_counts"]
-                },
-                title=matrix.platform_title(report),
-            )
+            old = db.execute("SELECT catalog,model,documents FROM reports WHERE id=?", (key,)).fetchone()
+            previous = json.loads(old[1]) if old else None
+            order = previous["order"] if previous else orders.get(entry["platform"], {})
+            if database_orders is not None:
+                order = database_orders[entry["figures"]] or order
+            else:
+                chart = root / entry["figures"]
+                if records.exists(chart):
+                    order = site_storage.unpacked(records.read(chart)).get("task_order", order)
+            cache_key = "model-inputs:" + key
+            fingerprint = digest(encoded(inputs).encode())
+            cached = db.execute("SELECT value FROM metadata WHERE key=?", (cache_key,)).fetchone()
+            if previous and cached == (fingerprint,):
+                model = dict(previous, normalization=normalization, order=order)
+                reused += 1
+            else:
+                rows = matrix.relative_results(report)
+                if not rows:
+                    continue
+                contract = report["contract"]
+                model = dict(
+                    rows=rows,
+                    normalization=normalization,
+                    order=order,
+                    overview=overview.summarize(report),
+                    counts=contract["file_counts"],
+                    cpus=contract["cpu_counts"],
+                    allocations={
+                        str(cpu): matrix.allocation_label(report, cpu) for cpu in contract["cpu_counts"]
+                    },
+                    title=matrix.platform_title(report),
+                )
+                db.execute("INSERT OR REPLACE INTO metadata VALUES(?,?)", (cache_key, fingerprint))
+                self.changed.add(series)
             item = dict(
                 entry,
                 database=series,
@@ -329,7 +359,6 @@ class Builder:
             )
             db = self.db(series, label)
             content = (encoded(item), encoded(model), encoded(list(dict.fromkeys(documents))))
-            old = db.execute("SELECT catalog,model,documents FROM reports WHERE id=?", (key,)).fetchone()
             if old != content:
                 db.execute("INSERT OR REPLACE INTO reports VALUES(?,?,?,?)", (key, *content))
                 self.changed.add(series)
@@ -364,6 +393,7 @@ class Builder:
                 for connection in self.connections.values():
                     connection.commit()
                 print(f"{root.name}: imported {index}/{len(catalog)} selectable reports", flush=True)
+        print(f"Reused {reused}/{len(catalog)} numeric models", flush=True)
         # Keep superseded raw observations too, independently of viewer selection.
         archived = 0
         for packed in sorted({*root.rglob("report.json"), *root.rglob("report.json.gz")}):
@@ -399,15 +429,8 @@ class Builder:
             if selected:
                 self.legacy[path] = selected[0]["record_id"]
 
-    def archive_inputs(self, root):
-        """Keep all machine-readable inputs, including raw samples and proof sidecars."""
-        parents = {}
-        for path, series in self.owners.items():
-            parent = Path(path).parent
-            while parent != Path("."):
-                parents.setdefault(parent.as_posix(), series)
-                parent = parent.parent
-        fallback = next(iter(self.connections))
+    @staticmethod
+    def input_files(root):
         for path in sorted(root.rglob("*")):
             if (
                 not path.is_file()
@@ -423,6 +446,55 @@ class Builder:
             relative = canonical.relative_to(root).as_posix()
             if relative in ("catalog.json", "datasets.json"):
                 continue
+            yield relative, canonical
+
+    def refresh(self, root, pulls, repository):
+        previews = preview.selected(root, pulls)
+        # Invalidate on changes to any benchmark helper, including validation
+        # rules. The expanded inventory is checked against the verified backup.
+        code = [(p.name, digest(p.read_bytes())) for p in sorted(HERE.glob("benchmark*.py"))
+                if not p.name.endswith("_test.py")]
+        selection = [p.relative_to(root).as_posix() for p in previews]
+
+        def key():
+            catalog = (root / "catalog.json").read_bytes()
+            datasets = json.loads((root / "datasets.json").read_bytes())
+            datasets.pop("storage", None)
+            return digest(encoded([sys.version, code, repository, selection, digest(catalog), datasets]).encode())
+
+        if (self.previous.get("refresh_key") and not storage.import_roots(root)
+                and (root / "catalog.json").is_file() and (root / "datasets.json").is_file()
+                and self.previous["refresh_key"] == key()):
+            # Reconciliation checkpoints are archived even when no models change.
+            current = {name: digest(original_bytes(path)) for name, path in self.input_files(root)
+                       if not name.startswith("reconciliation/")}
+            expected = {name: sha for name, sha in self.backup.restorable.items()
+                        if not name.startswith("reconciliation/")}
+            if current == expected:
+                self.refresh_key = self.previous["refresh_key"]
+                for series, db in self.connections.items():
+                    for (path,) in db.execute("SELECT path FROM files"):
+                        self.owners[path] = series
+                print("Unchanged benchmark inputs, reusing verified models", flush=True)
+                return
+        orders = {}
+        landscape.publish(root, None, previews, repository=repository, database_orders=orders)
+        print("Prepared core catalog and normalization", flush=True)
+        extended_site.publish(root, repository, database_orders=orders)
+        print("Prepared extended and combined history", flush=True)
+        self.source(root, orders)
+        self.refresh_key = key()
+
+    def archive_inputs(self, root):
+        """Keep all machine-readable inputs, including raw samples and proof sidecars."""
+        parents = {}
+        for path, series in self.owners.items():
+            parent = Path(path).parent
+            while parent != Path("."):
+                parents.setdefault(parent.as_posix(), series)
+                parent = parent.parent
+        fallback = next(iter(self.connections))
+        for relative, canonical in self.input_files(root):
             parent = canonical.relative_to(root).parent
             series = self.owners.get(relative)
             while series is None and parent != Path("."):
@@ -449,6 +521,7 @@ class Builder:
                 if active and active["record_id"] != report_id:
                     db.execute("INSERT OR REPLACE INTO aliases VALUES(?,?)", (report_id, active["record_id"]))
                     db.execute("DELETE FROM reports WHERE id=?", (report_id,))
+                    db.execute("DELETE FROM metadata WHERE key=?", ("model-inputs:" + report_id,))
                     self.changed.add(series)
             db.commit()
             old = series_meta.get(series)
@@ -536,6 +609,8 @@ class Builder:
             legacy_paths=self.legacy,
             task_orders=self.orders,
         )
+        if self.refresh_key:
+            manifest["refresh_key"] = self.refresh_key
         manifest["storage"] = dict(
             current_database_bytes=sum(s["compressed_bytes"] for s in series_meta.values()),
             previous_database_bytes=sum(
@@ -573,7 +648,7 @@ class Builder:
         )
 
 
-def publish(root, renderer, *, defer_cleanup=False, verification_report=None):
+def publish(root, renderer, *, defer_cleanup=False, verification_report=None, pulls=None, repository="mboworks/xff"):
     required = (
         "landscape.js",
         "database-app.js",
@@ -599,7 +674,10 @@ def publish(root, renderer, *, defer_cleanup=False, verification_report=None):
         try:
             storage.expand(root)
             builder.merge_inputs(root)
-            builder.source(root)
+            if pulls is None:
+                builder.source(root)
+            else:
+                builder.refresh(root, pulls, repository)
             builder.archive_inputs(root)
             builder.enrich_evidence()
             builder.backup.discard_restored(root)
@@ -660,9 +738,14 @@ def main():
     parser.add_argument("--defer-cleanup", action="store_true",
                         help="Keep older backup files until the new retained commit is verified remotely")
     parser.add_argument("--verification-report", type=Path, help="Write backup and update verification evidence outside the public tree")
+    parser.add_argument("--refresh-pulls", type=Path, help="Build SQLite models directly using current PR metadata")
+    parser.add_argument("--repository", default="mboworks/xff")
     args = parser.parse_args()
+    pulls = json.loads(args.refresh_pulls.read_text()) if args.refresh_pulls else None
+    if pulls and isinstance(pulls[0], list):
+        pulls = [pull for page in pulls for pull in page]
     publish(args.root.resolve(), args.renderer_dir.resolve(), defer_cleanup=args.defer_cleanup,
-            verification_report=args.verification_report)
+            verification_report=args.verification_report, pulls=pulls, repository=args.repository)
 
 
 if __name__ == "__main__":
