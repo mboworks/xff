@@ -98,6 +98,13 @@ instrumentation and function/file/line reports remain enabled; inspecting local 
 debugger requires the full debug information retained by the ordinary local `--config=msan`.
 See [Clang debug information](https://clang.llvm.org/docs/UsersManual.html#controlling-debug-information).
 
+Sanitizer instrumentation can slow down exhaustive tests. With `--config=asan`,
+`--config=tsan`, or `--config=msan`, `bazel test` triples the default timeout for each
+category to 180 seconds for `short`, 900 for `moderate`, 2,700 for `long`, and 10,800 for
+`eternal`. Ordinary runs keep Bazel's defaults. To override the timeout for a single
+run, put `--test_timeout` after the sanitizer flag, as in
+`bazel test //xff/fuzzy:fuzzy_test --config=clang --config=asan --test_timeout=60`.
+
 Pre-commit and `tools/clang_format.sh` run clang-format from the same selected LLVM 23 distribution.
 The first run fetches that distribution if needed; it does not compile XFF. CI runs clang-tidy
 across the complete indexed source set when the compiler or lint policy changes; ordinary source

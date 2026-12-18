@@ -180,6 +180,14 @@ common:fuzz --@rules_fuzzing//fuzzing:cc_engine_sanitizer=asan
 common:symbolizer --strip=never
 common:symbolizer --run_under=//tools:run_under_symbolizer
 
+# Sanitizer instrumentation, including instrumented standard libraries under MSan,
+# needs more runtime for exhaustive tests. Triple Bazel's short/moderate/long/eternal
+# deadlines without changing the test sizes or the ordinary test-run defaults.
+test:sanitizer_timeouts --test_timeout=180,900,2700,10800
+test:asan --config=sanitizer_timeouts
+test:tsan --config=sanitizer_timeouts
+test:msan --config=sanitizer_timeouts
+
 # --config=asan : run with `--config=clang --config=asan` (macOS + clang-22 works
 # via toolchains_llvm >= 1.8.0 / #769). The toolchain also drives sanitizers via the `asan`
 # feature (#765); the explicit -fsanitize copts/linkopts keep it working elsewhere too.
