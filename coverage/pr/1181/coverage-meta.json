@@ -2,18 +2,18 @@
   "schema": 1,
   "target": "pr/1181",
   "source": {
-    "created_at": "2026-12-18T17:01:14Z",
-    "started_at": "2026-12-18T17:01:14Z",
-    "completed_at": "2026-12-18T17:55:10Z",
-    "run_id": 50344540113,
+    "created_at": "2026-12-18T18:01:48Z",
+    "started_at": "2026-12-18T18:01:48Z",
+    "completed_at": "2026-12-18T18:40:38Z",
+    "run_id": 50355870055,
     "run_attempt": 1,
-    "head_sha": "2f903c2ee03f626abaf91f397caca3094705a1f4"
+    "head_sha": "1c5a3a057dad62015ea814217a4f6fe199c45c64"
   },
   "coverage": {
     "lines": {
-      "covered": 31994,
+      "covered": 31991,
       "total": 32880,
-      "percent": 97.31
+      "percent": 97.3
     },
     "functions": {
       "covered": 3088,
@@ -21,9 +21,9 @@
       "percent": 98.06
     },
     "branches": {
-      "covered": 16591,
+      "covered": 16607,
       "total": 17914,
-      "percent": 92.61
+      "percent": 92.7
     }
   },
   "pull_state": "open",
