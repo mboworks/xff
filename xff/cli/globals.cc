@@ -361,6 +361,7 @@ constexpr std::array kHashAlgorithmValues = std::to_array<ValueDoc>({
 
 // Metadata lists have static storage and are consumed directly during constexpr validation.
 constexpr auto kSeeAlsoRegexGrammars = std::to_array<std::string_view>({"regex", "grammars"});
+constexpr auto kSeeAlsoExpressionsOutput = std::to_array<std::string_view>({"expressions", "output"});
 constexpr auto kSeeAlsoConfigIgnoreArchive = std::to_array<std::string_view>({"config", "ignore", "archive"});
 constexpr auto kSeeAlsoOutputStats = std::to_array<std::string_view>({"output", "stats"});
 constexpr auto kSeeAlsoSizeOutput = std::to_array<std::string_view>({"size", "output"});
@@ -1170,10 +1171,12 @@ constexpr std::array kGlobals = std::to_array<GlobalFlag>({
                    "single-character replacements cannot. Similarity is symmetric; empty matches only empty. "
                    "All models operate on UTF-8 character boundaries with canonical normalization; case-insensitive "
                    "matching uses full Unicode case folding, and fuzzy smart-case recognizes Unicode uppercase. "
-                   "Examples: `--fuzzy -fuzzy yellow`, `-fuzzy:auto:1 yellow`, `--fuzzy=edit:80% -fuzzy yellow`. "
+                   "Examples: `--fuzzy -fuzzy yellow`, `-fuzzy:auto:1 yellow`, `--fuzzy=edit:80% -fuzzy yellow`, "
+                   "`--fuzzy=fzf -fuzzy tmh`. "
                    "Use `fzf` or `sequence` for abbreviations rather than spelling differences.",
         .values = kFuzzyValues,
         .affects = kAffectsFuzzy,
+        .see_also = kSeeAlsoExpressionsOutput,
         .value_check = GlobalFlag::ValueCheck::kFuzzy,
     },
     {

@@ -47,6 +47,19 @@ print(json.dumps(dict(model=model,expected=landscape.figures(r,{},order))))
     ),
   );
   const actual = databaseFigures(fixture.model);
+  const stats = Object.fromEntries(
+    fixture.model.rows.map((row) => [
+      [row.task, row.dataset, row.files, row.cpus].join("/"),
+      { paired_ratio: 0.96, paired_interval: [0.9, 1.03], rss_ratio: 1.02 },
+    ]),
+  );
+  const comparison = databaseFigures(fixture.model, stats);
+  const hover = comparison.similarity.percent.data
+    .filter((trace) => trace.type === "surface")
+    .flatMap((trace) => trace.text.flat())
+    .find((text) => typeof text === "function");
+  assert.match(hover(), /0.900 to 1.030/);
+  assert.match(hover(), /1.020/);
   function compareViews(actual, expected) {
     for (const order of ["similarity", "average", "alphabetical"])
       for (const scale of ["percent", "factor"]) {

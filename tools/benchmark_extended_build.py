@@ -48,12 +48,14 @@ def build_logged(command, checkout, log):
             raise subprocess.CalledProcessError(process.returncode, command)
 
 
-def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_path=None):
+def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_path=None, *, allocator=None):
     """Build and immediately freeze one exact checkout without selecting another revision."""
     directory.mkdir(parents=True, exist_ok=True)
     executable = directory / 'xff_full'
     if (directory / 'build.json').exists():
         saved = json.loads((directory / 'build.json').read_text())
+        if saved.get('allocator') != allocator:
+            raise ValueError('retained allocator mismatch')
         if saved['source'] != clean_source(checkout, sha) or saved['sha256'] != digest(executable):
             raise ValueError('retained executable mismatch: ' + sha)
         return saved
@@ -62,10 +64,14 @@ def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_pat
     bazel = ['bazel', '--nosystem_rc', '--nohome_rc']
     options = ['--config=clang_release', '--config=xff_full',
                '--disk_cache=' + str(disk_cache.resolve()), '--jobs=' + str(jobs)]
+    if allocator is not None:
+        if allocator not in ('system', 'mimalloc', 'tcmalloc'):
+            raise ValueError('unknown allocator')
+        options.append('--allocator=' + allocator)
     if build_library_path:
         options.append('--action_env=LD_LIBRARY_PATH=' + str(build_library_path.resolve()))
     command = [*bazel, 'build', '//xff/cli:xff_full', *options]
-    print(f'BUILD {sha} //xff/cli:xff_full --config=clang_release --config=xff_full ({checkout})', flush=True)
+    print(f'BUILD {sha} //xff/cli:xff_full', *options, f'({checkout})', flush=True)
     with (directory / 'build.log').open('w') as log:
         build_logged(command, checkout, log)
         query = [*bazel, 'cquery', 'config(//xff/cli:xff_full, target)', *options,
@@ -93,6 +99,8 @@ def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_pat
              'configuration': {name: digest(checkout / name) for name in
                                ('.bazelrc', '.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock',
                                 'bazelmod/llvm.MODULE.bazel') if (checkout / name).is_file()}}
+    if allocator is not None:
+        saved['allocator'] = allocator
     write(directory / 'build.json', saved)
     return saved
 

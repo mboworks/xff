@@ -158,6 +158,7 @@ cc_binary(
     name = "xff",
     srcs = ["entry.cc"],
     linkopts = RELEASE_ELF_LINKOPTS,
+    malloc = "//xff:cli_allocator",
     visibility = ["//visibility:public"],
     deps = [":main_cc"],
 )
@@ -171,6 +172,7 @@ cc_binary(
     name = "xff_full",
     srcs = ["entry.cc"],
     linkopts = RELEASE_ELF_LINKOPTS,
+    malloc = "//xff:cli_allocator",
     target_compatible_with = XFF_FULL_ONLY,
     visibility = ["//visibility:public"],
     deps = [":main_cc"] + FULL_DEPS,

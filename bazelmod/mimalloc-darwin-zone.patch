@@ -1,0 +1,12 @@
+--- a/src/alloc.c
++++ b/src/alloc.c
+@@ -19,4 +19,9 @@
+ #define MI_IN_ALLOC_C
++#if !defined(__APPLE__) || !defined(MI_OSX_ZONE)
++// In a static Mach-O executable, let libSystem dispatch through the
++// registered zone. Direct overrides can allocate before registration,
++// then libc++ frees the pointer through libSystem during initialization.
+ #include "alloc-override.c"
++#endif
+ #include "free.c"
+ #undef MI_IN_ALLOC_C

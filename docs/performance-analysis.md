@@ -4904,12 +4904,12 @@ medians about 7.06% on Mac and 0.66% on Linux, but directory medians cost 1.92%/
 and deep queries regress, including Linux individual costs near 15-19%. Keep the container swap
 unselected rather than choosing by a geometric mean dominated by strong chain/root cells.
 
-All corrected three-session nine-repeat/seven-retained raw data, overwritten-control initial
-screens, source patch and analysis are preserved. Historical base `45f4c5e` differs from current
-archive ownership/scanning and release linking; original exact-image/compiler receipts are
-incomplete. Later captures are explicitly later. This is not current-main runtime qualification.
-A duplicate fresh draft was stopped before compilation/timing. Retain future directory-specific
-index designs separately and do not repeat this unchanged container policy until favorable.
+The report retains the corrected three-session data (nine repeats, seven retained),
+overwritten-control screens, patch and analysis. Base `45f4c5e` had different archive
+ownership, scanning and release linking. Later captures cannot fill gaps in the original
+binary and compiler records. A duplicate draft stopped before compilation.
+The [December trial](benchmarks/archive-index-20261218.md) also changed member storage
+and directory lookup.
 
 ### O31: compiled field demand, template-only admission and retained costs
 

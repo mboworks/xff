@@ -39,14 +39,17 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "absl/container/btree_map.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "mbo/memory/arena.h"
 #include "xff/archive/archive_reader.h"
 #include "xff/archive/member_cache.h"
 #include "xff/archive/member_path.h"
@@ -99,11 +102,18 @@ class ArchiveFileSystem : public vfs::FileSystem {
  private:
   // One indexed node: a member as stored, or a directory synthesized from a member's parents.
   struct Node {
-    vfs::Metadata metadata;
-    std::string link_target;
+    std::string_view link_target;
+    std::uint64_t ino = 0;
+    std::uint64_t size = 0;
+    std::int64_t mtime = 0;
+    std::uint32_t mode = 0555;
+    vfs::FileType type = vfs::FileType::kDirectory;
     std::uint32_t direct_child_count = 0;
     bool synthesized = false;  // no stored entry of its own; inferred from a child's path
   };
+
+  [[nodiscard]] std::string_view StoreText(std::string_view text);
+  [[nodiscard]] vfs::Metadata MetadataOf(const Node& node) const;
 
   ArchiveFileSystem(std::string container, MemberPathOptions options)
       : container_(std::move(container)), options_(options) {}
@@ -159,9 +169,16 @@ class ArchiveFileSystem : public vfs::FileSystem {
   // movable and this filesystem is returned by value; mutable because a read is logically const.
   mutable std::unique_ptr<MemberCache> member_cache_ = std::make_unique<MemberCache>();
   MemberPathOptions options_;
+  std::uint64_t device_ = 0;
+  // Keys, parent prefixes and symlink targets live until the whole index is released.
+  // Arena blocks stay in place when the filesystem moves or the B-tree splits.
+  mbo::memory::Arena<
+      mbo::memory::NewDeleteBlockSource,
+      {.initial_block_size = 4'096, .maximum_block_size = 262'144, .growth_numerator = 2, .growth_denominator = 1}>
+      text_;
   // Keyed by member path as stored, without a trailing slash. Ordered so ReadDir output is stable
   // without a sort, which keeps a walk's ordering reproducible.
-  std::map<std::string, Node, std::less<>> nodes_;
+  absl::btree_map<std::string_view, Node> nodes_;
   std::uint32_t root_direct_child_count_ = 0;
 };
 

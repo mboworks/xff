@@ -12,6 +12,16 @@ window.XffBenchmarkHistory = function historyExplorer(
     (row) => row.record_id === options.initialRecord,
   );
   let initialSelection = initialRecord?.record_id;
+  if (catalog.length && catalog.every((row) => row.source === "allocator")) {
+    const range = root.querySelector('[data-control="range"]');
+    range.add(new Option("+/- 5%", "0.05"), 1);
+    range.add(new Option("+/- 10%", "0.1"), 2);
+    range.value = "0.1";
+    const timing = root.querySelector('[data-control="normalization"]');
+    timing.value = "raw";
+    timing.disabled = true;
+    root.querySelector('[data-control="source"]').replaceChildren();
+  }
   const chartPanel = root.querySelector("#benchmark-history-chart");
   const foldControl = root.ownerDocument.querySelector(
     "[data-history-chart-toggle]",
