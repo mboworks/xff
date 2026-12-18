@@ -136,13 +136,16 @@ TEST_F(ArchiveDuplicateMetadataTest, FirstSymlinkTargetIsRetained) {
 }
 
 TEST_F(ArchiveDuplicateMetadataTest, ParentPrefixesAndLinkTargetsSurviveGrowthAndFilesystemMove) {
+  constexpr int kPathCount = 300;
   constexpr std::string_view kTarget = "another/directory/with/a/long/symlink/target";
   const auto open_archive = [&] {
     std::vector<std::string> paths;
-    for (int index = 0; index < 300; ++index) {
+    paths.reserve(kPathCount);
+    for (int index = 0; index < kPathCount; ++index) {
       paths.push_back("shared/nested-directory/another-level/file-" + std::to_string(index));
     }
     std::vector<MemoryArchiveMember> members = {{.path = "first", .symlink_target = kTarget}};
+    members.reserve(paths.size() + 4);
     for (const auto& path : paths) {
       members.push_back({.path = path});
     }
@@ -155,7 +158,7 @@ TEST_F(ArchiveDuplicateMetadataTest, ParentPrefixesAndLinkTargetsSurviveGrowthAn
   const ArchiveFileSystem moved = std::move(original);
   EXPECT_THAT(moved.ReadLink("duplicates.tar!first"), IsOkAndHolds(EqualsText(kTarget)));
   EXPECT_THAT(moved.ReadLink("duplicates.tar!last"), IsOkAndHolds(EqualsText("first")));
-  EXPECT_THAT(moved.ReadDir("duplicates.tar!shared/nested-directory/another-level"), IsOkAndHolds(SizeIs(300)));
+  EXPECT_THAT(moved.ReadDir("duplicates.tar!shared/nested-directory/another-level"), IsOkAndHolds(SizeIs(kPathCount)));
   EXPECT_THAT(moved.Stat(kMember, false), IsOkAndHolds(Field("mode", &vfs::Metadata::mode, Eq(0755U))));
 }
 

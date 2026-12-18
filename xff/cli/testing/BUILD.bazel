@@ -11,6 +11,7 @@ cc_binary(
     name = "xff",
     testonly = True,
     srcs = ["entry_test.cc"],
+    malloc = "//xff:cli_allocator",
     visibility = ["//xff:__subpackages__"],
     deps = [
         "//xff/cli:main_cc",
@@ -24,6 +25,7 @@ cc_binary(
     name = "xff_full",
     testonly = True,
     srcs = ["entry_test.cc"],
+    malloc = "//xff:cli_allocator",
     target_compatible_with = XFF_FULL_ONLY,
     visibility = ["//xff:__subpackages__"],
     deps = [

@@ -43,6 +43,11 @@ class BenchmarkExtendedBuildTest(unittest.TestCase):
             self.assertFalse((Path(temporary) / 'identity.json.tmp').exists())
 
     def test_each_configured_build_is_copied_before_any_later_bazel_invocation(self):
+        for allocator in (None, 'system', 'mimalloc', 'tcmalloc'):
+            with self.subTest(allocator=allocator):
+                self.check_frozen_build(allocator)
+
+    def check_frozen_build(self, allocator):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             checkout, directory = root / 'checkout', root / 'frozen'
@@ -53,7 +58,12 @@ class BenchmarkExtendedBuildTest(unittest.TestCase):
             events = []
             copy = shutil.copy2
 
+            def check_allocator(command):
+                self.assertEqual([arg for arg in command if arg.startswith('--allocator=')],
+                                 [] if allocator is None else ['--allocator=' + allocator])
+
             def run(command, **kwargs):
+                check_allocator(command)
                 if 'build' in command:
                     events.append('build')
                     built.write_bytes(frozen_bytes)
@@ -68,6 +78,7 @@ class BenchmarkExtendedBuildTest(unittest.TestCase):
                 run(command)
 
             def query(command, **kwargs):
+                check_allocator(command)
                 events.append('configured query')
                 self.assertIn('--config=clang_release', command)
                 self.assertIn('--config=xff_full', command)
@@ -83,7 +94,7 @@ class BenchmarkExtendedBuildTest(unittest.TestCase):
                     mock.patch.object(build, 'build_logged', side_effect=logged), \
                     mock.patch.object(build.subprocess, 'check_output', side_effect=query), \
                     mock.patch.object(build.shutil, 'copy2', side_effect=freeze):
-                saved = build.freeze_build(checkout, directory, 'revision', root / 'cache')
+                saved = build.freeze_build(checkout, directory, 'revision', root / 'cache', allocator=allocator)
             self.assertEqual(events, ['build', 'configured query', 'copy', 'aquery'])
             self.assertEqual(saved['sha256'], build.digest(directory / 'xff_full'))
             self.assertNotEqual(saved['sha256'], build.digest(built))

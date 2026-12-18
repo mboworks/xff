@@ -68,6 +68,13 @@ pip.parse(
 )
 use_repo(pip, "benchmark_pypi")
 
+bazel_dep(name = "mimalloc", version = "3.5.3.bcr.2")
+single_version_override(
+    module_name = "mimalloc",
+    patch_strip = 1,
+    patches = ["//bazelmod:mimalloc-darwin-zone.patch"],
+)
+bazel_dep(name = "tcmalloc", version = "0.0.0-20260818-15db23d")
 bazel_dep(name = "abseil-cpp", version = "20260817.0")
 # Preserve macOS local-zone discovery while loading CoreFoundation only on demand.
 single_version_override(
