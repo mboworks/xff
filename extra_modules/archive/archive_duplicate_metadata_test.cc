@@ -3,8 +3,10 @@
 
 #include <array>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -131,6 +133,33 @@ TEST_F(ArchiveDuplicateMetadataTest, FirstSymlinkTargetIsRetained) {
   });
   MBO_ASSERT_OK_AND_ASSIGN(const auto fs, Open(members));
   EXPECT_THAT(fs.ReadLink(kMember), IsOkAndHolds(EqualsText("first-target")));
+}
+
+TEST_F(ArchiveDuplicateMetadataTest, ParentPrefixesAndLinkTargetsSurviveGrowthAndFilesystemMove) {
+  constexpr int kPathCount = 300;
+  constexpr std::string_view kTarget = "another/directory/with/a/long/symlink/target";
+  const auto open_archive = [&] {
+    std::vector<std::string> paths;
+    paths.reserve(kPathCount);
+    for (int index = 0; index < kPathCount; ++index) {
+      paths.push_back("shared/nested-directory/another-level/file-" + std::to_string(index));
+    }
+    std::vector<MemoryArchiveMember> members = {{.path = "first", .symlink_target = kTarget}};
+    members.reserve(paths.size() + 4);
+    for (const auto& path : paths) {
+      members.push_back({.path = path});
+    }
+    members.push_back({.path = "./shared/", .directory = true});
+    members.push_back({.path = "./first", .symlink_target = "later"});
+    members.push_back({.path = "last", .symlink_target = "first"});
+    return Open(members);
+  };
+  MBO_ASSERT_OK_AND_ASSIGN(auto original, open_archive());
+  const ArchiveFileSystem moved = std::move(original);
+  EXPECT_THAT(moved.ReadLink("duplicates.tar!first"), IsOkAndHolds(EqualsText(kTarget)));
+  EXPECT_THAT(moved.ReadLink("duplicates.tar!last"), IsOkAndHolds(EqualsText("first")));
+  EXPECT_THAT(moved.ReadDir("duplicates.tar!shared/nested-directory/another-level"), IsOkAndHolds(SizeIs(kPathCount)));
+  EXPECT_THAT(moved.Stat(kMember, false), IsOkAndHolds(Field("mode", &vfs::Metadata::mode, Eq(0755U))));
 }
 
 TEST_F(ArchiveDuplicateMetadataTest, FirstStoredDirectoryReplacesItsSynthesizedPlaceholder) {

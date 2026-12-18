@@ -143,6 +143,11 @@ supports bounded forward advancement. Sequential fallbacks, cursor ownership, fa
 budgets remain explicit; [the cursor qualification](benchmarks/forward-cursor-skipping-20261103.md)
 records the contract and limits. This does not enable parallel decoding or a new retained index.
 
+The [archive member index](benchmarks/archive-index-20261218.md) stores normalized names
+and link targets in an arena owned by the archive filesystem. Its ordered B-tree uses views
+into that storage, including shared parent prefixes. Compact member records expand into VFS
+metadata on request. Listing and symlink results own the text they expose to callers.
+
 Archives and compressed streams are composable extras; virtual entries retain their source identity
 and host extraction/writing requires the corresponding capabilities. `--shards` supports the documented
 `of`, `dotnum`, and `underscore` schemes, with custom `--shard-pattern` definitions and explicit display

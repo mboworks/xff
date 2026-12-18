@@ -18,6 +18,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <ranges>
@@ -280,6 +282,29 @@ absl::StatusOr<ArchiveFileSystem> ArchiveFileSystem::OpenBytesImpl(
   return fs;
 }
 
+// XFF_ABI_POINTER: MBO arena storage and memcpy expose raw bytes only during the copy.
+std::string_view ArchiveFileSystem::StoreText(std::string_view text) {
+  if (text.empty()) {
+    return {};
+  }
+  return {
+      static_cast<const char*>(std::memcpy(text_.Allocate(text.size(), alignof(char)), text.data(), text.size())),
+      text.size()};
+}
+
+vfs::Metadata ArchiveFileSystem::MetadataOf(const Node& node) const {
+  return vfs::Metadata{
+      .type = node.type,
+      .source = vfs::Source::kArchiveMember,
+      .size = node.size,
+      .mode = node.mode,
+      .nlink = 1,
+      .ino = node.ino,
+      .dev = device_,
+      .mtime = absl::FromUnixSeconds(node.mtime),
+  };
+}
+
 // The readers validate their input before this infallible pass builds the same nodes for every source.
 ArchiveFileSystem ArchiveFileSystem::Index(
     std::string container,
@@ -288,7 +313,7 @@ ArchiveFileSystem ArchiveFileSystem::Index(
     MemberPathOptions options) {
   ArchiveFileSystem fs(std::move(container), options);
   fs.bytes_ = std::move(bytes);
-  const std::uint64_t device = SyntheticDevice(fs.container_);
+  fs.device_ = SyntheticDevice(fs.container_);
   // Inode numbers are handed out in index order, starting at 1 so that 0 stays "unset". They have to
   // be DISTINCT per member: the walk's loop detector keys on (dev, ino) and reports "filesystem loop
   // detected" the second time it sees a pair, so members all reporting {0, 0} would make the second
@@ -296,60 +321,48 @@ ArchiveFileSystem ArchiveFileSystem::Index(
   // thing - one device per container, so a walk that started on a real filesystem stops at it.
   std::uint64_t next_ino = 1;
   for (const Member& member : members) {
-    const bool is_dir = member.path.ends_with('/') || member.is_directory;
-    const std::string key{IndexKeyView(member.path)};
+    const std::string_view key = IndexKeyView(member.path);
     if (key.empty()) {
       continue;  // the archive's own root, which the container path already names
     }
-    Node node;
-    // The reader reports the type explicitly, so trust it rather than inferring from link_target.
-    node.metadata.type = is_dir              ? vfs::FileType::kDirectory
-                         : member.is_symlink ? vfs::FileType::kSymlink
-                                             : vfs::FileType::kRegular;
-    node.metadata.size = static_cast<std::uint64_t>(std::max<std::int64_t>(0, member.size));
-    node.metadata.mode = member.mode != 0 ? member.mode : (is_dir ? 0555U : 0444U);
-    node.metadata.mtime = absl::FromUnixSeconds(member.mtime);
-    node.metadata.dev = device;
-    node.metadata.ino = next_ino++;
-    node.metadata.nlink = 1;
-    // What makes -delete and the exec family refuse this entry rather than act on a path no process
-    // can open. The listing's Entry already says read_only; this is the same fact where the walk and
-    // the evaluator can see it.
-    node.metadata.source = vfs::Source::kArchiveMember;
-    node.link_target = member.link_target;
-    const auto [entry_it, inserted] = fs.nodes_.try_emplace(key);
-    // Content readers select the first stored header. A synthesized ancestor may still
-    // receive its first explicit header, without allowing later duplicates to replace it.
-    if (!inserted && !entry_it->second.synthesized) {
-      continue;
+    const std::uint64_t ino = next_ino++;
+    auto entry = fs.nodes_.lower_bound(key);
+    const bool inserted = entry == fs.nodes_.end() || entry->first != key;
+    if (inserted) {
+      entry = fs.nodes_.try_emplace(entry, fs.StoreText(key));
+    } else if (!entry->second.synthesized) {
+      continue;  // Content readers and metadata must both select the first stored header.
     }
-    const std::uint32_t direct_children = entry_it->second.direct_child_count;
-    entry_it->second = std::move(node);
-    entry_it->second.direct_child_count = direct_children;
+    const bool is_dir = member.path.ends_with('/') || member.is_directory;
+    entry->second = Node{
+        .link_target = fs.StoreText(member.link_target),
+        .ino = ino,
+        .size = static_cast<std::uint64_t>(std::max<std::int64_t>(0, member.size)),
+        .mtime = member.mtime,
+        .mode = member.mode != 0 ? member.mode : (is_dir ? 0555U : 0444U),
+        .type = is_dir              ? vfs::FileType::kDirectory
+                : member.is_symlink ? vfs::FileType::kSymlink
+                                    : vfs::FileType::kRegular,
+        .direct_child_count = entry->second.direct_child_count,
+    };
 
     // Synthesize every missing ancestor: tar streams routinely omit directory entries, and a walk
     // that trusted the stored list would never descend into them.
-    bool has_new_child = inserted;
-    std::string_view parent = ParentOf(key);
+    if (!inserted) {
+      continue;  // An explicit header replaced a directory already counted in its parent.
+    }
+    std::string_view parent = ParentOf(entry->first);
     while (!parent.empty()) {
-      const std::string parent_key(parent);
-      const auto existing = fs.nodes_.find(parent_key);
-      if (existing != fs.nodes_.end()) {
-        if (has_new_child) {
-          IncrementChildCount(existing->second.direct_child_count);
-        }
+      const auto [ancestor, created] = fs.nodes_.try_emplace(parent);
+      IncrementChildCount(ancestor->second.direct_child_count);
+      if (!created) {
         break;  // this ancestor exists, so all further ancestors do too
       }
-      Node parent_node{.metadata = DirectoryMetadata(), .synthesized = true};
-      parent_node.metadata.dev = device;
-      parent_node.metadata.ino = next_ino++;
-      parent_node.metadata.nlink = 1;
-      parent_node.direct_child_count = 1;
-      fs.nodes_[parent_key] = std::move(parent_node);
-      has_new_child = true;
+      ancestor->second.ino = next_ino++;
+      ancestor->second.synthesized = true;
       parent = ParentOf(parent);
     }
-    if (has_new_child && parent.empty()) {
+    if (parent.empty()) {
       IncrementChildCount(fs.root_direct_child_count_);
     }
   }
@@ -395,12 +408,17 @@ absl::StatusOr<vfs::DirectoryMetadata> ArchiveFileSystem::ReadDirectory(std::str
     if (found == nodes_.end()) {
       return absl::NotFoundError(absl::StrCat("no such member: ", *key));
     }
-    if (found->second.metadata.type != vfs::FileType::kDirectory) {
+    if (found->second.type != vfs::FileType::kDirectory) {
       return absl::InvalidArgumentError(absl::StrCat("not a directory: ", *key));
     }
     direct_child_count = found->second.direct_child_count;
     std::string boundary = absl::StrCat(*key, "/");
-    first = nodes_.lower_bound(boundary);
+    // The first child usually follows its parent. A sibling like "dir-other" sorts
+    // before "dir/", so fall back to the prefix lookup when the next key differs.
+    first = std::next(found);
+    if (first != last && !first->first.starts_with(boundary)) {
+      first = nodes_.lower_bound(boundary);
+    }
     // The next ASCII byte after the appended slash bounds exactly this subtree's prefix.
     boundary.back() = '0';
     last = nodes_.lower_bound(boundary);
@@ -431,7 +449,7 @@ absl::StatusOr<vfs::DirectoryMetadata> ArchiveFileSystem::ReadDirectory(std::str
         vfs::Entry{
             .path = JoinMemberPath(container_, member_key, options_),
             .name = std::string(NameOf(member_key)),
-            .type = node.metadata.type,
+            .type = node.type,
             // Both fields matter downstream: kArchiveMember tags the origin, and read_only is what
             // makes -delete and the exec family refuse rather than silently skip.
             .source = vfs::Source::kArchiveMember,
@@ -440,7 +458,7 @@ absl::StatusOr<vfs::DirectoryMetadata> ArchiveFileSystem::ReadDirectory(std::str
     if (observe) {
       listing.observations.push_back(
           vfs::MetadataObservation{
-              .value = node.metadata,
+              .value = MetadataOf(node),
               .status = absl::OkStatus(),
           });
     }
@@ -462,7 +480,7 @@ absl::StatusOr<vfs::Metadata> ArchiveFileSystem::Stat(std::string_view path, boo
   if (found == nodes_.end()) {
     return absl::NotFoundError(absl::StrCat("no such member: ", *key));
   }
-  return found->second.metadata;
+  return MetadataOf(found->second);
 }
 
 absl::Status ArchiveFileSystem::Remove(std::string_view path) const {
@@ -486,7 +504,7 @@ bool ArchiveFileSystem::Access(std::string_view path, vfs::AccessMode mode) cons
   if (found == nodes_.end()) {
     return false;
   }
-  const std::uint32_t bits = found->second.metadata.mode;
+  const std::uint32_t bits = found->second.mode;
   // Any of user/group/other suffices: xff reports what the archive stored, and a member has no
   // meaningful owner on the reading machine.
   return mode == vfs::AccessMode::kRead ? (bits & 0444U) != 0 : (bits & 0111U) != 0;
@@ -501,10 +519,10 @@ absl::StatusOr<std::string> ArchiveFileSystem::ReadLink(std::string_view path) c
   if (found == nodes_.end()) {
     return absl::NotFoundError(absl::StrCat("no such member: ", *key));
   }
-  if (found->second.metadata.type != vfs::FileType::kSymlink) {
+  if (found->second.type != vfs::FileType::kSymlink) {
     return absl::InvalidArgumentError(absl::StrCat("not a symlink: ", *key));
   }
-  return found->second.link_target;
+  return std::string(found->second.link_target);
 }
 
 absl::StatusOr<std::string> ArchiveFileSystem::FsType(std::string_view /*path*/) const {
@@ -534,7 +552,7 @@ absl::StatusOr<std::string> ArchiveFileSystem::ReadContent(std::string_view path
   if (found == nodes_.end()) {
     return absl::NotFoundError(absl::StrCat("no such member: ", *key));
   }
-  if (found->second.metadata.type != vfs::FileType::kRegular) {
+  if (found->second.type != vfs::FileType::kRegular) {
     return absl::FailedPreconditionError(absl::StrCat("not a regular file: ", *key));
   }
   // Whichever reader indexed this container also extracts from it: a phar's data lies at offsets its
