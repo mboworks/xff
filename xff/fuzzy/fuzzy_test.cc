@@ -18,7 +18,9 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <map>
 #include <optional>
+#include <queue>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -45,6 +47,145 @@ using ::testing::NotNull;
 using ::testing::Optional;
 
 struct FuzzyTest : ::testing::Test {};
+
+TEST_F(FuzzyTest, AutoUsesSymmetricWeightedEditsAndIncreasingBudgets) {
+  EXPECT_THAT(AutoPercent("yellow", "yello", false), Optional(83));
+  EXPECT_THAT(AutoPercent("yello", "yellow", false), Optional(83));
+  EXPECT_THAT(AutoPercent("yellow", "zellow", false), Optional(96));
+  EXPECT_THAT(AutoPercent("yellow", "yellwo", false), Optional(83));
+  EXPECT_THAT(AutoPercent("yellow", "fallow", false, 1), Eq(std::nullopt));
+  EXPECT_THAT(AutoPercent("yellow", "fallow", false, 2), Optional(67));
+  EXPECT_THAT(AutoPercent("yellow", "fallaw", false, 2), Eq(std::nullopt));
+  EXPECT_THAT(AutoPercent("yellow", "fallaw", false, 3), Optional(50));
+  EXPECT_THAT(AutoPercent("y", "z", false), Optional(75));
+  EXPECT_THAT(AutoPercent("a", "b", false), Eq(std::nullopt));
+  EXPECT_THAT(AutoPercent("ab", "ac", false), Eq(std::nullopt));
+  EXPECT_THAT(AutoPercent("ab", "ac", false, 3), Optional(50));
+  EXPECT_THAT(AutoPercent("", "", false), Optional(100));
+  EXPECT_THAT(AutoPercent("", "a", false), Eq(std::nullopt));
+  EXPECT_THAT(AutoPercent("tmh", "the_main_header.h", false), Eq(std::nullopt));
+  EXPECT_THAT(AutoPercent("abc", "abc", false, 0), Eq(std::nullopt));
+}
+
+TEST_F(FuzzyTest, AutoAllowsRepeatedEditsToTransposedCharacters) {
+  // CA -> AC -> ABC costs two edits; restricted optimal-string-alignment
+  // distance would incorrectly charge three. The unchanged suffix sets L=6.
+  EXPECT_THAT(AutoPercent("CAXXX", "ABCXXX", false), Optional(67));
+  EXPECT_THAT(AutoPercent("ABCXXX", "CAXXX", false), Optional(67));
+  EXPECT_THAT(AutoPercent("ayxxx", "zaxxx", false), Optional(75));
+  // A later similar character must not hide an earlier exact swap endpoint.
+  EXPECT_THAT(AutoPercent("aay", "ayza", false, 3), Optional(50));
+}
+
+// Independent shortest-path oracle: apply actual edits to complete strings.
+// The small alphabet includes the cheap y/z class; the spare length permits
+// insertion/deletion around swaps without reproducing the production recurrence.
+std::map<std::string, int> EditOracle(const std::string& source) {
+  using Node = std::pair<int, std::string>;
+  std::priority_queue<Node, std::vector<Node>, std::greater<>> pending;
+  std::map<std::string, int> distances = {{source, 0}};
+  pending.emplace(0, source);
+  while (!pending.empty()) {
+    const auto [cost, word] = pending.top();
+    pending.pop();
+    if (distances.at(word) != cost) {
+      continue;
+    }
+    const auto visit = [&](std::string next, int added) {
+      const auto found = distances.find(next);
+      if (found == distances.end() || cost + added < found->second) {
+        distances[next] = cost + added;
+        pending.emplace(cost + added, std::move(next));
+      }
+    };
+    for (std::size_t at = 0; at <= word.size(); ++at) {
+      if (word.size() < 5) {
+        for (const char chr : std::string_view("ayz")) {
+          visit(word.substr(0, at) + chr + word.substr(at), 4);
+        }
+      }
+      if (at == word.size()) {
+        continue;
+      }
+      visit(word.substr(0, at) + word.substr(at + 1), 4);
+      for (const char chr : std::string_view("ayz")) {
+        auto next = word;
+        next[at] = chr;
+        visit(std::move(next), chr == word[at] ? 0 : chr != 'a' && word[at] != 'a' ? 1 : 4);
+      }
+      if (at + 1 < word.size()) {
+        auto next = word;
+        std::swap(next[at], next[at + 1]);
+        visit(std::move(next), 4);
+      }
+    }
+  }
+  return distances;
+}
+
+TEST_F(FuzzyTest, AutoAgreesWithIndependentEditGraph) {
+  std::vector<std::string> words = {""};
+  for (int length = 1; length <= 4; ++length) {
+    const auto previous = words;
+    for (const auto& word : previous) {
+      if (word.size() != static_cast<std::size_t>(length - 1)) {
+        continue;
+      }
+      for (const char chr : std::string_view("ayz")) {
+        words.push_back(word + chr);
+      }
+    }
+  }
+  for (const auto& lhs : words) {
+    const auto distances = EditOracle(lhs);
+    for (const auto& rhs : words) {
+      const auto length = std::max(lhs.size(), rhs.size());
+      for (int level = 1; level <= 3; ++level) {
+        const auto budget = std::max<std::size_t>(
+            1, level == 1   ? 2 * length / 3
+               : level == 2 ? 4 * length / 3
+                            : 2 * length);
+        const auto cost = static_cast<std::size_t>(distances.at(rhs));
+        std::optional<int> expected;
+        if (length == 0) {
+          expected = 100;
+        } else if (!lhs.empty() && !rhs.empty() && cost <= budget) {
+          const auto ceiling = 4 * length;
+          expected = static_cast<int>((((ceiling - cost) * 100) + (ceiling / 2)) / ceiling);
+        }
+        EXPECT_THAT(AutoPercent(lhs, rhs, false, level), Eq(expected)) << lhs << "/" << rhs << " level " << level;
+      }
+    }
+  }
+}
+
+TEST_F(FuzzyTest, AutoIsSymmetricAndLevelsAreMonotoneOnShortWords) {
+  std::vector<std::string> words = {""};
+  for (int length = 1; length <= 3; ++length) {
+    const auto previous = words;
+    for (const auto& word : previous) {
+      if (word.size() != static_cast<std::size_t>(length - 1)) {
+        continue;
+      }
+      for (const char chr : std::string_view("ayz")) {
+        words.push_back(word + chr);
+      }
+    }
+  }
+  for (const auto& lhs : words) {
+    for (const auto& rhs : words) {
+      bool accepted = false;
+      for (int level = 1; level <= 3; ++level) {
+        const auto score = AutoPercent(lhs, rhs, false, level);
+        EXPECT_THAT(score, Eq(AutoPercent(rhs, lhs, false, level))) << lhs << "/" << rhs << " level " << level;
+        if (accepted) {
+          EXPECT_THAT(score, Optional(Ge(0)));
+        }
+        accepted = score.has_value();
+      }
+    }
+  }
+}
 
 TEST_F(FuzzyTest, CompiledExtendedQueryTruthAgreesWithRankedResults) {
   static constexpr auto kQueries = std::to_array<std::string_view>({

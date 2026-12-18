@@ -1605,3 +1605,10 @@ this as intentional accounting.
       retain contention records, wait for foreign work rather than terminating it, and qualify
       each affected cohort only after an uncontended rerun. The member-name report records a
       concrete benchmark overlap and an independently started MSan compiler.
+
+### Fuzzy matching
+
+- [x] Make all fuzzy models compare UTF-8 characters with canonical normalization and full Unicode
+      case folding, retaining opaque invalid filename bytes and existing ASCII scores. Add weighted
+      `auto:1` through `auto:3` typo presets and `--fuzzy` defaults, with attached predicate overrides.
+      See [fuzzy matching](docs/design-fuzzy.md) for costs, normalization, compatibility, and limits.

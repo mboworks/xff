@@ -208,7 +208,8 @@ std::string RenderSyntaxConventions(const xff::cli::HelpRenderContext& context) 
       "An equals sign assigns a whole-run global: --sort=tree or --define=NAME=VALUE. In the latter, "
       "the global's VALUE is itself the conventional NAME=VALUE definition. A colon instead qualifies "
       "one expression node: -fuzzy:fzf:80% foo selects how that -fuzzy matches its separate PATTERN "
-      "operand, while -hash:sha256 selects how that one action renders its digest. Inner punctuation "
+      "operand; --fuzzy selects auto:2 defaults for fuzzy primaries, and -fuzzy:auto:1 overrides "
+      "that default for one node. -hash:sha256 selects how that one action renders its digest. Inner punctuation "
       "still belongs to the selected value grammar, as in -capture:NAME=REGEX.";
   return absl::StrCat(
       "Flag and primary conventions:\n"

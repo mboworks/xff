@@ -54,6 +54,17 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     if (query.Matches(text, fold_case) != ranked.has_value()) {
       std::abort();
     }
+    bool auto_accepted = false;
+    for (int level = 1; level <= 3; ++level) {
+      const auto score = xff::fuzzy::AutoPercent(pattern, text, fold_case, level);
+      RequirePercent(score);
+      // NOLINTNEXTLINE(readability-suspicious-call-argument): deliberately test symmetry.
+      const auto reversed = xff::fuzzy::AutoPercent(text, pattern, fold_case, level);
+      if (score != reversed || (auto_accepted && !score.has_value())) {
+        std::abort();
+      }
+      auto_accepted = score.has_value();
+    }
     RequirePercent(xff::fuzzy::LevenshteinPercent(pattern, text, fold_case));
     RequirePercent(xff::fuzzy::ShinglePercent(pattern, text, fold_case));
     if (matches != percent.has_value() || matches != sequence.has_value()) {

@@ -244,7 +244,7 @@ test::sort_score_requires_one_fuzzy_model() {
     && rc=0 || rc="${?}"
   expect_eq "2" "${rc}"
   expect_output_contains "different models" "${out}"
-  expect_output_contains "same fzf / sequence / levenshtein / shingles model" "${out}"
+  expect_output_contains "same auto level / fzf / sequence / levenshtein / shingles model" "${out}"
 }
 
 test::sort_score_without_fuzzy_is_a_usage_error() {
@@ -322,6 +322,36 @@ test::fuzzypath_is_an_xff_extension_the_find_style_rejects() {
   out="$("$(_xff_bin)" --config=find "${root}" -fuzzypath tmh 2>&1)" && rc=0 || rc=$?
   expect_eq "2" "${rc}"
   expect_output_contains "xff extension" "${out}"
+}
+
+test::auto_globals_apply_at_the_tail_and_predicate_models_override() {
+  local root out
+  root="$(test_tmpdir tree)"
+  : >"${root}/yellow"
+  : >"${root}/yello"
+  : >"${root}/zellow"
+  : >"${root}/yellwo"
+  : >"${root}/fallaw"
+  out="$("$(_xff_bin)" --exact "${root}" -type f -fuzzy yellow --fuzzy --sort=score --format=tsv --columns=fuzzy,name)"
+  expect_output_contains "yellow" "${out}"
+  expect_output_contains "yello" "${out}"
+  expect_output_contains "zellow" "${out}"
+  expect_output_contains "yellwo" "${out}"
+  expect_output_not_contains "fallaw" "${out}"
+  out="$("$(_xff_bin)" --exact --fuzzy=auto:3 "${root}" -type f -fuzzy yellow)"
+  expect_output_contains "fallaw" "${out}"
+  out="$("$(_xff_bin)" --exact --fuzzy "${root}" -type f -fuzzy:fzf yellow)"
+  expect_output_contains "yellow" "${out}"
+  expect_output_not_contains "zellow" "${out}"
+  expect_output_not_contains "yellwo" "${out}"
+}
+
+test::auto_ranking_rejects_mixed_tolerance_levels() {
+  local root out rc
+  root="$(_make_tree)"
+  out="$("$(_xff_bin)" --exact "${root}" -fuzzy:auto:1 abc -o -fuzzy:auto:2 abc --sort=score 2>&1)" && rc=0 || rc=$?
+  expect_eq "2" "${rc}"
+  expect_output_contains "different models" "${out}"
 }
 
 test_runner

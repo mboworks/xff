@@ -1406,6 +1406,7 @@ absl::Status ValidateTopLimits(const parser::Expr& expr) {
 struct ScoreDomain {
   std::optional<int> threshold;
   std::optional<parser::FuzzyModel> model;
+  std::optional<int> auto_level;
   bool mixed_thresholds = false;
   bool mixed_models = false;
 };
@@ -1419,6 +1420,10 @@ void InspectScoreDomain(const parser::Expr& expr, ScoreDomain& domain) {
         domain.threshold = threshold;
         domain.mixed_models |= domain.model.value_or(expr.fuzzy_model) != expr.fuzzy_model;
         domain.model = expr.fuzzy_model;
+        if (expr.fuzzy_model == parser::FuzzyModel::kAuto) {
+          domain.mixed_models |= domain.auto_level.value_or(expr.fuzzy_level) != expr.fuzzy_level;
+          domain.auto_level = expr.fuzzy_level;
+        }
       }
       return;
     case parser::Expr::Kind::kNot: InspectScoreDomain(*expr.lhs, domain); return;
@@ -1462,7 +1467,7 @@ absl::Status ValidateScoreRanking(
   }
   if (domain.mixed_models) {
     return absl::InvalidArgumentError(
-        "cannot compare fuzzy matches from different models; use the same fzf / sequence / levenshtein / "
+        "cannot compare fuzzy matches from different models; use the same auto level / fzf / sequence / levenshtein / "
         "shingles model on every -fuzzy/-fuzzypath test");
   }
   if (domain.mixed_thresholds) {

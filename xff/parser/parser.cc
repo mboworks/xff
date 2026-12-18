@@ -452,65 +452,10 @@ class ExprParser {
       // threshold: `:MODEL`, `:MODEL:PCT%`, or the default-model shorthand `:PCT%`.
       if (const auto descriptor = tokens_[pos_].descriptor;
           descriptor.has_value() && descriptor->binding == registry::Binding::kFuzzy) {
-        std::string_view value = std::string_view(token).substr(colon + 1);
-        FuzzyModel model = FuzzyModel::kFzf;
-        std::optional<int> threshold;
-        const auto parse_model = [&](std::string_view model_name) -> bool {
-          if (model_name == "fzf") {
-            model = FuzzyModel::kFzf;
-          } else if (model_name == "sequence") {
-            model = FuzzyModel::kSequence;
-          } else if (model_name == "levenshtein" || model_name == "edit") {
-            model = FuzzyModel::kLevenshtein;
-          } else if (model_name == "shingles") {
-            model = FuzzyModel::kShingles;
-          } else {
-            Fail(
-                absl::StrCat(
-                    "'", token, "': unknown fuzzy model '", model_name,
-                    "' (use fzf / sequence / levenshtein / shingles; edit aliases levenshtein)"));
-            return false;
-          }
-          return true;
-        };
-        if (const std::size_t colon = value.find(':'); colon != std::string_view::npos) {
-          if (!parse_model(value.substr(0, colon))) {
-            return nullptr;
-          }
-          value.remove_prefix(colon + 1);
-          if (value.empty()) {
-            Fail(absl::StrCat("'", token, "': fuzzy threshold must follow ':'"));
-            return nullptr;
-          }
-        } else if (!value.ends_with('%')) {
-          if (!parse_model(value)) {
-            return nullptr;
-          }
-          value = {};
-        }
-        if (!value.empty()) {
-          if (!value.ends_with('%')) {
-            Fail(absl::StrCat("'", token, "': fuzzy threshold must be [MODEL:]PCT% (0% through 100%)"));
-            return nullptr;
-          }
-          value.remove_suffix(1);
-          int percent = 0;
-          if (value.empty()) {
-            Fail(absl::StrCat("'", token, "': fuzzy threshold must be [MODEL:]PCT% (0% through 100%)"));
-            return nullptr;
-          }
-          for (const char digit : value) {
-            if (digit < '0' || digit > '9') {
-              Fail(absl::StrCat("'", token, "': fuzzy threshold must be [MODEL:]PCT% (0% through 100%)"));
-              return nullptr;
-            }
-            percent = (percent * 10) + (digit - '0');
-          }
-          if (percent > 100) {
-            Fail(absl::StrCat("'", token, "': fuzzy threshold must be between 0% and 100%"));
-            return nullptr;
-          }
-          threshold = percent;
+        const auto config = fuzzy::ParseConfig(std::string_view(token).substr(colon + 1));
+        if (!config.ok()) {
+          Fail(absl::StrCat("'", token, "': ", config.status().message()));
+          return nullptr;
         }
         ++pos_;
         if (AtEnd()) {
@@ -519,8 +464,10 @@ class ExprParser {
         }
         ExprPtr node = MakePredicate(*descriptor, {std::string(tokens_[pos_++].text)});
         if (node != nullptr) {
-          node->fuzzy_threshold = threshold;
-          node->fuzzy_model = model;
+          node->fuzzy_threshold = config->threshold;
+          node->fuzzy_model = config->model;
+          node->fuzzy_level = config->level;
+          node->fuzzy_explicit = true;
         }
         return node;
       }
@@ -873,10 +820,21 @@ bool ShouldFold(CaseMode mode, std::string_view pattern) {
 
 // Applies final case semantics and compiles each regex exactly once, after the
 // complete configuration/CLI stream has selected the grammar and case mode.
-void BindMatchersToNode(Expr& expr, CaseMode mode, regex::Grammar grammar) {
+void BindMatchersToNode(
+    Expr& expr,
+    CaseMode mode,
+    regex::Grammar grammar,
+    const std::optional<fuzzy::Config>& fuzzy_config) {
   if (expr.kind == Expr::Kind::kPredicate && expr.descriptor.has_value()) {
     if (expr.descriptor->case_pattern && !expr.args.empty()) {
-      expr.case_fold = ShouldFold(mode, expr.args.front());
+      expr.case_fold = expr.descriptor->binding == registry::Binding::kFuzzy && mode == CaseMode::kSmart
+                           ? !fuzzy::HasUppercase(expr.args.front())
+                           : ShouldFold(mode, expr.args.front());
+    }
+    if (expr.descriptor->binding == registry::Binding::kFuzzy && !expr.fuzzy_explicit && fuzzy_config) {
+      expr.fuzzy_model = fuzzy_config->model;
+      expr.fuzzy_level = fuzzy_config->level;
+      expr.fuzzy_threshold = fuzzy_config->threshold;
     }
     if (const std::optional<std::string_view> pattern = NodeRegexPattern(*expr.descriptor, expr.args);
         pattern.has_value()) {
@@ -890,10 +848,10 @@ void BindMatchersToNode(Expr& expr, CaseMode mode, regex::Grammar grammar) {
     }
   }
   if (expr.lhs) {
-    BindMatchersToNode(*expr.lhs, mode, grammar);
+    BindMatchersToNode(*expr.lhs, mode, grammar, fuzzy_config);
   }
   if (expr.rhs) {
-    BindMatchersToNode(*expr.rhs, mode, grammar);
+    BindMatchersToNode(*expr.rhs, mode, grammar, fuzzy_config);
   }
 }
 
@@ -901,8 +859,20 @@ void BindMatchersToNode(Expr& expr, CaseMode mode, regex::Grammar grammar) {
 
 void BindMatchers(Command& command, regex::Grammar grammar, CaseMode mode) {
   command.grammar = grammar;
+  std::optional<fuzzy::Config> fuzzy_config;
+  for (const auto& global : command.globals) {
+    if (global == "--fuzzy") {
+      fuzzy_config = fuzzy::Config{};
+    } else if (std::string_view(global).starts_with("--fuzzy=")) {
+      // Values are validated by the global/config argument pass.
+      const auto parsed = fuzzy::ParseConfig(std::string_view(global).substr(8));
+      if (parsed.ok()) {
+        fuzzy_config = *parsed;
+      }
+    }
+  }
   if (auto expression = AsOptionalExpr(command.expression); expression.has_value()) {
-    BindMatchersToNode(*expression, mode, grammar);
+    BindMatchersToNode(*expression, mode, grammar, fuzzy_config);
   }
 }
 

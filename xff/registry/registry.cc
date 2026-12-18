@@ -457,34 +457,45 @@ constexpr std::array kDescriptors = std::to_array<Descriptor>({
     // xff -fuzzy: approximate NAME matching, the fzf/fd style of "type a few letters and find it".
     {
         .name = "-fuzzy",
-        .summary = "match the basename loosely, optionally requiring a normalized score (xff)",
-        .details = "TRUE when PATTERN matches the entry's basename under the selected MODEL. The forms are "
-                   "`-fuzzy PATTERN`, `-fuzzy:MODEL PATTERN`, `-fuzzy:PCT% PATTERN`, and "
-                   "`-fuzzy:MODEL:PCT% PATTERN`; the default model is `fzf`, and `edit` aliases `levenshtein`. "
-                   "The models answer different questions. `sequence` is a literal ordered subsequence: "
-                   "`tmh` finds `the_main_header.h`. `fzf` adds fzf EXTENDED-SEARCH expressions: spaces AND terms, "
-                   "`|` joins OR alternatives, `'` requests exact matching, `^` and `$` anchor, `!` excludes, and "
-                   "`\\ ` embeds a literal space. Quote a query containing spaces for the shell, for example "
-                   "`-fuzzy:fzf '^core go$ | rb$ | py$'`. As in fzf, anchors ignore whitespace at the corresponding "
-                   "candidate edge. An OR applies only inside its adjacent group: in that example `^core` remains a "
-                   "required AND term while `go$`, `rb$`, and `py$` are alternatives. Prefix an exact term with `!'` "
-                   "to exclude that fuzzy subsequence; `!^foo` excludes a prefix and `!foo$` a suffix. Backslash only "
-                   "escapes the next query character, so shell quoting and fzf query escaping are separate layers. "
-                   "`levenshtein` is normalized edit similarity (insert, "
-                   "delete, and substitute cost one), while `shingles` is unique character-bigram Jaccard "
-                   "similarity. The first two reject a candidate that is not a subsequence/query match; the latter "
-                   "two score every candidate. Case follows `--case` like `-name` does; `-ifuzzy` always folds. "
-                   "PCT requires normalized quality from 0 through 100, and `{fuzzy}` renders it. Multiple fuzzy "
-                   "tests compose through the expression: AND keeps the weakest required "
-                   "score and OR the best successful alternative, independent of predicate order. Ranking "
-                   "requires every fuzzy test to use the same MODEL and threshold (a bare test means `0%`): "
-                   "different domains are valid filters, but do not define one unambiguous ordering. In `fzf`, the "
-                   "percentage is the best alignment relative to an exact self-match: characters at a word start, "
-                   "matched consecutively, and matched early score higher. Thus nearby candidates can all match while "
-                   "receiving different scores; inspect them with `--format=tsv --columns=fuzzy,path`, rank them with "
-                   "`--sort=score`, or keep the best N with `-top N`. Use `-name` for a "
-                   "glob and `-regex` for a pattern. An xff extension `--config=find` rejects. Example: "
-                   "`xff . -fuzzy rdme --columns=fuzzy,path`.",
+        .summary = "match the basename with a fuzzy model and optional quality threshold (xff)",
+        .details =
+            "TRUE when PATTERN matches the entry's basename under the selected MODEL. The forms are "
+            "`-fuzzy PATTERN`, `-fuzzy:MODEL PATTERN`, `-fuzzy:PCT% PATTERN`, and "
+            "`-fuzzy:MODEL:PCT% PATTERN`; `-fuzzy:auto[:LEVEL] PATTERN` selects weighted typo matching. "
+            "`--fuzzy` sets run-wide defaults; without it the default remains `fzf`. Attached model "
+            "settings override the global. `edit` aliases `levenshtein`. "
+            "`auto` defaults to balanced level `2`; `1` is conservative and `3` permissive. It counts "
+            "ordinary edits and adjacent swaps at four units, `y`/`z` and canonical-base accent variants "
+            "at one unit. Levels allow `floor(2L/3)`, `floor(4L/3)`, or `2L` units, at least one, "
+            "where `L` is the longer normalized character length. Short similar variants can match "
+            "without admitting arbitrary single-character replacements. Empty matches only empty. "
+            "All models keep UTF-8 text, match at Unicode character boundaries, normalize canonical "
+            "equivalents, and use full Unicode case folding when requested; fuzzy smart-case detects "
+            "Unicode uppercase. Invalid UTF-8 bytes remain distinct opaque symbols. "
+            "The models answer different questions. `sequence` is a literal ordered subsequence: "
+            "`tmh` finds `the_main_header.h`. `fzf` adds fzf EXTENDED-SEARCH expressions: spaces AND terms, "
+            "`|` joins OR alternatives, `'` requests exact matching, `^` and `$` anchor, `!` excludes, and "
+            "`\\ ` embeds a literal space. Quote a query containing spaces for the shell, for example "
+            "`-fuzzy:fzf '^core go$ | rb$ | py$'`. As in fzf, anchors ignore whitespace at the corresponding "
+            "candidate edge. An OR applies only inside its adjacent group: in that example `^core` remains a "
+            "required AND term while `go$`, `rb$`, and `py$` are alternatives. Prefix an exact term with `!'` "
+            "to exclude that fuzzy subsequence; `!^foo` excludes a prefix and `!foo$` a suffix. Backslash only "
+            "escapes the next query character, so shell quoting and fzf query escaping are separate layers. "
+            "`levenshtein` is normalized edit similarity (insert, "
+            "delete, and substitute cost one), while `shingles` is unique character-bigram Jaccard "
+            "similarity. The first two reject a candidate that is not a subsequence/query match; the latter "
+            "two score every candidate. Case follows `--case` like `-name` does; `-ifuzzy` always folds. "
+            "PCT requires normalized quality from 0 through 100, and `{fuzzy}` renders it. Multiple fuzzy "
+            "tests compose through the expression: AND keeps the weakest required "
+            "score and OR the best successful alternative, independent of predicate order. Ranking "
+            "requires every fuzzy test to use the same MODEL, auto level, and threshold (a bare test means `0%`): "
+            "different domains are valid filters, but do not define one unambiguous ordering. In `fzf`, the "
+            "percentage is the best alignment relative to an exact self-match: characters at a word start, "
+            "matched consecutively, and matched early score higher. Thus nearby candidates can all match while "
+            "receiving different scores; inspect them with `--format=tsv --columns=fuzzy,path`, rank them with "
+            "`--sort=score`, or keep the best N with `-top N`. Use `-name` for a "
+            "glob and `-regex` for a pattern. An xff extension `--config=find` rejects. Example: "
+            "`xff . -fuzzy rdme --format=tsv --columns=fuzzy,path`.",
         .kind = Kind::kTest,
         .arity = 1,
         .binding = Binding::kFuzzy,
@@ -498,13 +509,14 @@ constexpr std::array kDescriptors = std::to_array<Descriptor>({
     {
         .name = "-fuzzypath",
         .summary = "match the whole path loosely, optionally requiring a normalized score (xff)",
-        .details = "`-fuzzy` for the whole PATH instead of the basename - the `-path` to its `-name`. It accepts "
-                   "the same `:MODEL[:PCT%]` syntax and scoring, so `-fuzzypath:sequence eng/wlk` finds "
-                   "`xff/engine/walk.cc`, which "
-                   "no basename match could. It matches far more than `-fuzzy` does (every path shares its "
-                   "directories), so it is most useful RANKED: `--sort=score` puts the best match first, and "
-                   "`{fuzzy}` renders the score. Case follows `--case`; `-ifuzzypath` always folds. An xff "
-                   "extension `--config=find` rejects. Example: `xff . -fuzzypath eng/wlk --sort=score`.",
+        .details =
+            "`-fuzzy` for the whole PATH instead of the basename - the `-path` to its `-name`. It accepts "
+            "the same `:MODEL[:PCT%]` or `:auto[:LEVEL]` syntax and scoring, so `-fuzzypath:sequence eng/wlk` finds "
+            "`xff/engine/walk.cc`, which "
+            "no basename match could. It matches far more than `-fuzzy` does (every path shares its "
+            "directories), so it is most useful RANKED: `--sort=score` puts the best match first, and "
+            "`{fuzzy}` renders the score. Case follows `--case`; `-ifuzzypath` always folds. An xff "
+            "extension `--config=find` rejects. Example: `xff . -fuzzypath eng/wlk --sort=score`.",
         .kind = Kind::kTest,
         .arity = 1,
         .binding = Binding::kFuzzy,
@@ -518,7 +530,8 @@ constexpr std::array kDescriptors = std::to_array<Descriptor>({
     {
         .name = "-ifuzzy",
         .summary = "match the basename loosely, case-insensitively (xff)",
-        .details = "The always-case-insensitive `-fuzzy`: accepts the same `:MODEL[:PCT%]` syntax and folds ASCII "
+        .details = "The always-case-insensitive `-fuzzy`: accepts the same `:MODEL[:PCT%]` syntax (including "
+                   "`:auto[:LEVEL]`) and folds Unicode "
                    "case regardless of `--case` or the volume.",
         .kind = Kind::kTest,
         .arity = 1,
@@ -532,8 +545,9 @@ constexpr std::array kDescriptors = std::to_array<Descriptor>({
     {
         .name = "-ifuzzypath",
         .summary = "match the whole path loosely, case-insensitively (xff)",
-        .details = "The always-case-insensitive `-fuzzypath`: accepts the same `:MODEL[:PCT%]` syntax and folds "
-                   "ASCII case regardless of `--case` or the volume.",
+        .details = "The always-case-insensitive `-fuzzypath`: accepts the same `:MODEL[:PCT%]` syntax (including "
+                   "`:auto[:LEVEL]`) and folds "
+                   "Unicode case regardless of `--case` or the volume.",
         .kind = Kind::kTest,
         .arity = 1,
         .binding = Binding::kFuzzy,

@@ -129,6 +129,7 @@ struct GlobalFlag {
     kBuffer,
     kWidth,
     kPositiveInteger,
+    kFuzzy,
   };
   ValueCheck value_check = ValueCheck::kNone;
   bool cli_only = false;     // Requires command-line/bootstrap processing; rejected in config files.
