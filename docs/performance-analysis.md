@@ -4896,6 +4896,13 @@ both hosts; explicit-stop focused optimized/ASan and Linux MSan/TSan pass, with 
 runtime CI claim. Publish only report/evidence; retain broader O18 byte backpressure, fairness,
 ordered publication and a lower-cost cancellation redesign as open work.
 
+### Compact archive member records and shared name storage
+
+The [December comparison](benchmarks/archive-index-20261218.md) revisits archive indexing
+with compact member fields and filesystem-owned text. It tests both end-to-end TAR filtering
+and repeated directory queries. The combined layout differs from the earlier container-only
+experiment below.
+
 ### O19k: reconcile the historical B-tree trial without adoption
 
 [The historical decision](benchmarks/archive-btree-historical-decision-20261107.md) recovers the completed both-host trial that
