@@ -67,11 +67,11 @@ def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_pat
     if allocator is not None:
         if allocator not in ('system', 'mimalloc', 'tcmalloc'):
             raise ValueError('unknown allocator')
-        options.append('--config=malloc_' + allocator)
+        options.append('--allocator=' + allocator)
     if build_library_path:
         options.append('--action_env=LD_LIBRARY_PATH=' + str(build_library_path.resolve()))
     command = [*bazel, 'build', '//xff/cli:xff_full', *options]
-    print(f'BUILD {sha} //xff/cli:xff_full --config=clang_release --config=xff_full ({checkout})', flush=True)
+    print(f'BUILD {sha} //xff/cli:xff_full', *options, f'({checkout})', flush=True)
     with (directory / 'build.log').open('w') as log:
         build_logged(command, checkout, log)
         query = [*bazel, 'cquery', 'config(//xff/cli:xff_full, target)', *options,

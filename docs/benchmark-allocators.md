@@ -5,12 +5,12 @@ setting applies to the lean and full CLIs and their test entry points. It is ind
 the optional backends. ASan, MSan and TSan configurations use the standard Bazel malloc
 target so their runtimes control allocation.
 
-Use `--config=malloc_system`, `--config=malloc_mimalloc`, or on Linux
-`--config=malloc_tcmalloc`. These select `--//xff:xff_allocator=system`, `mimalloc` or
-`tcmalloc`. For example, build the extended CLI with mimalloc using
+Use `--allocator=mimalloc` or, on Linux, `--allocator=tcmalloc`. Omit the flag or
+use `--allocator=system` for the default. The workspace defines `--allocator` as a
+Bazel alias for `--//xff:xff_allocator`. To build the extended CLI with mimalloc, run
 
 ```sh
-bazel build --config=clang_release --config=xff_full --config=malloc_mimalloc //xff/cli:xff_full
+bazel build --config=clang_release --config=xff_full --allocator=mimalloc //xff/cli:xff_full
 ```
 
 The static mimalloc build on macOS registers its malloc zone. Direct malloc symbol

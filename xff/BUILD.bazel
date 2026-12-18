@@ -86,7 +86,7 @@ alias(
             ":mimalloc_requested": "@mimalloc//:mimalloc",
             ":linux_tcmalloc": "@tcmalloc//tcmalloc",
         },
-        no_match_error = "Google TCMalloc requires Linux. Select malloc_system or malloc_mimalloc.",
+        no_match_error = "Google TCMalloc requires Linux. Select --allocator=system or --allocator=mimalloc.",
     ),
     tags = ["manual"],
 )
