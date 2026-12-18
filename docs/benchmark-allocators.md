@@ -2,8 +2,13 @@
 
 The default is the system allocator. The alternative builds are experiments. The allocator
 setting applies to the lean and full CLIs and their test entry points. It is independent of
-the optional backends. ASan, MSan and TSan configurations use the standard Bazel malloc
-target so their runtimes control allocation.
+the optional backends.
+
+Sanitizers take precedence over `--allocator`, regardless of flag order. ASan, LSan,
+MSan, TSan, standalone UBSan and combinations such as ASan with UBSan use Bazel's
+standard malloc target. This also applies to the fuzz engine's sanitizer setting
+and explicit `-fsanitize=...` options passed via `--copt`, `--conlyopt`, `--cxxopt`
+or `--linkopt`. The sanitizer runtime can then manage allocation itself.
 
 Use `--allocator=mimalloc` or, on Linux, `--allocator=tcmalloc`. Omit the flag or
 use `--allocator=system` for the default. The workspace defines `--allocator` as a

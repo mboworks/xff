@@ -30,6 +30,8 @@
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
+load("//xff:allocator.bzl", "selected_allocator")
+load("//xff:allocator_test.bzl", "direct_sanitizer_allocator_test", "fuzz_allocator_test", "lsan_allocator_test", "ubsan_allocator_test")
 load("//xff:cc.bzl", "cc_test")
 
 package(default_visibility = ["//visibility:private"])
@@ -45,23 +47,27 @@ string_flag(
     ],
 )
 
-# Keep allocator replacement out of sanitizer builds regardless of flag order.
-[
-    config_setting(
-        name = feature + "_allocator",
-        values = {"features": feature},
-    )
-    for feature in [
-        "asan",
-        "msan",
-        "tsan",
-    ]
-]
+# LLVM groups ASan, LSan, TSan and UBSan, including combined configurations.
+# MSan uses a separate instrumented standard library.
+config_setting(
+    name = "msan_allocator",
+    values = {"features": "msan"},
+)
+
+selected_allocator(
+    name = "selected_allocator",
+    requested = ":xff_allocator",
+    sanitized = select({
+        ":msan_allocator": True,
+        "@toolchains_llvm//toolchain/config:use_common_sanitizer": True,
+        "//conditions:default": False,
+    }),
+)
 
 [
     config_setting(
-        name = allocator + "_requested",
-        flag_values = {":xff_allocator": allocator},
+        name = allocator + "_selected",
+        flag_values = {":selected_allocator": allocator},
     )
     for allocator in [
         "system",
@@ -74,33 +80,42 @@ selects.config_setting_group(
     name = "linux_tcmalloc",
     match_all = [
         ":linux",
-        ":tcmalloc_requested",
+        ":tcmalloc_selected",
     ],
 )
 
 alias(
-    name = "selected_allocator",
+    name = "cli_allocator",
     actual = select(
         {
-            ":system_requested": "@bazel_tools//tools/cpp:malloc",
-            ":mimalloc_requested": "@mimalloc//:mimalloc",
+            ":system_selected": "@bazel_tools//tools/cpp:malloc",
+            ":mimalloc_selected": "@mimalloc//:mimalloc",
             ":linux_tcmalloc": "@tcmalloc//tcmalloc",
         },
         no_match_error = "Google TCMalloc requires Linux. Select --allocator=system or --allocator=mimalloc.",
     ),
     tags = ["manual"],
+    visibility = ["//xff/cli:__subpackages__"],
 )
 
-alias(
-    name = "cli_allocator",
-    actual = select({
-        ":asan_allocator": "@bazel_tools//tools/cpp:malloc",
-        ":msan_allocator": "@bazel_tools//tools/cpp:malloc",
-        ":tsan_allocator": "@bazel_tools//tools/cpp:malloc",
-        "//conditions:default": ":selected_allocator",
-    }),
-    tags = ["manual"],
-    visibility = ["//xff/cli:__subpackages__"],
+ubsan_allocator_test(
+    name = "ubsan_allocator_test",
+    target_under_test = ":cli_allocator",
+)
+
+lsan_allocator_test(
+    name = "lsan_allocator_test",
+    target_under_test = ":cli_allocator",
+)
+
+direct_sanitizer_allocator_test(
+    name = "direct_sanitizer_allocator_test",
+    target_under_test = ":cli_allocator",
+)
+
+fuzz_allocator_test(
+    name = "fuzz_allocator_test",
+    target_under_test = ":cli_allocator",
 )
 
 # Internal release-mode switch for ELF linker optimizations. `.bazelrc` enables it only through
