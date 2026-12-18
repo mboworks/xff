@@ -18,6 +18,7 @@
     "docs/design-directory-safety.md": "docs/design-directory-safety.html",
     "docs/design-diff-paths.md": "docs/design-diff-paths.html",
     "docs/design-find-flavors.md": "docs/design-find-flavors.html",
+    "docs/design-fuzzy.md": "docs/design-fuzzy.html",
     "docs/design-help-model.md": "docs/design-help-model.html",
     "docs/design-near-duplicates.md": "docs/design-near-duplicates.html",
     "docs/design-parallel.md": "docs/design-parallel.html",

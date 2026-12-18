@@ -51,6 +51,29 @@ using ::testing::SizeIs;
 
 struct GlobalsTest : ::testing::Test {};
 
+TEST_F(GlobalsTest, FuzzyValuesValidateModelsLevelsAndBoundedPercentages) {
+  constexpr auto kValid = std::to_array<std::string_view>({
+      "--fuzzy",
+      "--fuzzy=auto",
+      "--fuzzy=auto:1",
+      "--fuzzy=auto:3",
+      "--fuzzy=edit:80%",
+  });
+  constexpr auto kInvalid = std::to_array<std::string_view>({
+      "--fuzzy=",
+      "--fuzzy=auto:4",
+      "--fuzzy=auto:80%",
+      "--fuzzy=edit:999999999999999999%",
+      "--fuzzy=fzf:1",
+  });
+  for (const auto value : kValid) {
+    EXPECT_THAT(ValidateGlobalValue(value), IsOk());
+  }
+  for (const auto value : kInvalid) {
+    EXPECT_THAT(ValidateGlobalValue(value), StatusIs(absl::StatusCode::kInvalidArgument));
+  }
+}
+
 TEST_F(GlobalsTest, GrepAliasesShareTypedEffects) {
   EXPECT_THAT(
       LookupGlobalArgument("-c"), Optional(Field(&GlobalFlag::grep_effect, Eq(GlobalFlag::GrepEffect::kCountLines))));

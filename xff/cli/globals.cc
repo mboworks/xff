@@ -32,6 +32,7 @@
 #include "xff/archive/archive_backend.h"
 #include "xff/cli/help_width.h"
 #include "xff/fuse/fuse_backend.h"
+#include "xff/fuzzy/fuzzy.h"
 #include "xff/matching/language/language_database_api.h"
 #include "xff/matching/mime/database.h"
 #include "xff/matching/regex/backend.h"
@@ -55,6 +56,17 @@ constexpr std::array kHelpFormatValues = std::to_array<ValueDoc>({
     {.value = "roff", .meaning = "man-page source; terminal formatting and paging follow `--man`"},
 });
 
+constexpr std::array kFuzzyValues = std::to_array<ValueDoc>({
+    {
+        .value = "auto[:LEVEL]",
+        .meaning = "weighted typo similarity; `1` conservative, `2` balanced (default), `3` permissive",
+    },
+    {.value = "fzf[:PCT%]", .meaning = "ranked subsequences and extended query syntax"},
+    {.value = "sequence[:PCT%]", .meaning = "literal ordered subsequences"},
+    {.value = "levenshtein[:PCT%]", .meaning = "classic edit similarity; `edit` is an alias"},
+    {.value = "shingles[:PCT%]", .meaning = "character-bigram Jaccard similarity"},
+});
+
 constexpr std::array kCaseValues = std::to_array<ValueDoc>({
     {
         .value = "sensitive",
@@ -76,7 +88,7 @@ constexpr std::array kCaseValues = std::to_array<ValueDoc>({
     },
     {
         .value = "smart",
-        .meaning = "fold case unless the pattern contains ASCII uppercase",
+        .meaning = "fold case unless the pattern contains uppercase (Unicode for fuzzy; ASCII for other matchers)",
         .rg =
             registry::CompatibilitySpelling{
                 .name = "--smart-case",
@@ -349,6 +361,7 @@ constexpr std::array kHashAlgorithmValues = std::to_array<ValueDoc>({
 
 // Metadata lists have static storage and are consumed directly during constexpr validation.
 constexpr auto kSeeAlsoRegexGrammars = std::to_array<std::string_view>({"regex", "grammars"});
+constexpr auto kSeeAlsoExpressionsOutput = std::to_array<std::string_view>({"expressions", "output"});
 constexpr auto kSeeAlsoConfigIgnoreArchive = std::to_array<std::string_view>({"config", "ignore", "archive"});
 constexpr auto kSeeAlsoOutputStats = std::to_array<std::string_view>({"output", "stats"});
 constexpr auto kSeeAlsoSizeOutput = std::to_array<std::string_view>({"size", "output"});
@@ -383,6 +396,12 @@ constexpr auto kAffectsArchiveArchiveExtract = std::to_array<std::string_view>({
 constexpr auto kAffectsArchiveDeleteArchiveExtract = std::to_array<std::string_view>({
     "--archive-delete",
     "--archive-extract",
+});
+constexpr auto kAffectsFuzzy = std::to_array<std::string_view>({
+    "-fuzzy",
+    "-ifuzzy",
+    "-fuzzypath",
+    "-ifuzzypath",
 });
 constexpr auto kAffectsNamePathLnameFuzzyFuzzypathRegexRxcGrepContent = std::to_array<std::string_view>({
     "-name",
@@ -1124,7 +1143,8 @@ constexpr std::array kGlobals = std::to_array<GlobalFlag>({
                    "matchers (`-name`, `-path`, `-lname`, `-fuzzy`, `-fuzzypath`, `-regex`, `-rxc`, `-grep`). "
                    "Their `-i...` variants always fold independently. `sensitive` matches exactly; "
                    "`insensitive` (`-i`) folds case; `smart` (`-s` / `-s+`) folds only when the pattern is all "
-                   "free of ASCII uppercase letters and matches exactly otherwise; `-s-` forces `sensitive`. For name, "
+                   "free of uppercase letters (Unicode for fuzzy; ASCII for other matchers) and matches exactly "
+                   "otherwise; `-s-` forces `sensitive`. For name, "
                    "path, and fuzzy matching, xff's filesystem-native folding can additionally apply unless "
                    "`--exact` is present. rg defaults to `smart`; xff and find default to `sensitive`.",
         .values = kCaseValues,
@@ -1133,6 +1153,31 @@ constexpr std::array kGlobals = std::to_array<GlobalFlag>({
         .sign_forms = kCaseShorts,
         .value_check = GlobalFlag::ValueCheck::kEnum,
         .alias_modes = registry::Modes::kNative,
+    },
+    {
+        .name = "--fuzzy",
+        .display = "--fuzzy[=<MODEL[:PARAM]>]",
+        .group = "matching",
+        .header = "Matching",
+        .summary = "default fuzzy model; bare flag selects balanced auto typo matching",
+        .details = "Sets the defaults for `-fuzzy`, `-ifuzzy`, `-fuzzypath`, and `-ifuzzypath`; it does not add a "
+                   "predicate. Bare `--fuzzy` means `--fuzzy=auto:2`. Without this flag, the historical `fzf` "
+                   "default remains. The last global wins; an attached predicate model overrides it. "
+                   "`auto` uses weighted unrestricted Damerau-Levenshtein distance: insertions, removals, "
+                   "ordinary replacements, and adjacent swaps cost four units; `y`/`z` and canonical-base "
+                   "accent variants cost one. For the longer normalized character length `L`, levels `1`, `2`, "
+                   "and `3` accept at most `floor(2L/3)`, `floor(4L/3)`, and `2L` units respectively, with a "
+                   "minimum of one unit. Thus similar single-character variants can match, while arbitrary "
+                   "single-character replacements cannot. Similarity is symmetric; empty matches only empty. "
+                   "All models operate on UTF-8 character boundaries with canonical normalization; case-insensitive "
+                   "matching uses full Unicode case folding, and fuzzy smart-case recognizes Unicode uppercase. "
+                   "Examples: `--fuzzy -fuzzy yellow`, `-fuzzy:auto:1 yellow`, `--fuzzy=edit:80% -fuzzy yellow`, "
+                   "`--fuzzy=fzf -fuzzy tmh`. "
+                   "Use `fzf` or `sequence` for abbreviations rather than spelling differences.",
+        .values = kFuzzyValues,
+        .affects = kAffectsFuzzy,
+        .see_also = kSeeAlsoExpressionsOutput,
+        .value_check = GlobalFlag::ValueCheck::kFuzzy,
     },
     {
         .name = "--regextype",
@@ -4066,6 +4111,7 @@ absl::Status ValidateGlobalValue(std::string_view arg) {
   }
   switch (flag->value_check) {
     case GlobalFlag::ValueCheck::kNone: return absl::OkStatus();
+    case GlobalFlag::ValueCheck::kFuzzy: return fuzzy::ParseConfig(value).status();
     case GlobalFlag::ValueCheck::kWidth: return ResolveHelpWidth(value, 0).status();
     case GlobalFlag::ValueCheck::kBuffer:
       if (format::ParseBufferWindow(value).has_value() || format::ParseByteBudget(value).has_value()) {

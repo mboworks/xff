@@ -665,6 +665,25 @@ TEST_F(ParserTest, FuzzyModelMayBeSelectedWithoutAThresholdAndAliasesNormalize) 
   EXPECT_THAT(shingles.expression->fuzzy_threshold, Eq(std::nullopt));
 }
 
+TEST_F(ParserTest, FuzzyGlobalsBindOnceAndAttachedModelsOverrideThem) {
+  ASSERT_OK_AND_ASSIGN(auto command, Parse({".", "-fuzzy", "yellow", "--fuzzy=auto:1", "--fuzzy"}));
+  BindMatchers(command, regex::Grammar::kRe2, CaseMode::kSensitive);
+  EXPECT_THAT(command.expression->fuzzy_model, FuzzyModel::kAuto);
+  EXPECT_THAT(command.expression->fuzzy_level, Eq(2));
+  ASSERT_OK_AND_ASSIGN(auto explicit_model, Parse({"--fuzzy=auto:3", ".", "-fuzzy:edit:80%", "yellow"}));
+  BindMatchers(explicit_model, regex::Grammar::kRe2, CaseMode::kSensitive);
+  EXPECT_THAT(explicit_model.expression->fuzzy_model, FuzzyModel::kLevenshtein);
+  EXPECT_THAT(explicit_model.expression->fuzzy_threshold, Optional(80));
+  ASSERT_OK_AND_ASSIGN(auto attached, Parse({".", "-fuzzy:auto:1", "yellow"}));
+  BindMatchers(attached, regex::Grammar::kRe2, CaseMode::kSensitive);
+  EXPECT_THAT(attached.expression->fuzzy_model, FuzzyModel::kAuto);
+  EXPECT_THAT(attached.expression->fuzzy_level, Eq(1));
+  EXPECT_THAT(Parse({".", "-fuzzy:auto:0", "yellow"}), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(Parse({".", "-fuzzy:auto:4", "yellow"}), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(
+      Parse({".", "-fuzzy:edit:999999999999999999999%", "yellow"}), StatusIs(absl::StatusCode::kInvalidArgument));
+}
+
 TEST_F(ParserTest, FuzzyThresholdRejectsMalformedPercentages) {
   EXPECT_THAT(Parse({".", "-fuzzy:80", "foo"}), StatusIs(absl::StatusCode::kInvalidArgument));
   EXPECT_THAT(Parse({".", "-fuzzy:101%", "foo"}), StatusIs(absl::StatusCode::kInvalidArgument));

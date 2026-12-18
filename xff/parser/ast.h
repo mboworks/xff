@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "mbo/types/optional_ref.h"
+#include "xff/fuzzy/fuzzy.h"
 #include "xff/matching/regex/regex.h"
 #include "xff/registry/descriptor.h"
 
@@ -33,13 +34,9 @@ namespace xff::fields {
 class Template;  // forward-declared; Expr holds a shared_ptr to -grep:FORMAT's compiled template
 }  // namespace xff::fields
 
-namespace xff::fuzzy {
-class FzfQuery;
-}  // namespace xff::fuzzy
-
 namespace xff::parser {
 
-enum class FuzzyModel { kFzf, kSequence, kLevenshtein, kShingles };
+using FuzzyModel = fuzzy::Model;
 
 inline constexpr int kDefaultSimilarityThresholdPercent = 80;
 inline constexpr std::size_t kDefaultSimilarityShingleWidth = 5;
@@ -95,6 +92,8 @@ struct Expr {
   // The score/match model selected by an attached `:MODEL:PCT%`; the short `:PCT%` form and a bare
   // primary use fzf-style subsequence matching.
   FuzzyModel fuzzy_model = FuzzyModel::kFzf;
+  int fuzzy_level = 2;
+  bool fuzzy_explicit = false;
   std::shared_ptr<const fuzzy::FzfQuery> fuzzy_query;  // compile extended-query syntax once
   // -similar[:WIDTH[:PCT%]]: contiguous word-shingle width and minimum Jaccard similarity.
   // Defaults are the v1 design-of-record: five words and 80 percent.

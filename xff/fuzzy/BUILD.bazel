@@ -27,8 +27,11 @@ cc_library(
     visibility = ["//xff:__subpackages__"],
     deps = [
         "@abseil-cpp//absl/algorithm:container",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",
         "@mboworks_mbo//mbo/types:optional_ref_cc",
+        "@utf8proc",
     ],
 )
 
@@ -36,6 +39,17 @@ cc_test(
     name = "fuzzy_test",
     size = "small",
     srcs = ["fuzzy_test.cc"],
+    deps = [
+        ":fuzzy_cc",
+        "@googletest//:gtest",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "fuzzy_unicode_test",
+    size = "small",
+    srcs = ["fuzzy_unicode_test.cc"],
     deps = [
         ":fuzzy_cc",
         "@googletest//:gtest",

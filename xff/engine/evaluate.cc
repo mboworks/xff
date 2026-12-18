@@ -1021,6 +1021,9 @@ bool EvalFuzzyOn(const parser::Expr& expr, EvalContext& ctx, std::string_view su
   }
   std::optional<int> percent;
   switch (expr.fuzzy_model) {
+    case parser::FuzzyModel::kAuto:
+      percent = fuzzy::AutoPercent(expr.args.front(), subject, fold, expr.fuzzy_level);
+      break;
     case parser::FuzzyModel::kFzf:
       if (ctx.fuzzy_workspace) {
         percent = expr.fuzzy_query ? expr.fuzzy_query->Percent(subject, fold, *ctx.fuzzy_workspace)

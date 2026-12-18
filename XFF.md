@@ -606,11 +606,26 @@ See also: [--help=config](#topic-config), [--help=archive](#topic-archive), [--h
 
   - `sensitive` - match exactly
   - `insensitive` - fold case
-  - `smart` - fold case unless the pattern contains ASCII uppercase
+  - `smart` - fold case unless the pattern contains uppercase (Unicode for fuzzy; ASCII for other matchers)
 
-  Controls the otherwise case-sensitive name, path, symlink-target, fuzzy, regex, and content matchers (`-name`, `-path`, `-lname`, `-fuzzy`, `-fuzzypath`, `-regex`, `-rxc`, `-grep`). Their `-i...` variants always fold independently. `sensitive` matches exactly; `insensitive` (`-i`) folds case; `smart` (`-s` / `-s+`) folds only when the pattern is all free of ASCII uppercase letters and matches exactly otherwise; `-s-` forces `sensitive`. For name, path, and fuzzy matching, xff's filesystem-native folding can additionally apply unless `--exact` is present. rg defaults to `smart`; xff and find default to `sensitive`.
+  Controls the otherwise case-sensitive name, path, symlink-target, fuzzy, regex, and content matchers (`-name`, `-path`, `-lname`, `-fuzzy`, `-fuzzypath`, `-regex`, `-rxc`, `-grep`). Their `-i...` variants always fold independently. `sensitive` matches exactly; `insensitive` (`-i`) folds case; `smart` (`-s` / `-s+`) folds only when the pattern is all free of uppercase letters (Unicode for fuzzy; ASCII for other matchers) and matches exactly otherwise; `-s-` forces `sensitive`. For name, path, and fuzzy matching, xff's filesystem-native folding can additionally apply unless `--exact` is present. rg defaults to `smart`; xff and find default to `sensitive`.
   Affects: -name, -path, -lname, -fuzzy, -fuzzypath, -regex, -rxc, -grep, -content
   See also: [--help=regex](#topic-regex), [--help=grammars](#topic-grammars)
+
+<a id="flag-fuzzy"></a>
+
+- `--fuzzy[=<MODEL[:PARAM]>]` - default fuzzy model; bare flag selects balanced auto typo matching _(global, find, xff, rg)_
+  MODEL[:PARAM] is one of:
+
+  - `auto[:LEVEL]` - weighted typo similarity; `1` conservative, `2` balanced (default), `3` permissive
+  - `fzf[:PCT%]` - ranked subsequences and extended query syntax
+  - `sequence[:PCT%]` - literal ordered subsequences
+  - `levenshtein[:PCT%]` - classic edit similarity; `edit` is an alias
+  - `shingles[:PCT%]` - character-bigram Jaccard similarity
+
+  Sets the defaults for `-fuzzy`, `-ifuzzy`, `-fuzzypath`, and `-ifuzzypath`; it does not add a predicate. Bare `--fuzzy` means `--fuzzy=auto:2`. Without this flag, the historical `fzf` default remains. The last global wins; an attached predicate model overrides it. `auto` uses weighted unrestricted Damerau-Levenshtein distance: insertions, removals, ordinary replacements, and adjacent swaps cost four units; `y`/`z` and canonical-base accent variants cost one. For the longer normalized character length `L`, levels `1`, `2`, and `3` accept at most `floor(2L/3)`, `floor(4L/3)`, and `2L` units respectively, with a minimum of one unit. Thus similar single-character variants can match, while arbitrary single-character replacements cannot. Similarity is symmetric; empty matches only empty. All models operate on UTF-8 character boundaries with canonical normalization; case-insensitive matching uses full Unicode case folding, and fuzzy smart-case recognizes Unicode uppercase. Examples: `--fuzzy -fuzzy yellow`, `-fuzzy:auto:1 yellow`, `--fuzzy=edit:80% -fuzzy yellow`, `--fuzzy=fzf -fuzzy tmh`. Use `fzf` or `sequence` for abbreviations rather than spelling differences.
+  Affects: -fuzzy, -ifuzzy, -fuzzypath, -ifuzzypath
+  See also: [--help=expressions](#topic-expressions), [--help=output](#topic-output)
 
 <a id="flag-regextype"></a>
 
@@ -2109,28 +2124,30 @@ See also: [--help=config](#topic-config), [--help=archive](#topic-archive), [--h
 
 <a id="primary-fuzzy"></a>
 
-- `-fuzzy[:MODEL[:PCT%]|PCT%] PATTERN` - match the basename loosely, optionally requiring a normalized score (xff) _(test, xff)_
-  TRUE when PATTERN matches the entry's basename under the selected MODEL. The forms are `-fuzzy PATTERN`, `-fuzzy:MODEL PATTERN`, `-fuzzy:PCT% PATTERN`, and `-fuzzy:MODEL:PCT% PATTERN`; the default model is `fzf`, and `edit` aliases `levenshtein`. The models answer different questions. `sequence` is a literal ordered subsequence: `tmh` finds `the_main_header.h`. `fzf` adds fzf EXTENDED-SEARCH expressions: spaces AND terms, `|` joins OR alternatives, `'` requests exact matching, `^` and `$` anchor, `!` excludes, and `\ ` embeds a literal space. Quote a query containing spaces for the shell, for example `-fuzzy:fzf '^core go$ | rb$ | py$'`. As in fzf, anchors ignore whitespace at the corresponding candidate edge. An OR applies only inside its adjacent group: in that example `^core` remains a required AND term while `go$`, `rb$`, and `py$` are alternatives. Prefix an exact term with `!'` to exclude that fuzzy subsequence; `!^foo` excludes a prefix and `!foo$` a suffix. Backslash only escapes the next query character, so shell quoting and fzf query escaping are separate layers. `levenshtein` is normalized edit similarity (insert, delete, and substitute cost one), while `shingles` is unique character-bigram Jaccard similarity. The first two reject a candidate that is not a subsequence/query match; the latter two score every candidate. Case follows `--case` like `-name` does; `-ifuzzy` always folds. PCT requires normalized quality from 0 through 100, and `{fuzzy}` renders it. Multiple fuzzy tests compose through the expression: AND keeps the weakest required score and OR the best successful alternative, independent of predicate order. Ranking requires every fuzzy test to use the same MODEL and threshold (a bare test means `0%`): different domains are valid filters, but do not define one unambiguous ordering. In `fzf`, the percentage is the best alignment relative to an exact self-match: characters at a word start, matched consecutively, and matched early score higher. Thus nearby candidates can all match while receiving different scores; inspect them with `--format=tsv --columns=fuzzy,path`, rank them with `--sort=score`, or keep the best N with `-top N`. Use `-name` for a glob and `-regex` for a pattern. An xff extension `--config=find` rejects. Example: `xff . -fuzzy rdme --columns=fuzzy,path`.
-  Affected by: --case
+- `-fuzzy[:MODEL[:PCT%]|PCT%] PATTERN` - match the basename with a fuzzy model and optional quality threshold (xff) _(test, xff)_
+  TRUE when PATTERN matches the entry's basename under the selected MODEL. The forms are `-fuzzy PATTERN`, `-fuzzy:MODEL PATTERN`, `-fuzzy:PCT% PATTERN`, and `-fuzzy:MODEL:PCT% PATTERN`; `-fuzzy:auto[:LEVEL] PATTERN` selects weighted typo matching. `--fuzzy` sets run-wide defaults; without it the default remains `fzf`. Attached model settings override the global. `edit` aliases `levenshtein`. `auto` defaults to balanced level `2`; `1` is conservative and `3` permissive. It counts ordinary edits and adjacent swaps at four units, `y`/`z` and canonical-base accent variants at one unit. Levels allow `floor(2L/3)`, `floor(4L/3)`, or `2L` units, at least one, where `L` is the longer normalized character length. Short similar variants can match without admitting arbitrary single-character replacements. Empty matches only empty. All models keep UTF-8 text, match at Unicode character boundaries, normalize canonical equivalents, and use full Unicode case folding when requested; fuzzy smart-case detects Unicode uppercase. Invalid UTF-8 bytes remain distinct opaque symbols. The models answer different questions. `sequence` is a literal ordered subsequence: `tmh` finds `the_main_header.h`. `fzf` adds fzf EXTENDED-SEARCH expressions: spaces AND terms, `|` joins OR alternatives, `'` requests exact matching, `^` and `$` anchor, `!` excludes, and `\ ` embeds a literal space. Quote a query containing spaces for the shell, for example `-fuzzy:fzf '^core go$ | rb$ | py$'`. As in fzf, anchors ignore whitespace at the corresponding candidate edge. An OR applies only inside its adjacent group: in that example `^core` remains a required AND term while `go$`, `rb$`, and `py$` are alternatives. Prefix an exact term with `!'` to exclude that fuzzy subsequence; `!^foo` excludes a prefix and `!foo$` a suffix. Backslash only escapes the next query character, so shell quoting and fzf query escaping are separate layers. `levenshtein` is normalized edit similarity (insert, delete, and substitute cost one), while `shingles` is unique character-bigram Jaccard similarity. The first two reject a candidate that is not a subsequence/query match; the latter two score every candidate. Case follows `--case` like `-name` does; `-ifuzzy` always folds. PCT requires normalized quality from 0 through 100, and `{fuzzy}` renders it. Multiple fuzzy tests compose through the expression: AND keeps the weakest required score and OR the best successful alternative, independent of predicate order. Ranking requires every fuzzy test to use the same MODEL, auto level, and threshold (a bare test means `0%`): different domains are valid filters, but do not define one unambiguous ordering. In `fzf`, the percentage is the best alignment relative to an exact self-match: characters at a word start, matched consecutively, and matched early score higher. Thus nearby candidates can all match while receiving different scores; inspect them with `--format=tsv --columns=fuzzy,path`, rank them with `--sort=score`, or keep the best N with `-top N`. Use `-name` for a glob and `-regex` for a pattern. An xff extension `--config=find` rejects. Example: `xff . -fuzzy rdme --format=tsv --columns=fuzzy,path`.
+  Affected by: --case, --fuzzy
   See also: [--help=expressions](#topic-expressions), [--help=cookbook](#topic-cookbook)
 
 <a id="primary-fuzzypath"></a>
 
 - `-fuzzypath[:MODEL[:PCT%]|PCT%] PATTERN` - match the whole path loosely, optionally requiring a normalized score (xff) _(test, xff)_
-  `-fuzzy` for the whole PATH instead of the basename - the `-path` to its `-name`. It accepts the same `:MODEL[:PCT%]` syntax and scoring, so `-fuzzypath:sequence eng/wlk` finds `xff/engine/walk.cc`, which no basename match could. It matches far more than `-fuzzy` does (every path shares its directories), so it is most useful RANKED: `--sort=score` puts the best match first, and `{fuzzy}` renders the score. Case follows `--case`; `-ifuzzypath` always folds. An xff extension `--config=find` rejects. Example: `xff . -fuzzypath eng/wlk --sort=score`.
-  Affected by: --case
+  `-fuzzy` for the whole PATH instead of the basename - the `-path` to its `-name`. It accepts the same `:MODEL[:PCT%]` or `:auto[:LEVEL]` syntax and scoring, so `-fuzzypath:sequence eng/wlk` finds `xff/engine/walk.cc`, which no basename match could. It matches far more than `-fuzzy` does (every path shares its directories), so it is most useful RANKED: `--sort=score` puts the best match first, and `{fuzzy}` renders the score. Case follows `--case`; `-ifuzzypath` always folds. An xff extension `--config=find` rejects. Example: `xff . -fuzzypath eng/wlk --sort=score`.
+  Affected by: --case, --fuzzy
   See also: [--help=expressions](#topic-expressions), [--help=cookbook](#topic-cookbook)
 
 <a id="primary-ifuzzy"></a>
 
 - `-ifuzzy[:MODEL[:PCT%]|PCT%] PATTERN` - match the basename loosely, case-insensitively (xff) _(test, xff)_
-  The always-case-insensitive `-fuzzy`: accepts the same `:MODEL[:PCT%]` syntax and folds ASCII case regardless of `--case` or the volume.
+  The always-case-insensitive `-fuzzy`: accepts the same `:MODEL[:PCT%]` syntax (including `:auto[:LEVEL]`) and folds Unicode case regardless of `--case` or the volume.
+  Affected by: --fuzzy
   See also: [--help=expressions](#topic-expressions), [--help=cookbook](#topic-cookbook)
 
 <a id="primary-ifuzzypath"></a>
 
 - `-ifuzzypath[:MODEL[:PCT%]|PCT%] PATTERN` - match the whole path loosely, case-insensitively (xff) _(test, xff)_
-  The always-case-insensitive `-fuzzypath`: accepts the same `:MODEL[:PCT%]` syntax and folds ASCII case regardless of `--case` or the volume.
+  The always-case-insensitive `-fuzzypath`: accepts the same `:MODEL[:PCT%]` syntax (including `:auto[:LEVEL]`) and folds Unicode case regardless of `--case` or the volume.
+  Affected by: --fuzzy
   See also: [--help=expressions](#topic-expressions), [--help=cookbook](#topic-cookbook)
 
 <a id="primary-cmp"></a>
@@ -3032,7 +3049,7 @@ Mode tags (`find`, `xff`, `rg`) come from the same metadata as flag lookup. Shar
 - `-j / --threads N` - directory-read, eligible content-match, comparison and -exec workers
 - `-s / --case-sensitive` - match exactly
 - `-i / --ignore-case` - fold case
-- `-S / --smart-case` - fold case unless the pattern contains ASCII uppercase
+- `-S / --smart-case` - fold case unless the pattern contains uppercase (Unicode for fuzzy; ASCII for other matchers)
 - `-F / --fixed-strings` - a literal string; metacharacters are plain text
 - `-P / --pcre2` - Perl syntax (lookaround, backreferences); a build extra
 - `-t / --type TYPE` - include a filename type; repeatable, with the last matching type rule winning

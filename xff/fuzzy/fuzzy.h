@@ -21,8 +21,35 @@
 #include <optional>
 #include <string_view>
 
+#include "absl/status/statusor.h"
+
 namespace xff::fuzzy {
 
+enum class Model { kAuto, kFzf, kSequence, kLevenshtein, kShingles };
+
+struct Config {
+  Model model = Model::kAuto;
+  int level = 2;
+  std::optional<int> threshold;
+};
+
+// auto[:1|2|3], or MODEL[:PCT%]. edit aliases levenshtein.
+[[nodiscard]] absl::StatusOr<Config> ParseConfig(std::string_view value);
+[[nodiscard]] bool HasUppercase(std::string_view text);
+
+// Weighted unrestricted Damerau-Levenshtein similarity. Ordinary edits cost four,
+// canonical-base accent variants and y/z cost one. Levels allow respectively
+// floor(2L/3), floor(4L/3), and 2L cost units, with a minimum budget of one,
+// where L is the longer normalized Unicode scalar length. Rejected pairs return
+// nullopt; accepted pairs score round(100 * (1 - cost/(4L))). Empty matches empty.
+[[nodiscard]] std::optional<int> AutoPercent(
+    std::string_view pattern,
+    std::string_view text,
+    bool fold_case,
+    int level = 2);
+
+// All models use NFC Unicode scalars and full Unicode case folding when requested.
+// Invalid UTF-8 bytes remain distinct opaque symbols. ASCII scoring is unchanged.
 // Approximate matching, fzf-style: `pattern` matches `text` when every character of the pattern
 // appears in the text IN ORDER, with anything at all in between (a SUBSEQUENCE). `tmh` matches
 // `the/main/header.h`, and that is the whole rule.
@@ -30,9 +57,7 @@ namespace xff::fuzzy {
 // Subsequence rather than bounded edit distance, which is the other reading of "fuzzy": edit
 // distance answers "is this a typo of that" (a spell-checker's question), while a subsequence
 // answers "can I type a few letters and find the file" (a file-finder's question, and the one fd /
-// fzf / editors' quick-open answer). They are not interchangeable - `tmh` is nowhere near
-// `the/main/header.h` by edit distance - and the interactive-finder reading is the one people
-// coming to a find tool expect. The alternative is recorded in TODO.md rather than hidden here.
+// fzf / editors' quick-open answer). AutoPercent provides the typo-tolerant alternative.
 //
 // An EMPTY pattern matches everything, exactly as an empty glob would: it constrains nothing.
 [[nodiscard]] bool Matches(std::string_view pattern, std::string_view text, bool fold_case);
@@ -110,8 +135,8 @@ class FzfQuery final {
 [[nodiscard]] std::optional<int> SequencePercent(std::string_view pattern, std::string_view text, bool fold_case);
 
 // Normalized classic Levenshtein similarity in [0, 100], rounded to the nearest integer. Insert,
-// delete and substitute each cost one; transposition is therefore two edits (a future Damerau model,
-// if added, remains observably distinct). Unlike the fzf-style Percent above, every pair has a score:
+// delete and substitute each cost one; transposition is therefore two edits, unlike AutoPercent.
+// Unlike the fzf-style Percent above, every pair has a score:
 // this is spelling similarity rather than a subsequence gate.
 [[nodiscard]] int LevenshteinPercent(std::string_view pattern, std::string_view text, bool fold_case);
 
