@@ -1331,6 +1331,56 @@ py_test(
 )
 
 py_library(
+    name = "benchmark_allocator_lib",
+    srcs = ["benchmark_allocator.py"],
+    imports = ["."],
+    deps = [
+        ":benchmark_extended_build_lib",
+        ":benchmark_extended_history_lib",
+        ":benchmark_extended_lib",
+        ":benchmark_extended_storage_lib",
+        ":process_resources_lib",
+    ],
+)
+
+py_binary(
+    name = "benchmark_allocator",
+    srcs = ["benchmark_allocator.py"],
+    deps = [":benchmark_allocator_lib"],
+)
+
+py_library(
+    name = "benchmark_allocator_report_lib",
+    srcs = ["benchmark_allocator_report.py"],
+    imports = ["."],
+    deps = [
+        ":benchmark_allocator_lib",
+        ":benchmark_database_lib",
+        ":benchmark_extended_report_lib",
+        ":benchmark_landscape_lib",
+        ":benchmark_matrix_lib",
+    ],
+)
+
+py_binary(
+    name = "benchmark_allocator_report",
+    srcs = ["benchmark_allocator_report.py"],
+    deps = [":benchmark_allocator_report_lib"],
+)
+
+py_test(
+    name = "benchmark_allocator_test",
+    size = "small",
+    srcs = ["benchmark_allocator_test.py"],
+    deps = [
+        ":benchmark_allocator_lib",
+        ":benchmark_allocator_report_lib",
+        ":benchmark_extended_build_lib",
+        ":benchmark_matrix_lib",
+    ],
+)
+
+py_library(
     name = "benchmark_extended_history_lib",
     srcs = ["benchmark_extended_history.py"],
     imports = ["."],

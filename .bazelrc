@@ -95,6 +95,11 @@ test --test_output=errors
 common --copt=-fdiagnostics-color=always
 common --copt=-fno-exceptions
 
+# Opt-in CLI allocator comparisons. Sanitizers keep their own allocator.
+common:malloc_system --//xff:xff_allocator=system
+common:malloc_mimalloc --//xff:xff_allocator=mimalloc
+common:malloc_tcmalloc --//xff:xff_allocator=tcmalloc
+
 # --config=xff_full : build the extended "full" binary (`//xff/cli:xff_full`, a `manual` target) with
 # EVERY composable extra linked in, via the single --//xff:xff_all flag - so the config keeps its
 # promise as extras are added, with nothing to update here (it used to set only xff_pcre, a stale

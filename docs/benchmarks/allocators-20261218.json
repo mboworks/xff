@@ -1,0 +1,331 @@
+{
+  "base_revision": "cc7e209aa8fe58c71b26907d15c766b0a308d833",
+  "recipe": "allocator-extended-production-v2",
+  "seed": 20261218,
+  "rounds": 12,
+  "evidence": {
+    "Linux-7.0.0-43-generic-x86_64-with-glibc2.43": {
+      "builds": {
+        "system": {
+          "sha256": "1bd3880053e53557afbbb5ccdede160276a8a127e4379d5ad3b4fc479024ed13",
+          "bytes": 18575264,
+          "stripped_bytes": 7755464
+        },
+        "mimalloc": {
+          "sha256": "8c70ae6e5b8b002ac79addbea297b6f6b4ffb5b34b6fdcb0de4ce95553100f47",
+          "bytes": 18639200,
+          "stripped_bytes": 8150072
+        },
+        "tcmalloc": {
+          "sha256": "8e13f14be18e156e3266d294b524042f1af5caf095fa91a20bb8f6f5c977acb4",
+          "bytes": 20447736,
+          "stripped_bytes": 8326296
+        }
+      },
+      "sha256": "fadcc42d8ce7961b1b36f86f3a76cdb74c281cea5689891d67b879b6e40f07af",
+      "launcher": "eb0ee0767ccf3377d2a2b4f5b6d98ad725eb7e50b43834413075ad265babbeb0",
+      "affinity": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+      "storage": "tmpfs",
+      "start": "2026-12-18T15:29:45.008875+00:00",
+      "finish": "2026-12-18T15:34:44.808389+00:00"
+    },
+    "macOS-27.3-arm64-arm-64bit-Mach-O": {
+      "builds": {
+        "system": {
+          "sha256": "00ed87cb0af3da50c1139e2294c3919c5b4cfcaca0fad40c9edd0db62fad692f",
+          "bytes": 8322584,
+          "stripped_bytes": 7198272
+        },
+        "mimalloc": {
+          "sha256": "2a1da722b1d0e35baaa9baeb12233b0d8663baacc2887ef19079b488647cb0b1",
+          "bytes": 8469912,
+          "stripped_bytes": 7334368
+        }
+      },
+      "sha256": "cde2adeccbb0050ef5b4897c36d7fdde62d1574bc41c73c73790b44dd727f63b",
+      "launcher": "6397e4e832cd95adc60b160e9c9afed764af565b412063fedaedac4319236248",
+      "affinity": [],
+      "storage": "case-sensitive HFS+",
+      "start": "2026-12-18T15:30:42.077941+00:00",
+      "finish": "2026-12-18T15:40:27.197308+00:00"
+    }
+  },
+  "comparisons": {
+    "Linux-7.0.0-43-generic-x86_64-with-glibc2.43 / mimalloc vs system": {
+      "stripped_delta_bytes": 394608,
+      "all": {
+        "cells": 390,
+        "time_ratio": 1.1339238607616107,
+        "rss_ratio": 2.011686435657275,
+        "halves": [1.1930159529099509, 1.168431685243737],
+        "faster": 19,
+        "slower": 301
+      },
+      "large": {
+        "cells": 120,
+        "time_ratio": 1.0029656228184378,
+        "rss_ratio": 1.7503171256478296,
+        "halves": [1.0542418442294967, 1.0306664677564519],
+        "faster": 18,
+        "slower": 39
+      },
+      "workers": {
+        "1": {
+          "cells": 130,
+          "time_ratio": 1.094965793444052,
+          "rss_ratio": 1.9209163283155786,
+          "halves": [1.1000494206350973, 1.0919231370636917],
+          "faster": 14,
+          "slower": 102
+        },
+        "3": {
+          "cells": 130,
+          "time_ratio": 1.1228662955901016,
+          "rss_ratio": 1.9992362498014828,
+          "halves": [1.1890245276563973, 1.1470967063726836],
+          "faster": 4,
+          "slower": 99
+        },
+        "10": {
+          "cells": 130,
+          "time_ratio": 1.1858317771958733,
+          "rss_ratio": 2.119865450576897,
+          "halves": [1.2981824780483753, 1.2735554989972686],
+          "faster": 1,
+          "slower": 100
+        }
+      },
+      "tasks": {
+        "files-exact": {
+          "cells": 78,
+          "time_ratio": 1.125755911821415,
+          "rss_ratio": 1.9527351770795822,
+          "halves": [1.1599068754730002, 1.1466551719924947],
+          "faster": 4,
+          "slower": 60
+        },
+        "name-native": {
+          "cells": 78,
+          "time_ratio": 1.1299370456774156,
+          "rss_ratio": 1.9620825446751067,
+          "halves": [1.1756997599784986, 1.1477823731711585],
+          "faster": 4,
+          "slower": 64
+        },
+        "metadata-time": {
+          "cells": 78,
+          "time_ratio": 1.118836878725327,
+          "rss_ratio": 1.946151831310689,
+          "halves": [1.1686623412802903, 1.1572453217661112],
+          "faster": 1,
+          "slower": 61
+        },
+        "content-regex": {
+          "cells": 78,
+          "time_ratio": 1.225844861716434,
+          "rss_ratio": 2.4294439514961286,
+          "halves": [1.3145612510089557, 1.2628540349427366],
+          "faster": 2,
+          "slower": 66
+        },
+        "archive-tar": {
+          "cells": 78,
+          "time_ratio": 1.074530389812737,
+          "rss_ratio": 1.8186838511454952,
+          "halves": [1.1535643519597243, 1.1322586641283465],
+          "faster": 8,
+          "slower": 50
+        }
+      },
+      "startup_delta_ms": {
+        "--version": 0.27771154418587685,
+        "--help": 0.2465834841132164
+      },
+      "binary_delta_bytes": 63936
+    },
+    "Linux-7.0.0-43-generic-x86_64-with-glibc2.43 / tcmalloc vs system": {
+      "stripped_delta_bytes": 570832,
+      "all": {
+        "cells": 390,
+        "time_ratio": 1.2669395030131845,
+        "rss_ratio": 1.4838505519823653,
+        "halves": [1.2682540276109393, 1.2697453200668607],
+        "faster": 4,
+        "slower": 363
+      },
+      "large": {
+        "cells": 120,
+        "time_ratio": 1.0604027723187237,
+        "rss_ratio": 1.3971573267973765,
+        "halves": [1.062996613738958, 1.058759347945771],
+        "faster": 4,
+        "slower": 94
+      },
+      "workers": {
+        "1": {
+          "cells": 130,
+          "time_ratio": 1.2513620475811296,
+          "rss_ratio": 1.4823307691672298,
+          "halves": [1.2512420656660006, 1.2505461815121566],
+          "faster": 1,
+          "slower": 126
+        },
+        "3": {
+          "cells": 130,
+          "time_ratio": 1.2643715179235198,
+          "rss_ratio": 1.4846671432547138,
+          "halves": [1.265684751039134, 1.265138550299121],
+          "faster": 1,
+          "slower": 119
+        },
+        "10": {
+          "cells": 130,
+          "time_ratio": 1.2853161058374296,
+          "rss_ratio": 1.4845549140823597,
+          "halves": [1.2881067802303297, 1.2939337432810205],
+          "faster": 2,
+          "slower": 118
+        }
+      },
+      "tasks": {
+        "files-exact": {
+          "cells": 78,
+          "time_ratio": 1.2939386046312835,
+          "rss_ratio": 1.495825113877292,
+          "halves": [1.2951897773756456, 1.2965522789090578],
+          "faster": 0,
+          "slower": 76
+        },
+        "name-native": {
+          "cells": 78,
+          "time_ratio": 1.2929341148391267,
+          "rss_ratio": 1.4954451897972088,
+          "halves": [1.2952188996523804, 1.2933014289151599],
+          "faster": 0,
+          "slower": 74
+        },
+        "metadata-time": {
+          "cells": 78,
+          "time_ratio": 1.2472856311298623,
+          "rss_ratio": 1.4956203709433815,
+          "halves": [1.2485824632669216, 1.246386164141269],
+          "faster": 0,
+          "slower": 72
+        },
+        "content-regex": {
+          "cells": 78,
+          "time_ratio": 1.2394666551619655,
+          "rss_ratio": 1.5133073798725405,
+          "halves": [1.2297039489116872, 1.246139373103574],
+          "faster": 0,
+          "slower": 72
+        },
+        "archive-tar": {
+          "cells": 78,
+          "time_ratio": 1.2620848577517125,
+          "rss_ratio": 1.42085896088781,
+          "halves": [1.2739044992709851, 1.2672843632066804],
+          "faster": 4,
+          "slower": 69
+        }
+      },
+      "startup_delta_ms": {
+        "--version": 0.7469626143574715,
+        "--help": 0.6680595688521862
+      },
+      "binary_delta_bytes": 1872472
+    },
+    "macOS-27.3-arm64-arm-64bit-Mach-O / mimalloc vs system": {
+      "stripped_delta_bytes": 136096,
+      "all": {
+        "cells": 390,
+        "time_ratio": 1.0164049979891532,
+        "rss_ratio": 1.1223662493119262,
+        "halves": [1.0165064227741247, 1.0141899186241676],
+        "faster": 5,
+        "slower": 160
+      },
+      "large": {
+        "cells": 120,
+        "time_ratio": 1.0065416954164401,
+        "rss_ratio": 1.0164664021971423,
+        "halves": [1.0069718201433842, 1.0060251502562054],
+        "faster": 4,
+        "slower": 33
+      },
+      "workers": {
+        "1": {
+          "cells": 130,
+          "time_ratio": 1.0157204200477417,
+          "rss_ratio": 1.099388049770696,
+          "halves": [1.0154130026086863, 1.0119220612064508],
+          "faster": 3,
+          "slower": 54
+        },
+        "3": {
+          "cells": 130,
+          "time_ratio": 1.0158471826673505,
+          "rss_ratio": 1.1189053056803075,
+          "halves": [1.0187309909003461, 1.0138328014512115],
+          "faster": 2,
+          "slower": 52
+        },
+        "10": {
+          "cells": 130,
+          "time_ratio": 1.017648535114196,
+          "rss_ratio": 1.1493689233405533,
+          "halves": [1.015378919711559, 1.0168209022207986],
+          "faster": 0,
+          "slower": 54
+        }
+      },
+      "tasks": {
+        "files-exact": {
+          "cells": 78,
+          "time_ratio": 1.0234477547639047,
+          "rss_ratio": 1.1268681983649895,
+          "halves": [1.0296446183727035, 1.0181730565141676],
+          "faster": 0,
+          "slower": 47
+        },
+        "name-native": {
+          "cells": 78,
+          "time_ratio": 1.0185091511545237,
+          "rss_ratio": 1.1198406550499367,
+          "halves": [1.018110505131801, 1.0190118171840759],
+          "faster": 0,
+          "slower": 35
+        },
+        "metadata-time": {
+          "cells": 78,
+          "time_ratio": 1.015600465284438,
+          "rss_ratio": 1.0866456653480026,
+          "halves": [1.0106278447157462, 1.0133111741868384],
+          "faster": 0,
+          "slower": 20
+        },
+        "content-regex": {
+          "cells": 78,
+          "time_ratio": 1.0130292520158528,
+          "rss_ratio": 1.1906580195335619,
+          "halves": [1.0108814355800844, 1.0100970930331834],
+          "faster": 3,
+          "slower": 25
+        },
+        "archive-tar": {
+          "cells": 78,
+          "time_ratio": 1.0114827239001152,
+          "rss_ratio": 1.0908590686061246,
+          "halves": [1.0133906245789537, 1.0103914725780732],
+          "faster": 2,
+          "slower": 33
+        }
+      },
+      "startup_delta_ms": {
+        "--version": 0.1740420120768249,
+        "--help": 0.1928329875227064
+      },
+      "binary_delta_bytes": 147328
+    }
+  }
+}

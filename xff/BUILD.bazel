@@ -29,10 +29,79 @@
 # See TODO.md "Composable-extras" and docs/design-config.md.
 
 load("@bazel_skylib//lib:selects.bzl", "selects")
-load("@bazel_skylib//rules:common_settings.bzl", "bool_flag")
+load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("//xff:cc.bzl", "cc_test")
 
 package(default_visibility = ["//visibility:private"])
+
+# Orthogonal to extras. Shared by production and test CLI entry points.
+string_flag(
+    name = "xff_allocator",
+    build_setting_default = "system",
+    values = [
+        "system",
+        "mimalloc",
+        "tcmalloc",
+    ],
+)
+
+# Keep allocator replacement out of sanitizer builds regardless of flag order.
+[
+    config_setting(
+        name = feature + "_allocator",
+        values = {"features": feature},
+    )
+    for feature in [
+        "asan",
+        "msan",
+        "tsan",
+    ]
+]
+
+[
+    config_setting(
+        name = allocator + "_requested",
+        flag_values = {":xff_allocator": allocator},
+    )
+    for allocator in [
+        "system",
+        "mimalloc",
+        "tcmalloc",
+    ]
+]
+
+selects.config_setting_group(
+    name = "linux_tcmalloc",
+    match_all = [
+        ":linux",
+        ":tcmalloc_requested",
+    ],
+)
+
+alias(
+    name = "selected_allocator",
+    actual = select(
+        {
+            ":system_requested": "@bazel_tools//tools/cpp:malloc",
+            ":mimalloc_requested": "@mimalloc//:mimalloc",
+            ":linux_tcmalloc": "@tcmalloc//tcmalloc",
+        },
+        no_match_error = "Google TCMalloc requires Linux. Select malloc_system or malloc_mimalloc.",
+    ),
+    tags = ["manual"],
+)
+
+alias(
+    name = "cli_allocator",
+    actual = select({
+        ":asan_allocator": "@bazel_tools//tools/cpp:malloc",
+        ":msan_allocator": "@bazel_tools//tools/cpp:malloc",
+        ":tsan_allocator": "@bazel_tools//tools/cpp:malloc",
+        "//conditions:default": ":selected_allocator",
+    }),
+    tags = ["manual"],
+    visibility = ["//xff/cli:__subpackages__"],
+)
 
 # Internal release-mode switch for ELF linker optimizations. `.bazelrc` enables it only through
 # `--config=clang_release`; the Linux constraint below ensures those LLD options never reach Mach-O
