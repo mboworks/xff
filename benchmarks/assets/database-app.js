@@ -38,7 +38,7 @@ function pairs(model, rows, mode) {
   if (mode === "alphabetical") result.sort(comparePair);
   return result;
 }
-function figure(model, groups, mode, metric) {
+function figure(model, groups, mode, metric, allocatorStats) {
   const rows = model.rows.filter((r) => groups.includes(r.cpus));
   const order = pairs(model, rows, mode), counts = [...new Set(model.counts)].sort((a, b) => a - b);
   const lookup = new Map(
@@ -125,6 +125,18 @@ function figure(model, groups, mode, metric) {
               ["Platform", "platform"]
             ])
               if (row.workload?.[k]) details.push([label, row.workload[k]]);
+            const comparison = allocatorStats?.[[task, dataset, files, cpu].join("/")];
+            if (comparison) {
+              const [low, high] = comparison.paired_interval;
+              details.push(
+                ["Paired time ratio", comparison.paired_ratio.toFixed(3)],
+                [
+                  "95% bootstrap interval",
+                  low.toFixed(3) + " to " + high.toFixed(3)
+                ],
+                ["Peak RSS / system", comparison.rss_ratio.toFixed(3)]
+              );
+            }
             if (!withNormalization) return table(details);
             const value = norm.get(key([dataset, task, cpu, files, reference]));
             const extra = value?.status === "available" ? [
@@ -229,17 +241,17 @@ function figure(model, groups, mode, metric) {
     }
   };
 }
-function figures(model) {
+function figures(model, allocatorStats) {
   const cpus = [...new Set(model.cpus)].sort((a, b) => a - b);
   const modes = (groups) => Object.fromEntries(
     ["similarity", "average", "alphabetical"].map((mode) => [
       mode,
       {
         get percent() {
-          return figure(model, groups, mode, "percent");
+          return figure(model, groups, mode, "percent", allocatorStats);
         },
         get factor() {
-          return figure(model, groups, mode, "factor");
+          return figure(model, groups, mode, "factor", allocatorStats);
         }
       }
     ])
@@ -533,7 +545,14 @@ async function start() {
               );
             result = await request("report", updated, void 0, signal);
           }
-          result.figures = figures(result.model);
+          result.figures = figures(
+            result.model,
+            result.catalog.allocator_stats
+          );
+          if (result.catalog.allocator_summary)
+            result.figures.overview = {
+              allocator: result.catalog.allocator_summary
+            };
           loaded.set(id, result);
           while (loaded.size > 4) loaded.delete(loaded.keys().next().value);
         }
