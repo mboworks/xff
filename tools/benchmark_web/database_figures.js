@@ -62,7 +62,7 @@ function pairs(model, rows, mode) {
   return result;
 }
 
-function figure(model, groups, mode, metric) {
+function figure(model, groups, mode, metric, allocatorStats) {
   const rows = model.rows.filter((r) => groups.includes(r.cpus));
   const order = pairs(model, rows, mode),
     counts = [...new Set(model.counts)].sort((a, b) => a - b);
@@ -164,6 +164,19 @@ function figure(model, groups, mode, metric) {
               ["Platform", "platform"],
             ])
               if (row.workload?.[k]) details.push([label, row.workload[k]]);
+            const comparison =
+              allocatorStats?.[[task, dataset, files, cpu].join("/")];
+            if (comparison) {
+              const [low, high] = comparison.paired_interval;
+              details.push(
+                ["Paired time ratio", comparison.paired_ratio.toFixed(3)],
+                [
+                  "95% bootstrap interval",
+                  low.toFixed(3) + " to " + high.toFixed(3),
+                ],
+                ["Peak RSS / system", comparison.rss_ratio.toFixed(3)],
+              );
+            }
             if (!withNormalization) return table(details);
             const value = norm.get(key([dataset, task, cpu, files, reference]));
             const extra =
@@ -289,7 +302,7 @@ function figure(model, groups, mode, metric) {
   };
 }
 
-export function figures(model) {
+export function figures(model, allocatorStats) {
   const cpus = [...new Set(model.cpus)].sort((a, b) => a - b);
   const modes = (groups) =>
     Object.fromEntries(
@@ -297,10 +310,10 @@ export function figures(model) {
         mode,
         {
           get percent() {
-            return figure(model, groups, mode, "percent");
+            return figure(model, groups, mode, "percent", allocatorStats);
           },
           get factor() {
-            return figure(model, groups, mode, "factor");
+            return figure(model, groups, mode, "factor", allocatorStats);
           },
         },
       ]),

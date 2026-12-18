@@ -12,6 +12,21 @@ export function renderOverview(host, summary) {
     host.append(paragraph);
     return paragraph;
   };
+  if (summary?.allocator) {
+    const { all, large } = summary.allocator;
+    const change = (ratio) => ((ratio - 1) * 100).toFixed(2) + "%";
+    heading.textContent = "Allocator comparison";
+    text(
+      "Above zero means faster than system XFF. Heights use median wall times. Hover for the paired geometric time ratio and its 95% bootstrap interval.",
+    );
+    text(
+      `Across ${all.cells} cells, wall time changed by ${change(all.time_ratio)} and peak RSS by ${change(all.rss_ratio)}. At 10,000 files and above, wall time changed by ${change(large.time_ratio)}. These are geometric means of cell ratios.`,
+    );
+    text(
+      `Paired intervals favor the candidate in ${all.faster} cells and system in ${all.slower}. The other intervals include parity. These are per-cell estimates from this run.`,
+    );
+    return;
+  }
   if (!summary || summary.status === "unavailable") {
     text(
       "No compatible merged baseline comparisons are available; regression status is unknown.",

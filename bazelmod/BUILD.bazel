@@ -26,6 +26,7 @@ exports_files([
     "libarchive-xar.patch",
     "extras.MODULE.bazel",
     "llvm.MODULE.bazel",
+    "mimalloc-darwin-zone.patch",
     "pcre2-jit.patch",
     "re2-absl-mutex.patch",
     "rules-cc-legacy-macos.patch",

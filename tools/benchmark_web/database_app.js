@@ -303,7 +303,14 @@ async function start() {
               );
             result = await request("report", updated, undefined, signal);
           }
-          result.figures = figures(result.model);
+          result.figures = figures(
+            result.model,
+            result.catalog.allocator_stats,
+          );
+          if (result.catalog.allocator_summary)
+            result.figures.overview = {
+              allocator: result.catalog.allocator_summary,
+            };
           loaded.set(id, result);
           while (loaded.size > 4) loaded.delete(loaded.keys().next().value);
         }
