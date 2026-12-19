@@ -68,6 +68,21 @@ class BenchmarkReconcileCiTest(unittest.TestCase):
         self.api = FakeAPI(self.fixture, self.record)
         self.root = self.fixture.root / 'site'
 
+    def test_arm64_core_and_extended_artifacts_keep_their_series(self):
+        run = dict(self.api.source, run_started_at='2026-11-07T00:00:00Z')
+        core = dict(self.api.items[0], name='benchmark-report-linux_arm64-aarch64', id=102)
+        extended = dict(self.api.items[0], name='benchmark-extended-report-linux_arm64')
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as zipped:
+            zipped.writestr(core['name'] + '.json', json.dumps({'platform': 'linux_arm64'}))
+        self.api.raw[102] = output.getvalue()
+        with mock.patch.object(reconcile.benchmark_history, 'retain') as retain:
+            self.assertTrue(reconcile.retain_measurement_attempt(self.api, self.root, run, [core]))
+            self.assertEqual(retain.call_args.args[1]['platform'], 'linux_arm64')
+        with mock.patch.object(reconcile, 'retain_extended_artifact', return_value=True) as retain:
+            self.assertTrue(reconcile.retain_extended(self.api, self.root, run, [extended]))
+            retain.assert_called_once_with(self.api, self.root, run, extended, 'linux_arm64')
+
     def test_core_reports_keep_the_original_attempt_after_retrying_only_extended_measurement(self):
         self.api.source.update(run_started_at='2026-11-08T00:00:00Z')
         latest = dict(self.api.source, run_attempt=2, run_started_at='2026-11-09T00:00:00Z')

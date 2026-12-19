@@ -31,6 +31,9 @@ jobs:
           - os: ubuntu-latest
             platform: linux_portable
             timeout: 120
+          - os: ubuntu-24.04-arm
+            platform: linux_arm64
+            timeout: 120
           - os: macos-latest
             platform: macos
             timeout: 180
@@ -105,6 +108,10 @@ jobs:
             timeout: 90
           - os: ubuntu-latest
             platform: linux_portable
+            cpus: 3
+            timeout: 90
+          - os: ubuntu-24.04-arm
+            platform: linux_arm64
             cpus: 3
             timeout: 90
           - os: macos-latest
@@ -239,6 +246,8 @@ jobs:
             platform: linux
           - os: ubuntu-latest
             platform: linux_portable
+          - os: ubuntu-24.04-arm
+            platform: linux_arm64
           - os: macos-latest
             platform: macos
     runs-on: ${{ matrix.os }}
@@ -257,7 +266,7 @@ jobs:
           name: benchmark-build-${{ matrix.platform }}
       - name: Restore benchmark executables
         run: tar -xf benchmark-build.tar -C "${RUNNER_TEMP}"
-      # The native microbenchmarks are common to the two Linux release profiles.
+      # The native microbenchmarks are common to the two x86-64 Linux release profiles.
       - name: Measure expression preparation and execution baseline
         if: matrix.platform != 'linux_portable'
         run: |
@@ -335,7 +344,7 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2]
-        platform: [linux, linux_portable, macos]
+        platform: [linux, linux_portable, linux_arm64, macos]
         include:
           - platform: linux
             os: ubuntu-latest
@@ -343,6 +352,10 @@ jobs:
             timeout: 60
           - platform: linux_portable
             os: ubuntu-latest
+            cpus: 3
+            timeout: 60
+          - platform: linux_arm64
+            os: ubuntu-24.04-arm
             cpus: 3
             timeout: 60
           - platform: macos
@@ -374,6 +387,7 @@ jobs:
     outputs:
       linux_fourth: ${{ steps.decision.outputs.linux_fourth }}
       linux_portable_fourth: ${{ steps.decision.outputs.linux_portable_fourth }}
+      linux_arm64_fourth: ${{ steps.decision.outputs.linux_arm64_fourth }}
       macos_fourth: ${{ steps.decision.outputs.macos_fourth }}
     steps:
       - uses: actions/checkout@v7
@@ -438,6 +452,28 @@ jobs:
           shard: 3
           head: ${{ github.sha }}
 
+  measure-fourth-arm64:
+    name: Benchmark measurement (linux_arm64, shard 3)
+    needs: select-initial
+    if: >-
+      !cancelled() && needs.select-initial.result == 'success' &&
+      needs.select-initial.outputs.linux_arm64_fourth == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/benchmark-measure
+        with:
+          platform: linux_arm64
+          runner: ubuntu-24.04-arm
+          shard: 3
+          head: ${{ github.sha }}
+
   measure-fourth-macos:
     name: Benchmark measurement (macos, shard 3)
     needs: select-initial
@@ -467,14 +503,17 @@ jobs:
         select-initial,
         measure-fourth-linux,
         measure-fourth-portable,
+        measure-fourth-arm64,
         measure-fourth-macos,
       ]
     if: always() && needs.select-initial.result == 'success' &&
       (needs.select-initial.outputs.linux_fourth == 'true' ||
       needs.select-initial.outputs.linux_portable_fourth == 'true' ||
+      needs.select-initial.outputs.linux_arm64_fourth == 'true' ||
       needs.select-initial.outputs.macos_fourth == 'true') &&
       needs.measure-fourth-linux.result != 'failure' &&
       needs.measure-fourth-portable.result != 'failure' &&
+      needs.measure-fourth-arm64.result != 'failure' &&
       needs.measure-fourth-macos.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
@@ -483,6 +522,7 @@ jobs:
     outputs:
       linux_fifth: ${{ steps.decision.outputs.linux_fifth }}
       linux_portable_fifth: ${{ steps.decision.outputs.linux_portable_fifth }}
+      linux_arm64_fifth: ${{ steps.decision.outputs.linux_arm64_fifth }}
       macos_fifth: ${{ steps.decision.outputs.macos_fifth }}
     steps:
       - uses: actions/checkout@v7
@@ -548,6 +588,28 @@ jobs:
           shard: 4
           head: ${{ github.sha }}
 
+  measure-fifth-arm64:
+    name: Benchmark measurement (linux_arm64, shard 4)
+    needs: select-fourth
+    if: >-
+      !cancelled() && needs.select-fourth.result == 'success' &&
+      needs.select-fourth.outputs.linux_arm64_fifth == 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/benchmark-measure
+        with:
+          platform: linux_arm64
+          runner: ubuntu-24.04-arm
+          shard: 4
+          head: ${{ github.sha }}
+
   measure-fifth-macos:
     name: Benchmark measurement (macos, shard 4)
     needs: select-fourth
@@ -579,10 +641,12 @@ jobs:
         select-initial,
         measure-fourth-linux,
         measure-fourth-portable,
+        measure-fourth-arm64,
         measure-fourth-macos,
         select-fourth,
         measure-fifth-linux,
         measure-fifth-portable,
+        measure-fifth-arm64,
         measure-fifth-macos,
       ]
     if: always() && needs.build.result == 'success' && needs.expression.result == 'success'
@@ -630,7 +694,7 @@ jobs:
           python3 tools/benchmark_shards.py --merge-adaptive-directory=candidate-shards \
             --output-directory=merged --seed-directory=seed-metadata \
             --baseline-root=benchmark-baseline/benchmarks --baseline-revisions=benchmark-baseline-revisions.txt
-          for platform in linux linux_portable macos; do
+          for platform in linux linux_portable linux_arm64 macos; do
             arch="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tool_comparisons"]["contract"]["machine"])' "merged/benchmark-merged-${platform}.json")"
             report="benchmark-report-${platform}-${arch}"
             mv "merged/benchmark-merged-${platform}.json" "${report}.json"
@@ -654,6 +718,13 @@ jobs:
           name: benchmark-report-linux_portable-${{ steps.reports.outputs.linux_portable_arch }}
           path: |
             benchmark-report-linux_portable-*
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-report-linux_arm64-${{ steps.reports.outputs.linux_arm64_arch }}
+          path: |
+            benchmark-report-linux_arm64-*
           retention-days: 30
           if-no-files-found: error
       - uses: actions/upload-artifact@v7

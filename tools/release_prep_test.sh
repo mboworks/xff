@@ -204,15 +204,16 @@ test_happy_path_stamps_and_emits_notes() {
   esac
   # Execute the selection logic from the actual published snippet. Keep the
   # loader, CPU inventory and OS independent of this test's host.
-  sed -n '/^test .*uname -sm/,/^fi$/p' <<<"${notes}" \
+  sed -n '/^case .*uname -sm/,/^esac$/p' <<<"${notes}" \
     | sed 's|/lib64/ld-linux-x86-64.so.2|loader|g; s|/proc/cpuinfo|cpuinfo|g' >"${root}/selector"
   cat >"${root}/check" <<'EOF'
 set -eu
-uname() { echo "Linux x86_64"; }
+uname() { echo "${host}"; }
 getconf() { echo "glibc ${version}"; }
 loader() { echo "x86-64-${isa} (supported, searched)"; }
 version="$1"
 isa="$2"
+host="${3:-Linux x86_64}"
 source ./selector
 echo "${target}"
 EOF
@@ -223,6 +224,16 @@ EOF
   "$(cd "${root}" && bash check unknown v3)" != linux-x86_64-v2-portable ]]; then
     fail "installer selected the wrong Linux profile"
   fi
+  for arch in aarch64 arm64; do
+    if [[ "$(cd "${root}" && bash check unknown v2 "Linux ${arch}")" != linux-arm64-portable ]]; then
+      fail "installer selected the wrong ARM64 profile"
+    fi
+  done
+  for host in "Linux armv7l" "Linux aarch64_be" "Darwin arm64"; do
+    if (cd "${root}" && bash check 2.39 v3 "${host}") >/dev/null 2>&1; then
+      fail "installer accepted ${host}"
+    fi
+  done
   printf 'flags : cx16 popcnt\n' >"${root}/cpuinfo"
   if (cd "${root}" && bash check 2.38 v2) >/dev/null 2>&1; then
     fail "installer accepted a CPU without x86-64-v2"
@@ -246,18 +257,32 @@ test_release_binaries_use_shared_configuration_and_staging() {
   main_workflow="${HERE}/../.github/workflows/main.yml"
   builder="${HERE}/build_release.sh"
   for workflow in "${release_workflow}" "${main_workflow}"; do
-    if [ "$(count_lines_with 'tools/build_release.sh' "${workflow}")" -ne 1 ]; then
+    expected=1
+    if [[ "${workflow}" == "${main_workflow}" ]]; then
+      expected=2
+    fi
+    if [ "$(count_lines_with 'tools/build_release.sh' "${workflow}")" -ne "${expected}" ]; then
       fail "${workflow}: build and smoke-test using the same release script"
     fi
-    if [ "$(count_lines_with '          path: dist/*' "${workflow}")" -ne 1 ]; then
+    if [ "$(count_lines_with '          path: dist/*' "${workflow}")" -ne "${expected}" ]; then
       fail "${workflow}: must upload binaries and debug archives"
     fi
   done
-  for profile in portable optimized macos; do
+  for profile in portable optimized arm64 macos; do
     if [ "$(count_lines_with "profile: ${profile}" "${release_workflow}")" -ne 1 ]; then
       fail "missing or duplicated release profile: ${profile}"
     fi
   done
+  for workflow in "${release_workflow}" "${main_workflow}"; do
+    if [[ "$(count_lines_with 'ubuntu-24.04-arm' "${workflow}")" -ne 1 ]]; then
+      fail "${workflow}: missing native ARM64 release build"
+    fi
+  done
+  if [[ "$(count_lines_with 'common:linux_arm64_portable --config=clang_release --features=xff_musl' "${HERE}/../.bazelrc")" -ne 1 ||
+  "$(count_lines_with 'config=linux_arm64_portable' "${builder}")" -ne 1 ||
+  "$(count_lines_with 'target=linux-arm64-portable' "${builder}")" -ne 1 ]]; then
+    fail "missing ARM64 musl release configuration"
+  fi
   for config in linux_portable linux_optimized; do
     isa="$(sed -n "s/^common:${config} .*--copt=-march=x86-64-\\(v[23]\\) .*/\\1/p" "${HERE}/../.bazelrc")"
     target="linux-x86_64-${isa}-${config#linux_}"
@@ -279,7 +304,7 @@ test_release_binaries_use_shared_configuration_and_staging() {
   done
   # shellcheck disable=SC2016  # literal workflow shell variables
   for required in 'for name in xff xff_full' '${name}-${target}.tar.zst' 'sha256sum "${assets[@]}" > SHA256SUMS' \
-    'macos-arm64' 'subject-path: dist/*'; do
+    'macos-arm64' 'linux-arm64-portable' 'subject-path: dist/*'; do
     if [[ "$(count_lines_with "${required}" "${release_workflow}")" -ne 1 ]]; then
       fail "release workflow must include ${required}"
     fi

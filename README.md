@@ -27,10 +27,11 @@ release notes checks the CPU and glibc version for you.
 | :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
 | `linux-x86_64-v2-portable`  | Linux on x86-64-v2 or newer, including Alpine and systems without glibc. Static musl cannot load FUSE for mounts. |
 | `linux-x86_64-v3-optimized` | Linux on x86-64-v3 or newer with glibc 2.39+. Use this build for mounting with libfuse3.                          |
+| `linux-arm64-portable`      | Little-endian Armv8-A Linux, including systems without glibc. Static musl cannot load FUSE for mounts.            |
 | `macos-arm64`               | Native Apple Silicon on macOS.                                                                                    |
 
 For example, `xff_full-linux-x86_64-v2-portable` includes the archive readers.
-Neither Linux build requires AVX-512. The release includes checksums, verification
+Neither x86-64 build requires AVX-512. The release includes checksums, verification
 instructions, and separate archives with debug symbols.
 You do not need Bazel to use a published executable.
 

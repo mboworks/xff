@@ -32,6 +32,22 @@ class BenchmarkExtendedRecordsTest(unittest.TestCase):
         manifest['command'].remove('--config=linux_portable')
         self.assertFalse(records.production_command(manifest))
 
+    def test_arm64_requires_native_machine_and_profile(self):
+        for proof in self.fixture.builds.values():
+            manifest = proof['manifest']
+            manifest.update(profile='arm64', target='linux-arm64-portable')
+            manifest['command'].remove('--config=clang_release')
+            manifest['command'].append('--config=linux_arm64_portable')
+        def make(machine):
+            return records.make_record(self.fixture.contract, self.fixture.revisions[0], self.fixture.rows(),
+                                       self.fixture.builds, 'linux_arm64', machine, 'linux_arm64', 'parent')
+        with self.assertRaisesRegex(ValueError, 'ARM64'):
+            make('x86_64')
+        self.fixture.contract['platform'] = 'Linux-test-aarch64'
+        wrapper = records.view_report(make('aarch64'), 'traditional')
+        self.assertEqual(wrapper['platform'], 'linux_arm64')
+        self.assertEqual(wrapper['tool_comparisons']['contract']['release_profile'], 'linux-arm64-portable')
+
     def test_real_retained_bytes_bind_both_views_without_claiming_ci(self):
         value = self.fixture.record()
         records.validate(value)

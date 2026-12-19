@@ -143,6 +143,8 @@ class BenchmarkExtendedCiTest(unittest.TestCase):
         self.assertIn('needs: build', extended)
         self.assertIn('fail-fast: false', extended)
         self.assertIn('platform: linux_portable', extended)
+        for stage in (build, extended):
+            self.assertIn('os: ubuntu-24.04-arm\n            platform: linux_arm64', stage)
         self.assertNotIn('bazel build', extended)
         self.assertIn('benchmark-resource-launcher', extended)
         helper = build.index('cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"')

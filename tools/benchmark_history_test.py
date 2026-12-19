@@ -185,6 +185,16 @@ class BenchmarkHistoryTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "profile"):
                 history.retain(Path(directory), dict(value, platform="linux"), source(2))
             history.retain(Path(directory), dict(value, platform="linux_portable"), source(2))
+            arm = dict(value, platform='linux_arm64')
+            with self.assertRaisesRegex(ValueError, 'profile'):
+                history.retain(Path(directory), arm, source(2))
+            comparison['contract'].update(release_profile='linux-arm64-portable', machine='x86_64')
+            with self.assertRaisesRegex(ValueError, 'machine'):
+                history.retain(Path(directory), arm, source(2))
+            comparison['contract']['machine'] = 'aarch64'
+            with self.assertRaisesRegex(ValueError, 'profile'):
+                history.retain(Path(directory), dict(value, platform='linux_portable'), source(2))
+            history.retain(Path(directory), arm, source(2))
             comparison["tools"]["xff"]["sha256"] = "different"
             with self.assertRaisesRegex(ValueError, "head binary"):
                 history.retain(Path(directory), value, source(2))
@@ -208,7 +218,7 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertIn("workflow_dispatch: {}", measure)
         self.assertIn('base_sha="$(git rev-parse HEAD^1)"', measure)
         self.assertIn("tools/benchmark_release_pair.py", measure)
-        self.assertIn("platform: [linux, linux_portable, macos]", measure)
+        self.assertIn("platform: [linux, linux_portable, linux_arm64, macos]", measure)
         self.assertIn("--release-profile=", shard_action)
         self.assertIn("target.files_to_run.executable.path", measure)
         self.assertIn("'default-ubuntu24' || 'default'", measure)
@@ -340,6 +350,12 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertIn("runner: ${{ matrix.os }}", pr)
         self.assertIn("platform: linux\n            os: ubuntu-latest", main)
         self.assertIn("platform: macos\n            os: macos-latest", main)
+        self.assertIn("platform: linux_arm64\n            os: ubuntu-24.04-arm", main)
+        for stage in ("fourth", "fifth"):
+            job = main.split(f"  measure-{stage}-arm64:\n", 1)[1].split("\n\n", 1)[0]
+            self.assertIn("runs-on: ubuntu-24.04-arm", job)
+            self.assertIn("platform: linux_arm64", job)
+            self.assertIn(f"linux_arm64_{stage} == 'true'", job)
 
     def test_ci_shards_receive_the_prebuilt_native_resource_launcher(self):
         for workflow, job in (('.github/workflows/main.yml', 'benchmark-build'),
@@ -696,8 +712,11 @@ class BenchmarkHistoryTest(unittest.TestCase):
     def test_platform_reports_coexist_and_release_lists_all_profiles(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for platform_key in ('linux', 'linux_portable', 'macos'):
+            for platform_key in ('linux', 'linux_portable', 'linux_arm64', 'macos'):
                 value = dict(record(), platform=platform_key)
+                if platform_key == 'linux_arm64':
+                    value['tool_comparisons'] = comparison()
+                    value['tool_comparisons']['contract'].update(machine='aarch64', release_profile='linux-arm64-portable')
                 history.retain(root, value, source(2, event='push'))
                 self.assertTrue((root / 'runs/2/1' / platform_key / 'report.json').is_file())
             rendered = history.render_site(root, [], 'owner/repo')
@@ -708,6 +727,7 @@ class BenchmarkHistoryTest(unittest.TestCase):
             page = (root / 'tag/1.0.0/index.html').read_text()
             self.assertIn('../../runs/2/1/linux/', page)
             self.assertIn('../../runs/2/1/linux_portable/', page)
+            self.assertIn('../../runs/2/1/linux_arm64/', page)
             self.assertIn('../../runs/2/1/macos/', page)
             self.assertNotIn('http-equiv', page)
             self.assertIn('href="../../../../"', (root / 'runs/2/1/macos/index.html').read_text())

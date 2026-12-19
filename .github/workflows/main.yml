@@ -184,6 +184,25 @@ jobs:
           key: ${{ steps.bazel-cache.outputs.key }}
           max-bytes: ${{ matrix.config.name == 'asan' && '3000000000' || '1000000000' }}
 
+  arm64-release:
+    needs: [pre-commit, trunk]
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v7
+      - uses: bazel-contrib/setup-bazel@0.19.2
+      - uses: ./.github/actions/bazel-cache-restore
+        with:
+          namespace: default
+      - name: Stage and smoke-test the static ARM64 release pair
+        run: tools/build_release.sh arm64 0.0.0
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate-linux-arm64
+          path: dist/*
+          retention-days: 7
+          if-no-files-found: error
+
   # GCC is a portability check for this leaf executable, not a second authoritative test matrix.
   # Build every core and extension target once on Linux; Clang + libc++ owns tests, sanitizers,
   # generated references, release binaries, and (after its separate migration) coverage.
@@ -1211,6 +1230,7 @@ jobs:
     needs:
       [
         release-site-tests,
+        arm64-release,
         benchmark-build,
         benchmark-release,
         benchmark-expression,

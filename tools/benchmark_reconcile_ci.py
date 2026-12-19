@@ -103,8 +103,9 @@ def retain_measurement(api, root, run, inventory=None):
 def retain_measurement_attempt(api, root, run, inventory):
     destination = root / 'runs' / str(run['id']) / str(run['run_attempt'])
     platforms = {'linux', 'macos'}
-    if any(item['name'].startswith('benchmark-report-linux_portable-') for item in inventory):
-        platforms.add('linux_portable')
+    for series in ('linux_portable', 'linux_arm64'):
+        if any(item['name'].startswith(f'benchmark-report-{series}-') for item in inventory):
+            platforms.add(series)
     missing = {platform for platform in platforms
                if not benchmark_records.exists(destination / platform / 'report.json')}
     if not missing:
@@ -113,7 +114,7 @@ def retain_measurement_attempt(api, root, run, inventory):
                 if datetime.fromisoformat(item['created_at']) >= datetime.fromisoformat(run['run_started_at'])]
     reports = {}
     for item in selected:
-        match = re.fullmatch(r'benchmark-report-(linux|linux_portable|macos)-[A-Za-z0-9_.-]+', item['name'])
+        match = re.fullmatch(r'benchmark-report-(linux|linux_portable|linux_arm64|macos)-[A-Za-z0-9_.-]+', item['name'])
         if not match:
             continue
         platform = match.group(1)
@@ -156,7 +157,7 @@ def retain_extended(api, root, run, inventory=None, strict_network=False):
                                 [item for item in inventory if item['name'].startswith('benchmark-extended-report-')])
     retained = False
     for item in selected:
-        match = re.fullmatch(r'benchmark-extended-report-(linux|linux_portable|macos)', item['name'])
+        match = re.fullmatch(r'benchmark-extended-report-(linux|linux_portable|linux_arm64|macos)', item['name'])
         if not match:
             continue
         try:

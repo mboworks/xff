@@ -45,6 +45,7 @@ def observation_identity(record):
 
 
 RELEASES = {
+    'arm64': ('linux_arm64', 'linux_arm64_portable', 'linux-arm64-portable'),
     'optimized': ('linux', 'linux_optimized', 'linux-x86_64-v3-optimized'),
     'portable': ('linux_portable', 'linux_portable', 'linux-x86_64-v2-portable'),
     'macos': ('macos', 'clang_release', 'macos-arm64'),
@@ -143,7 +144,9 @@ def validate(record, source=None):
             and (contract['repetitions'], contract['keep']) == (9, 7), 'invalid extended sampling')
     require(record['comparison'] in ('parent', 'fixed-anchor'), 'unknown extended comparison')
     require(record['origin'] in ('local', 'ci') and re.fullmatch('[A-Za-z0-9_.-]+', record['series']), 'invalid extended series')
-    require(record['platform'] in ('linux', 'linux_portable', 'macos'), 'unknown extended platform')
+    require(record['platform'] in ('linux', 'linux_portable', 'linux_arm64', 'macos'), 'unknown extended platform')
+    if record['platform'] == 'linux_arm64':
+        require(record['machine'] in ('aarch64', 'arm64'), 'wrong ARM64 machine')
     require(record['machine'] in contract['platform'].lower(), 'extended architecture does not match platform')
     require(contract['filesystem'] == 'tmpfs' if record['platform'] != 'macos' else
             isinstance(contract['filesystem'], dict) and contract['filesystem'].get('storage') == 'memory',
@@ -171,7 +174,7 @@ def validate(record, source=None):
                     or (entry != revision and manifest['profile'] == 'legacy' and record['platform'] == 'linux_portable'),
                     'release profile does not match extended series')
         else:
-            require(record['platform'] != 'linux_portable', 'portable build evidence missing')
+            require(record['platform'] not in ('linux_portable', 'linux_arm64'), 'portable build evidence missing')
     if record['origin'] == 'ci':
         require(bool(record.get('controls')) or
                 isinstance(record.get('control_error'), str) and bool(record['control_error']),

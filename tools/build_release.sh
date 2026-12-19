@@ -21,6 +21,10 @@ case "${profile}:$(uname -s):$(uname -m)" in
     config=clang_release
     target=linux-x86_64
     ;;
+  arm64:Linux:aarch64 | arm64:Linux:arm64)
+    config=linux_arm64_portable
+    target=linux-arm64-portable
+    ;;
   portable:Linux:x86_64)
     config=linux_portable
     target=linux-x86_64-v2-portable

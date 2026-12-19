@@ -273,7 +273,7 @@ def adaptive_candidate_records(directory):
     result = {'linux': {}, 'macos': {}}
     for path in sorted(directory.rglob('benchmark-shard.json')):
         name = path.parent.name
-        match = re.fullmatch(r'benchmark-shard-(linux|linux_portable|macos)-(\d+)', name)
+        match = re.fullmatch(r'benchmark-shard-(linux|linux_portable|linux_arm64|macos)-(\d+)', name)
         if not match:
             continue
         platform_name, index = match.group(1), int(match.group(2))

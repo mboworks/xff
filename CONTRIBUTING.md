@@ -295,7 +295,7 @@ CPU or memory contention can reduce mutation throughput even when parallel wall 
 
 Run `tools/build_release.sh PROFILE 0.0.0` from the repository root to build the lean and
 full executables together, stage both distributions under `dist/`, and check each one.
-Use `portable` or `optimized` on Linux x86-64 and `macos` on Apple Silicon.
+Use `portable` or `optimized` on Linux x86-64, `arm64` on Linux ARM64 and `macos` on Apple Silicon.
 
 - `--config=linux_portable` selects x86-64-v2, static musl, mimalloc and an 8 MiB
   thread stack request. The LLVM feature override pins the
@@ -306,9 +306,13 @@ Use `portable` or `optimized` on Linux x86-64 and `macos` on Apple Silicon.
 - `--config=linux_optimized` targets x86-64-v3 with the system allocator. Release and PR
   builds use Ubuntu 24.04. The smoke check rejects glibc requirements above 2.39
   and unexpected dynamic dependencies.
-- Both Linux profiles use `-O3` and ThinLTO. Clang compiles a separate AVX-512
+- Both x86-64 profiles use `-O3` and ThinLTO. Clang compiles a separate AVX-512
   byte comparison loop for counting newlines. Baseline code checks CPU support at
   runtime, including on static musl where ELF indirect functions are unavailable.
+- `--config=linux_arm64_portable` uses the pinned AArch64 musl SDK, an Armv8-A baseline,
+  `-O2`, mimalloc, ThinLTO and the same 8 MiB stack and static linking constraints as
+  portable x86-64. The [ARM64 measurements](docs/benchmarks/linux-arm64-20261219.md)
+  cover both CLI flavors and the allocator's memory cost.
 - macOS uses native arm64 `--config=clang_release` with libSystem, `-O2` and ThinLTO.
   In the [Apple Silicon comparison](docs/benchmarks/macos-optimization-20261219.md),
   `-O3` increased both binary sizes without a repeatable 1% speed gain.

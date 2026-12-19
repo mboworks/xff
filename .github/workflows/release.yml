@@ -155,6 +155,8 @@ jobs:
             profile: portable
           - os: ubuntu-24.04
             profile: optimized
+          - os: ubuntu-24.04-arm
+            profile: arm64
           - os: macos-latest
             profile: macos
     steps:
@@ -206,7 +208,7 @@ jobs:
         run: |
           set -euo pipefail
           assets=()
-          for target in linux-x86_64-v2-portable linux-x86_64-v3-optimized macos-arm64; do
+          for target in linux-x86_64-v2-portable linux-x86_64-v3-optimized linux-arm64-portable macos-arm64; do
             for name in xff xff_full; do
               assets+=("${name}-${target}" "${name}-${target}.tar.zst")
             done
