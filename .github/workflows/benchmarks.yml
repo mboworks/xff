@@ -462,7 +462,13 @@ jobs:
 
   select-fourth:
     name: Check benchmark agreement after fourth candidates
-    needs: [select-initial, measure-fourth-linux, measure-fourth-portable, measure-fourth-macos]
+    needs:
+      [
+        select-initial,
+        measure-fourth-linux,
+        measure-fourth-portable,
+        measure-fourth-macos,
+      ]
     if: always() && needs.select-initial.result == 'success' &&
       (needs.select-initial.outputs.linux_fourth == 'true' ||
       needs.select-initial.outputs.linux_portable_fourth == 'true' ||
