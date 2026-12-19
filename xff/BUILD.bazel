@@ -119,32 +119,34 @@ fuzz_allocator_test(
     target_under_test = ":cli_allocator",
 )
 
-# Internal release-mode switch for ELF linker optimizations. `.bazelrc` enables it only through
-# `--config=clang_release`; the Linux constraint below ensures those LLD options never reach Mach-O
-# links.
-bool_flag(
-    name = "xff_release_elf_link_optimizations",
-    build_setting_default = False,
-)
-
-config_setting(
-    name = "xff_release_elf_link_optimizations_enabled",
-    flag_values = {":xff_release_elf_link_optimizations": "True"},
-)
-
 config_setting(
     name = "linux",
     constraint_values = ["@platforms//os:linux"],
 )
 
-selects.config_setting_group(
-    name = "release_elf_link_optimizations",
-    match_all = [
-        ":linux",
-        ":xff_release_elf_link_optimizations_enabled",
-    ],
-    visibility = ["//xff/cli:__pkg__"],
+# Only the Linux CLI binaries consume this release switch. The musl setting
+# specializes the general case using the feature that selects the static SDK.
+bool_flag(
+    name = "xff_release_elf_link_optimizations",
+    build_setting_default = False,
 )
+
+[
+    config_setting(
+        name = name,
+        constraint_values = ["@platforms//os:linux"],
+        flag_values = {":xff_release_elf_link_optimizations": "True"},
+        values = values,
+        visibility = ["//xff/cli:__pkg__"],
+    )
+    for name, values in [
+        ("release_elf_link_optimizations", {}),
+        (
+            "release_musl_link_optimizations",
+            {"features": "xff_musl"},
+        ),
+    ]
+]
 
 # --//xff:xff_all -- turn on EVERY composable extra at once, whatever the set happens to be. It exists
 # so `--config=xff_docs` (the config the committed XFF.md is generated from, and which must document

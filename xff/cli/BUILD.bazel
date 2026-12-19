@@ -23,15 +23,17 @@ load(":golden.bzl", "xff_golden_cases")
 
 package(default_visibility = ["//visibility:private"])
 
-# LLD defaults to -O1. -O2 adds string-tail merging and branch-to-branch optimization;
-# --icf=safe folds code only where address identity is not observable. Packed RELR is compatible
-# with glibc 2.36+, below the GLIBC 2.38 ABI floor of the published Linux binaries.
+# LLD -O2 merges string tails and optimizes branches. Safe ICF folds code
+# only where address identity is unobservable.
+ELF_OPTIMIZATIONS = [
+    "-Wl,-O2",
+    "-Wl,--icf=safe",
+]
+
+# Static musl has no dynamic loader. Only glibc uses packed relative relocations.
 RELEASE_ELF_LINKOPTS = select({
-    "//xff:release_elf_link_optimizations": [
-        "-Wl,-O2",
-        "-Wl,--icf=safe",
-        "-Wl,-z,pack-relative-relocs",
-    ],
+    "//xff:release_musl_link_optimizations": ELF_OPTIMIZATIONS,
+    "//xff:release_elf_link_optimizations": ELF_OPTIMIZATIONS + ["-Wl,-z,pack-relative-relocs"],
     "//conditions:default": [],
 })
 

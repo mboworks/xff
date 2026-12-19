@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 # SPDX-License-Identifier: Apache-2.0
-"""Paired release measurements for macOS and Linux ARM64. Run with PYTHONPATH=tools and the native launcher."""
+"""Paired release measurements for macOS and Linux. Run with PYTHONPATH=tools and the native launcher."""
 import argparse
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -26,6 +26,7 @@ import process_resources
 
 
 MACOS = ('O2', 'O3')
+MUSL_LINK = ('baseline-mimalloc', 'optimized-mimalloc')
 LINUX_ARM64 = ('O2-system', 'O3-system', 'O2-mimalloc', 'O3-mimalloc')
 
 
@@ -34,7 +35,7 @@ def binaries(directory, labels):
     for flavor, label in itertools.product(('lean', 'full'), labels):
         name = f'{flavor}-{label}'
         binary = directory / name
-        if labels == LINUX_ARM64:
+        if labels != MACOS:
             sizes = subprocess.check_output(['size', '-A', binary], text=True)
             text = re.search(r'(?m)^\.text\s+(\d+)', sizes)
             probe = subprocess.run([binary, '--version'], env={'MIMALLOC_SHOW_STATS': '1'},
@@ -129,7 +130,11 @@ def workloads(large_files):
 
 
 def collect(args):
-    if sys.platform == 'darwin':
+    if args.musl_link:
+        if sys.platform != 'linux' or platform.machine() not in ('x86_64', 'aarch64'):
+            raise ValueError('musl linking requires Linux x86-64 or ARM64')
+        labels = MUSL_LINK
+    elif sys.platform == 'darwin':
         labels = MACOS
     elif sys.platform == 'linux' and platform.machine() == 'aarch64':
         labels = LINUX_ARM64
@@ -258,7 +263,9 @@ def comparisons(cases, repeats=10000):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--summarize', type=Path, help='replay a samples.jsonl.gz file on any platform')
-    parser.add_argument('--binaries', type=Path, help='lean-O2 through full-O3, each suffixed -system and -mimalloc on Linux')
+    parser.add_argument('--binaries', type=Path, help='lean- and full- binaries for each optimization label')
+    parser.add_argument('--musl-link', action='store_true',
+                        help='compare baseline-mimalloc and optimized-mimalloc on Linux x86-64 or ARM64')
     parser.add_argument('--launcher', type=Path, help='//tools:process_resources_native executable')
     parser.add_argument('--output', type=Path, help='new directory for samples and storage receipts')
     parser.add_argument('--large-files', action='store_true', help='use 96 text files of 8 MiB each')
@@ -268,7 +275,7 @@ def main():
         with gzip.open(args.summarize, 'rt') as stream:
             contract = json.loads(next(stream))
             labels = tuple(contract.get('labels', MACOS))
-            if labels not in (MACOS, LINUX_ARM64):
+            if labels not in (MACOS, LINUX_ARM64, MUSL_LINK):
                 raise ValueError('unexpected optimization labels')
             cases = grid((json.loads(line) for line in stream), contract['large_files'], labels)
         print(json.dumps(comparisons(cases) if labels == LINUX_ARM64 else report(cases), indent=2, allow_nan=False))
