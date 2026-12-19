@@ -6439,64 +6439,6 @@
   },
   {
     "platform": "linux / x86_64",
-    "commit": "9c355bf815098adafeae26568d2b7773ac0e9b7e",
-    "label": "PR 1186 / 9c355bf815",
-    "platform_name": "linux / x86_64",
-    "dataset_type": "broad/v1 + deep/v1",
-    "source": "pr-1186",
-    "source_label": "PR #1186 preview",
-    "links": [
-      {
-        "label": "PR #1186 preview",
-        "href": "https://github.com/mboworks/xff/pull/1186"
-      }
-    ],
-    "binary": {
-      "state": "Not verified",
-      "sha256": "cbb2401b2d9cd326c9f94e2d09e9586c84997e9b1dd9dde22e8cf5bda07b12b7",
-      "reason": "Retention verification does not match this measurement."
-    },
-    "date": "2026-12-19T16:28:13Z",
-    "measurement_date": "2026-12-19T17:38:11Z",
-    "backfill": false,
-    "run": 50511142737,
-    "attempt": 1,
-    "report": "previews/1186/50511142737/1/linux/",
-    "figures": "previews/1186/50511142737/1/linux/landscape.json",
-    "identity": "xff benchmarks - Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
-    "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43"
-  },
-  {
-    "platform": "macos / arm64",
-    "commit": "9c355bf815098adafeae26568d2b7773ac0e9b7e",
-    "label": "PR 1186 / 9c355bf815",
-    "platform_name": "macos / arm64",
-    "dataset_type": "broad/v1 + deep/v1",
-    "source": "pr-1186",
-    "source_label": "PR #1186 preview",
-    "links": [
-      {
-        "label": "PR #1186 preview",
-        "href": "https://github.com/mboworks/xff/pull/1186"
-      }
-    ],
-    "binary": {
-      "state": "Not verified",
-      "sha256": "c9550d7c371b2bea0384d76de3f6f933f601ecad3e1495d44da589d0e8fc8f05",
-      "reason": "Retention verification does not match this measurement."
-    },
-    "date": "2026-12-19T16:28:13Z",
-    "measurement_date": "2026-12-19T17:38:11Z",
-    "backfill": false,
-    "run": 50511142737,
-    "attempt": 1,
-    "report": "previews/1186/50511142737/1/macos/",
-    "figures": "previews/1186/50511142737/1/macos/landscape.json",
-    "identity": "xff benchmarks - macOS-26.7.3-arm64-arm-64bit-Mach-O / macos-arm64",
-    "platform_details": "macOS 26.7.3 / arm64"
-  },
-  {
-    "platform": "linux / x86_64",
     "commit": "00d4f84df01e00f1ce2d7c83576ac38b2eb2fb7b",
     "label": "PR #1055 / 00d4f84df0",
     "platform_name": "linux / x86_64",
