@@ -34,6 +34,8 @@ using ::testing::ElementsAre;
 using ::testing::Eq;
 using ::testing::Field;
 using ::testing::IsEmpty;
+using ::testing::IsFalse;
+using ::testing::IsTrue;
 using ::testing::Matcher;
 using ::testing::Optional;
 
@@ -145,6 +147,15 @@ TEST_F(LineContextTest, GapStartsANewGroup) {
 }
 
 struct LineCountTest : ::testing::Test {};
+
+TEST_F(LineCountTest, Avx512RequiresEveryInstructionSet) {
+  using line_match_internal::LineCountFeatures;
+  const LineCountFeatures all{.avx512f = true, .avx512bw = true, .popcnt = true};
+  EXPECT_THAT(all.SupportsAvx512LineCount(), IsTrue());
+  EXPECT_THAT((LineCountFeatures{.avx512bw = true, .popcnt = true}.SupportsAvx512LineCount()), IsFalse());
+  EXPECT_THAT((LineCountFeatures{.avx512f = true, .popcnt = true}.SupportsAvx512LineCount()), IsFalse());
+  EXPECT_THAT((LineCountFeatures{.avx512f = true, .avx512bw = true}.SupportsAvx512LineCount()), IsFalse());
+}
 
 TEST_F(LineCountTest, CountsUnalignedBlocksAndTailsLikeTheLineVisitor) {
   std::string text(260, 'x');

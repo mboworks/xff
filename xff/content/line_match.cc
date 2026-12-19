@@ -265,8 +265,11 @@ std::size_t CountNewlines(std::string_view text) {
 std::size_t CountLines(std::string_view content) {
   const std::size_t last = !content.empty() && content.back() != '\n' ? 1 : 0;
 #if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
-  if (content.size() >= 64 && __builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw")
-      && __builtin_cpu_supports("popcnt")) {
+  if (content.size() >= 64 && line_match_internal::LineCountFeatures{
+      .avx512f = __builtin_cpu_supports("avx512f"),
+      .avx512bw = __builtin_cpu_supports("avx512bw"),
+      .popcnt = __builtin_cpu_supports("popcnt"),
+  }.SupportsAvx512LineCount()) {
     return CountNewlinesAvx512(content) + last;
   }
 #endif

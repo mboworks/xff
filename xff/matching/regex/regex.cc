@@ -152,7 +152,8 @@ class EreBackend final : public RegexBackend {
 
   std::optional<std::pair<std::size_t, std::size_t>> FindFirst(std::string_view text, std::size_t start)
       const override {
-    if (start > text.size() || ContainsNul(text)) {
+    // Matcher::FindFirst already checks that start is within the subject.
+    if (ContainsNul(text)) {
       return std::nullopt;
     }
     const std::string input(text);
