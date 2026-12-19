@@ -21,10 +21,15 @@
 
 #include "xff/matching/regex/regex.h"
 
+#if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
+# include <immintrin.h>
+#endif
+
 #include <fnmatch.h>
 #include <regex.h>
 
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -270,6 +275,48 @@ class EreBackend final : public RegexBackend {
   bool compiled_ok_ = false;
 };
 
+#if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
+// XFF_UNSTABLE_COVERAGE_START: only some hosted runners expose AVX-512F and AVX-512BW.
+// Filter 64 possible start positions at once. Both loads stay inside text,
+// including the last possible end byte. Check survivors in left-to-right order.
+[[gnu::target("avx512f,avx512bw")]] std::size_t FindLiteralWide(
+    std::string_view text,
+    std::string_view needle,
+    std::size_t start) {
+  const auto first = _mm512_set1_epi8(needle.front());
+  const auto last = _mm512_set1_epi8(needle.back());
+  while (start < text.size() && text.size() - start >= needle.size() + 63) {
+    const auto heads = _mm512_loadu_si512(text.data() + start);
+    const auto tails = _mm512_loadu_si512(text.data() + start + needle.size() - 1);
+    auto mask = _mm512_cmpeq_epi8_mask(heads, first) & _mm512_cmpeq_epi8_mask(tails, last);
+    while (mask != 0) {
+      const auto pos = start + static_cast<std::size_t>(std::countr_zero(mask));
+      if (text.substr(pos, needle.size()) == needle) {
+        return pos;
+      }
+      mask &= mask - 1;
+    }
+    start += 64;
+  }
+  return text.find(needle, start);
+}
+
+// XFF_UNSTABLE_COVERAGE_STOP
+#endif
+
+std::size_t FindLiteral(std::string_view text, std::string_view needle, std::size_t start) {
+#if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
+  if (text.size() >= 128 && needle.size() >= 2) {
+    // XFF_UNSTABLE_COVERAGE_START: the runner determines the available instruction set.
+    if (__builtin_cpu_supports("avx512f") && __builtin_cpu_supports("avx512bw")) {
+      return FindLiteralWide(text, needle, start);
+    }
+    // XFF_UNSTABLE_COVERAGE_STOP
+  }
+#endif
+  return text.find(needle, start);
+}
+
 // The kExact grammar: a literal string match, no metacharacters. A core engine (always linked, no
 // dependency), so --regextype=EXACT is always available. FullMatch is equality, PartialMatch a
 // substring test, FindFirst the first occurrence, Rewrite a literal find/replace (no
@@ -286,7 +333,9 @@ class ExactBackend final : public RegexBackend {
     return case_insensitive_ ? absl::EqualsIgnoreCase(text, pattern_) : text == pattern_;
   }
 
-  bool PartialMatch(std::string_view text) const override { return FindFirst(text, 0).has_value(); }
+  bool PartialMatch(std::string_view text) const override {
+    return case_insensitive_ ? FindFirst(text, 0).has_value() : FindLiteral(text, needle_, 0) != std::string_view::npos;
+  }
 
   std::optional<std::pair<std::size_t, std::size_t>> FindFirst(std::string_view text, std::size_t start)
       const override {
@@ -296,7 +345,7 @@ class ExactBackend final : public RegexBackend {
     // ASCII case-folding preserves byte positions, so the offset found in the lowered copy maps back
     // to `text` unchanged (the reported length is the pattern's).
     const std::size_t pos =
-        case_insensitive_ ? absl::AsciiStrToLower(text).find(needle_, start) : text.find(needle_, start);
+        case_insensitive_ ? absl::AsciiStrToLower(text).find(needle_, start) : FindLiteral(text, needle_, start);
     if (pos == std::string::npos) {
       return std::nullopt;
     }

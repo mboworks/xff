@@ -71,25 +71,35 @@ void ForEachLine(std::string_view content, absl::FunctionRef<void(std::size_t, s
 }  // namespace
 
 namespace {
+#if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
+bool UseWideLineScan() {
+  return line_match_internal::LineCountFeatures{
+      .avx512f = __builtin_cpu_supports("avx512f"),
+      .avx512bw = __builtin_cpu_supports("avx512bw"),
+      .popcnt = __builtin_cpu_supports("popcnt"),
+  }
+      .SupportsAvx512LineCount();
+}
+#endif
+
 class StreamLines final {
  public:
   explicit StreamLines(absl::FunctionRef<bool(std::size_t, std::string_view)> visit) : visit_(visit) {}
 
   void Append(std::string_view block) {
+#if defined(XFF_STATIC_MUSL) && defined(__x86_64__) && defined(__clang__)
+    if (active_ && block.size() >= 64 && UseWideLineScan()) {
+      AppendWide(block);
+      return;
+    }
+#endif
     while (active_ && !block.empty()) {
       const auto end = block.find('\n');
       if (end == std::string_view::npos) {
         pending_.append(block);
         return;
       }
-      const auto part = block.substr(0, end);
-      if (pending_.empty()) {
-        Emit(part);
-      } else {
-        pending_.append(part);
-        Emit(pending_);
-        pending_.clear();
-      }
+      CompleteLine(block.substr(0, end));
       block.remove_prefix(end + 1);
     }
   }
@@ -103,6 +113,41 @@ class StreamLines final {
   void Discard() { pending_.clear(); }
 
  private:
+  void CompleteLine(std::string_view part) {
+    if (pending_.empty()) {
+      Emit(part);
+    } else {
+      pending_.append(part);
+      Emit(pending_);
+      pending_.clear();
+    }
+  }
+
+#if defined(XFF_STATIC_MUSL) && defined(__x86_64__) && defined(__clang__)
+  // Musl's memchr scans one word at a time. Consume all line boundaries in
+  // a vector before loading the next. The masked tail never reads padding.
+  [[gnu::target("avx512f,avx512bw,popcnt")]] void AppendWide(std::string_view block) {
+    const auto newline = _mm512_set1_epi8('\n');
+    std::size_t start = 0;
+    for (std::size_t pos = 0; pos < block.size(); pos += 64) {
+      const auto remaining = block.size() - pos;
+      const auto bytes = remaining >= 64 ? _mm512_loadu_si512(block.data() + pos)
+                                         : _mm512_maskz_loadu_epi8((1ULL << remaining) - 1, block.data() + pos);
+      auto mask = _mm512_cmpeq_epi8_mask(bytes, newline);
+      while (mask != 0) {
+        const auto end = pos + static_cast<std::size_t>(std::countr_zero(mask));
+        CompleteLine(block.substr(start, end - start));
+        if (!active_) {
+          return;
+        }
+        start = end + 1;
+        mask &= mask - 1;
+      }
+    }
+    pending_.append(block.substr(start));
+  }
+#endif
+
   void Emit(std::string_view text) {
     if (text.ends_with('\r')) {
       text.remove_suffix(1);
@@ -268,11 +313,7 @@ std::size_t CountNewlines(std::string_view text) {
 std::size_t CountLines(std::string_view content) {
   const std::size_t last = !content.empty() && content.back() != '\n' ? 1 : 0;
 #if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
-  if (content.size() >= 64 && line_match_internal::LineCountFeatures{
-      .avx512f = __builtin_cpu_supports("avx512f"),
-      .avx512bw = __builtin_cpu_supports("avx512bw"),
-      .popcnt = __builtin_cpu_supports("popcnt"),
-  }.SupportsAvx512LineCount()) {
+  if (content.size() >= 64 && UseWideLineScan()) {
     // XFF_UNSTABLE_COVERAGE_START: the dispatch check runs everywhere, this call requires AVX-512.
     return CountNewlinesAvx512(content) + last;
   }

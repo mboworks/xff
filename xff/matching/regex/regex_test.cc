@@ -16,6 +16,8 @@
 #include "xff/matching/regex/regex.h"
 
 #include <array>
+#include <cstddef>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -306,6 +308,32 @@ TEST_F(RegexTest, ExactGrammarCaseInsensitiveFoldsAsciiCase) {
   EXPECT_THAT(folded.FindFirst("see README now"), Optional(Pair(Eq(4U), Eq(6U))));  // span in the original text
   ASSERT_OK_AND_ASSIGN(const Matcher exact, Matcher::Compile("Readme", /*case_insensitive=*/false, Grammar::kExact));
   EXPECT_THAT(exact.FullMatch("README"), IsFalse());
+}
+
+TEST_F(RegexTest, ExactOffsetsAgreeWithStringFindAcrossVectorBoundaries) {
+  for (const auto needle : std::to_array<std::string_view>({"x", "xy", "x12x", "xxxyxxx"})) {
+    SCOPED_TRACE(needle);
+    ASSERT_OK_AND_ASSIGN(const Matcher matcher, Matcher::Compile(needle, false, Grammar::kExact));
+    for (std::size_t offset = 0; offset < 192; ++offset) {
+      SCOPED_TRACE(offset);
+      // The repeated bytes give lots of false positives at both ends of a candidate.
+      std::string text(offset, 'x');
+      text.append(needle);
+      text.append(127, 'x');
+      text.append(needle);
+      EXPECT_THAT(matcher.PartialMatch(text), IsTrue());
+      const std::array starts{0UZ, 1UZ, offset, offset + 1, text.size() - needle.size(), text.size(), text.size() + 1};
+      for (const auto start : starts) {
+        const auto pos = text.find(needle, start);
+        if (pos == std::string::npos) {
+          EXPECT_THAT(matcher.FindFirst(text, start), Eq(std::nullopt));
+        } else {
+          EXPECT_THAT(matcher.FindFirst(text, start), Optional(Pair(pos, needle.size())));
+        }
+      }
+    }
+    EXPECT_THAT(matcher.PartialMatch(std::string(259, 'z')), IsFalse());
+  }
 }
 
 TEST_F(RegexTest, ExactGrammarCapturesTheWholeLiteralMatch) {
