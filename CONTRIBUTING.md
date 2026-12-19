@@ -293,6 +293,27 @@ CPU or memory contention can reduce mutation throughput even when parallel wall 
 
 ## Release-artifact smoke checks
 
+Run `tools/build_release.sh PROFILE 0.0.0` from the repository root to build the lean and
+full executables together, stage both distributions under `dist/`, and check each one.
+Use `portable` or `optimized` on Linux x86-64 and `macos` on Apple Silicon.
+
+- `--config=linux_portable` selects x86-64-v2, static musl, mimalloc and an 8 MiB
+  thread stack request. The LLVM feature override pins the
+  [musl SDK](https://github.com/holepunchto/musl-sysroot/tree/v0.1.2) by digest.
+  Clang compiles against its Linux headers and libc++ and links its static runtime
+  libraries with compiler-rt. The static binary cannot load libfuse3. Archive access
+  and extraction remain available with `xff_full`.
+- `--config=linux_optimized` targets x86-64-v3 with the system allocator. Release and PR
+  builds use Ubuntu 24.04. The smoke check rejects glibc requirements above 2.39
+  and unexpected dynamic dependencies.
+- Both Linux profiles use `-O3` and ThinLTO. Clang compiles a separate AVX-512
+  byte comparison loop for counting newlines. Baseline code checks CPU support at
+  runtime, including on static musl where ELF indirect functions are unavailable.
+- macOS keeps the native arm64 `--config=clang_release` settings and libSystem.
+
+See the [profile measurements](docs/benchmark-allocators.md#linux-release-profiles)
+for the CPU and allocator decisions. The three builds use no PGO profiles.
+
 The default Linux/macOS jobs and tag builds run `tools/release_smoke.py` against both
 stripped executables after staging. The disposable corpus checks the exact stamped version,
 help, JSONL/CSV/NUL filename round trips, escaped plain/TSV record boundaries, named INI

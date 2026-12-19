@@ -76,12 +76,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir generated
+          # Older tags only have the unqualified Linux pair. Select exactly
+          # one known full binary from the published inventory before verification.
+          asset="$(jq -er '[.assets[].name | select(. == "xff_full-linux-x86_64"
+            or test("^xff_full-linux-x86_64-v[23]-portable$"))]
+            | if length == 1 then .[0] else error("missing or ambiguous Linux reference binary") end' release.json)"
           gh release download "${RELEASE_TAG}" --repo "${GITHUB_REPOSITORY}" \
-            --pattern xff_full-linux-x86_64 --dir generated
-          gh attestation verify generated/xff_full-linux-x86_64 --repo "${GITHUB_REPOSITORY}"
-          chmod +x generated/xff_full-linux-x86_64
+            --pattern "${asset}" --dir generated
+          gh attestation verify "generated/${asset}" --repo "${GITHUB_REPOSITORY}"
+          chmod +x "generated/${asset}"
           # Use the generator from the trusted release tag: its flags match that immutable binary.
-          bash release/tools/generate_reference.sh generated/xff_full-linux-x86_64 \
+          bash release/tools/generate_reference.sh "generated/${asset}" \
             generated/XFF.md generated/XFF.html
           test "$(head -n 1 generated/XFF.html)" = '<!doctype html>'
       - name: Restore retained Pages tree

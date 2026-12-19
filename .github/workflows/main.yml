@@ -162,30 +162,13 @@ jobs:
             bazel-testlogs/xff/engine/expression_allocations_test/test.log
           retention-days: 7
           if-no-files-found: error
-      # Unit tests and their isolated CLI helpers link natively. Rebuild only the two
-      # shipping entry points with ThinLTO, then smoke-test their staged release copies.
-      # Linux reuses fat-object compilation; Mach-O requires separate IR compilation.
+      # Each default runner qualifies the pair built on that OS for tags.
+      # Ubuntu 24.04 keeps the optimized build within the glibc 2.39 baseline.
       - name: Stage and smoke-test release artifacts
         if: matrix.config.name == 'default'
-        run: |
-          set -euo pipefail
-          command -v zstd
-          bazel build --config=clang_release --config=xff_docs //xff/cli:xff //xff/cli:xff_full \
-            --disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo"
-          case "${RUNNER_OS}" in
-            Linux) platform=linux ;;
-            macOS) platform=macos ;;
-            *) echo "unsupported runner OS: ${RUNNER_OS}" >&2; exit 2 ;;
-          esac
-          arch="$(uname -m)"
-          lean="$(bazel cquery 'config(//xff/cli:xff, target)' --config=clang_release --config=xff_docs \
-            --output=starlark --starlark:expr='target.files_to_run.executable.path')"
-          full="$(bazel cquery 'config(//xff/cli:xff_full, target)' --config=clang_release --config=xff_docs \
-            --output=starlark --starlark:expr='target.files_to_run.executable.path')"
-          tools/stage_release_artifacts.sh "${platform}" "${arch}" "${lean}" "${full}" dist
-          python3 tools/release_smoke.py "dist/xff-${platform}-${arch}" --expected-version="0.0.0"
-          python3 tools/release_smoke.py "dist/xff_full-${platform}-${arch}" --expected-version="0.0.0"
-          ls -lh dist/*
+        env:
+          PROFILE: ${{ matrix.os == 'ubuntu-24.04' && 'optimized' || matrix.os == 'ubuntu-latest' && 'portable' || 'macos' }}
+        run: tools/build_release.sh "${PROFILE}" 0.0.0
       - name: Upload release candidates
         if: matrix.config.name == 'default' && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v7
@@ -814,6 +797,64 @@ jobs:
             benchmark-build.tar
             benchmark-plan.json
           retention-days: 3
+          if-no-files-found: error
+
+  # Compare both Linux artifacts on the same CPU and retain native Mac results.
+  # The separate lean and historical benchmark contracts remain comparable.
+  benchmark-release:
+    name: Full release measurements (${{ matrix.platform }})
+    if: github.event_name == 'pull_request'
+    needs: [test, benchmark-build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            artifacts: release-candidate-ubuntu-*
+          - os: macos-latest
+            platform: macos
+            artifacts: release-candidate-macos-latest
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/download-artifact@v8
+        with:
+          name: benchmark-build-${{ matrix.platform }}
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ matrix.artifacts }}
+          path: candidates
+          merge-multiple: true
+      - name: Measure staged full binaries with the frozen launcher
+        run: |
+          set -euo pipefail
+          tar -xf benchmark-build.tar benchmark-resource-launcher
+          if [[ "${RUNNER_OS}" == Linux ]]; then
+            binaries=(candidates/xff_full-linux-x86_64-v2-portable candidates/xff_full-linux-x86_64-v3-optimized)
+          else
+            binaries=(candidates/xff_full-macos-arm64)
+          fi
+          chmod +x "${binaries[@]}"
+          python3 tools/benchmark_release.py --ci --output release-measurements \
+            --launcher ./benchmark-resource-launcher "${binaries[@]}"
+          jq '{platform, reference, cells, startup_ms, ratios}' release-measurements/summary.json \
+            | sed 's/^/    /' >>"${GITHUB_STEP_SUMMARY}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-measurements-${{ matrix.platform }}
+          path: |
+            release-measurements/summary.json
+            release-measurements/samples.jsonl.gz
+          retention-days: 14
           if-no-files-found: error
 
   benchmark-expression:

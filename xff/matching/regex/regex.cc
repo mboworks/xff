@@ -152,16 +152,26 @@ class EreBackend final : public RegexBackend {
 
   std::optional<std::pair<std::size_t, std::size_t>> FindFirst(std::string_view text, std::size_t start)
       const override {
-    if (ContainsNul(text)) {
+    if (start > text.size() || ContainsNul(text)) {
       return std::nullopt;
     }
     const std::string input(text);
+    const int flags = start == 0 ? 0 : REG_NOTBOL;
+#ifdef REG_STARTEND
     regmatch_t match{.rm_so = static_cast<regoff_t>(start), .rm_eo = static_cast<regoff_t>(text.size())};
-    if (start > text.size()
-        || regexec(&compiled_, input.c_str(), 1, &match, REG_STARTEND | (start == 0 ? 0 : REG_NOTBOL)) != 0) {
+    if (regexec(&compiled_, input.c_str(), 1, &match, REG_STARTEND | flags) != 0) {
       return std::nullopt;
     }
-    return std::make_pair(static_cast<std::size_t>(match.rm_so), static_cast<std::size_t>(match.rm_eo - match.rm_so));
+    const auto begin = static_cast<std::size_t>(match.rm_so);
+#else
+    // POSIX regexec on musl reports offsets relative to the supplied suffix.
+    regmatch_t match{};
+    if (regexec(&compiled_, SuffixCString(input, start), 1, &match, flags) != 0) {
+      return std::nullopt;
+    }
+    const std::size_t begin = start + static_cast<std::size_t>(match.rm_so);
+#endif
+    return std::make_pair(begin, static_cast<std::size_t>(match.rm_eo - match.rm_so));
   }
 
   std::optional<std::vector<std::string>> FullMatchCaptures(std::string_view text) const override {

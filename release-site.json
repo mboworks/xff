@@ -54,6 +54,7 @@
     "docs/archive-safety-recipes.md": "docs/archive-safety-recipes.html",
     "docs/benchmark-history.md": "docs/benchmark-history.html",
     "docs/benchmark-comparisons.md": "docs/benchmark-comparisons.html",
+    "docs/benchmark-allocators.md": "docs/benchmark-allocators.html",
     "docs/benchmark-backfill.md": "docs/benchmark-backfill.html",
     "docs/benchmark-correctness-audit.md": "docs/benchmark-correctness-audit.html",
     "docs/native-profiling.md": "docs/native-profiling.html",
@@ -191,6 +192,8 @@
     }
   ],
   "files": {
+    "docs/benchmarks/allocators-20261218.json": "docs/benchmarks/allocators-20261218.json",
+    "docs/benchmarks/release-profiles-20261219.json": "docs/benchmarks/release-profiles-20261219.json",
     "docs/benchmarks/extended-history-continuous-qualification-20261109.json": "docs/benchmarks/extended-history-continuous-qualification-20261109.json",
     "docs/benchmarks/transactional-rg-records-20261107.json.gz": "docs/benchmarks/transactional-rg-records-20261107.json.gz",
     "docs/benchmarks/language-json-storage-20261107.json.gz": "docs/benchmarks/language-json-storage-20261107.json.gz",

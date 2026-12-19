@@ -65,6 +65,10 @@ cc_library(
         "license_text_generated.cc",
     ],
     hdrs = ["license.h"],
+    local_defines = select({
+        "//xff:mimalloc_selected": ["XFF_MIMALLOC"],
+        "//conditions:default": [],
+    }),
     visibility = ["//xff:__subpackages__"],
     deps = [
         ":bsd_3_clause_license_cc",
