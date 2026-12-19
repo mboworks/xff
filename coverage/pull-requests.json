@@ -1,9 +1,9 @@
 [
   {
     "number": 1186,
-    "state": "open",
-    "merged_at": null,
-    "merge_commit_sha": "9c355bf815098adafeae26568d2b7773ac0e9b7e"
+    "state": "closed",
+    "merged_at": "2026-12-19T18:25:24Z",
+    "merge_commit_sha": "b6448aaa501b89501c46217492639ebc67dabde8"
   },
   {
     "number": 1185,
