@@ -309,7 +309,9 @@ Use `portable` or `optimized` on Linux x86-64 and `macos` on Apple Silicon.
 - Both Linux profiles use `-O3` and ThinLTO. Clang compiles a separate AVX-512
   byte comparison loop for counting newlines. Baseline code checks CPU support at
   runtime, including on static musl where ELF indirect functions are unavailable.
-- macOS keeps the native arm64 `--config=clang_release` settings and libSystem.
+- macOS uses native arm64 `--config=clang_release` with libSystem, `-O2` and ThinLTO.
+  In the [Apple Silicon comparison](docs/benchmarks/macos-optimization-20261219.md),
+  `-O3` increased both binary sizes without a repeatable 1% speed gain.
 
 See the [profile measurements](docs/benchmark-allocators.md#linux-release-profiles)
 for the CPU and allocator decisions. The three builds use no PGO profiles.
