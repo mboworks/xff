@@ -249,6 +249,7 @@ std::size_t CountNewlines(std::string_view text) {
 #if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
 // Static musl has no ELF IFUNC resolver for target_clones. Keep the wide
 // instructions in a separate Clang target and dispatch from baseline code.
+// XFF_UNSTABLE_COVERAGE_START: only some hosted runners expose AVX-512F and AVX-512BW.
 [[gnu::target("avx512f,avx512bw,popcnt")]] std::size_t CountNewlinesAvx512(std::string_view text) {
   std::size_t count = 0;
   const auto newline = _mm512_set1_epi8('\n');
@@ -259,6 +260,8 @@ std::size_t CountNewlines(std::string_view text) {
   }
   return count + CountNewlines(text);
 }
+
+// XFF_UNSTABLE_COVERAGE_STOP
 #endif
 }  // namespace
 
@@ -270,8 +273,10 @@ std::size_t CountLines(std::string_view content) {
       .avx512bw = __builtin_cpu_supports("avx512bw"),
       .popcnt = __builtin_cpu_supports("popcnt"),
   }.SupportsAvx512LineCount()) {
+    // XFF_UNSTABLE_COVERAGE_START: the dispatch check runs everywhere, this call requires AVX-512.
     return CountNewlinesAvx512(content) + last;
   }
+  // XFF_UNSTABLE_COVERAGE_STOP
 #endif
   return CountNewlines(content) + last;
 }
