@@ -27,10 +27,12 @@ def check_linux_linkage(binary, profile):
     """Reject mislabeled, dynamically dependent or too-new Linux distributions."""
     elf = subprocess.check_output(
         ["readelf", "-WhldV", binary], text=True, env={**os.environ, "LC_ALL": "C"})
-    check("Advanced Micro Devices X86-64" in elf, "expected an x86-64 ELF executable")
+    machine = "AArch64" if profile == "arm64" else "Advanced Micro Devices X86-64"
+    check(re.search(rf"Machine:\s+{machine}\s*$", elf, re.MULTILINE), f"expected a {machine} ELF executable")
+    check("ELF64" in elf and "little endian" in elf, "expected a little-endian ELF64 executable")
     libraries = set(re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf))
     versions = [tuple(map(int, version.split("."))) for version in re.findall(r"GLIBC_([0-9.]+)", elf)]
-    if profile == "portable":
+    if profile in ("portable", "arm64"):
         check("INTERP" not in elf and not libraries and not versions, "portable binary must be static")
         stack = re.search(r"GNU_STACK\s+(?:0x\w+\s+){4}(0x\w+)", elf)
         check(stack and int(stack[1], 16) >= 8 * 1024 * 1024, "portable thread stack below 8 MiB")
@@ -100,7 +102,7 @@ def comparison_patch_smoke(run, root):
 
 
 def smoke(binary, expected_version, profile=None):
-    if profile in ("portable", "optimized"):
+    if profile in ("portable", "arm64", "optimized"):
         check_linux_linkage(binary, profile)
     binary = str(Path(binary).resolve(strict=True))
     with tempfile.TemporaryDirectory(prefix="xff-release-smoke-") as directory:
@@ -125,7 +127,7 @@ def smoke(binary, expected_version, profile=None):
             full = Path(binary).name.startswith("xff_full-")
             archive = re.search(r"^\s*archive\s+\[built into this binary\]", run("--help=extras"), re.MULTILINE)
             check(bool(archive) == full, "lean/full binary mismatch")
-            if profile == "portable":
+            if profile in ("portable", "arm64"):
                 check("Rich Felker" in run("--help=license=musl"), "missing musl attribution")
                 check("Daan Leijen" in run("--help=license=mimalloc"), "missing mimalloc attribution")
             # Cross a vector boundary and leave an unterminated line.
@@ -202,7 +204,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
     parser.add_argument("--expected-version", required=True)
-    parser.add_argument("--profile", choices=("portable", "optimized", "macos"))
+    parser.add_argument("--profile", choices=("portable", "arm64", "optimized", "macos"))
     args = parser.parse_args()
     smoke(args.binary, args.expected_version, args.profile)
 

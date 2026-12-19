@@ -84,14 +84,17 @@ executable has a matching `.tar.zst` with that executable and its separate debug
 The commands below install both binaries and their manual pages. Put `${HOME}/.local/bin`
 on your `PATH`.
 
-### Linux x86-64
+### Linux
 
-- **Portable** (`linux-x86_64-v2-portable`) requires x86-64-v2 and runs without an
-  installed libc. The static musl build cannot load FUSE for mounting.
-- **Optimized** (`linux-x86_64-v3-optimized`) requires x86-64-v3 and glibc 2.39 or
+- **ARM64 portable** (`linux-arm64-portable`) runs on little-endian Armv8-A Linux
+  without an installed libc. Both portable builds use static musl and cannot load FUSE.
+
+- **x86-64 portable** (`linux-x86_64-v2-portable`) requires x86-64-v2 and runs without an
+  installed libc.
+- **x86-64 optimized** (`linux-x86_64-v3-optimized`) requires x86-64-v3 and glibc 2.39 or
   newer. Choose this for mounting with libfuse3. Neither build requires AVX-512.
 
-This Bash snippet selects optimized when the glibc loader confirms v3 support.
+On ARM64 the installer selects portable. On x86-64 it selects optimized when the glibc loader confirms v3 support.
 Otherwise it checks for v2 and selects portable.
 
 ```bash
@@ -100,25 +103,35 @@ set -eu
 EOF
 printf '%s\n' XFF_VERSION="${TAG}"
 cat <<'EOF'
-test "$(uname -sm)" = "Linux x86_64"
-glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
-if printf '%s\n' "${glibc}" | awk -F '[ .]' '
-  /^glibc [0-9]+\.[0-9]+$/ && ($2>2 || ($2==2 && $3>=39)) {ok=1}
-  END {exit !ok}' \
-  && LC_ALL=C /lib64/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q 'x86-64-v3 (supported'; then
-  target=linux-x86_64-v3-optimized
-elif awk '/^flags[ \t]*:/ {
-  seen=1
-  for (i=1;i<=NF;i++) flags[$i]=1
-  n=split("cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3", required)
-  for (i=1;i<=n;i++) if (!flags[required[i]]) bad=1
-  delete flags
-} END {exit !seen || bad}' /proc/cpuinfo; then
-  target=linux-x86_64-v2-portable
-else
-  echo "Cannot confirm x86-64-v2 support. Build xff from source." >&2
-  exit 1
-fi
+case "$(uname -sm)" in
+  "Linux aarch64"|"Linux arm64")
+    target=linux-arm64-portable
+    ;;
+  "Linux x86_64")
+    glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
+    if printf '%s\n' "${glibc}" | awk -F '[ .]' '
+      /^glibc [0-9]+\.[0-9]+$/ && ($2>2 || ($2==2 && $3>=39)) {ok=1}
+      END {exit !ok}' \
+      && LC_ALL=C /lib64/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q 'x86-64-v3 (supported'; then
+      target=linux-x86_64-v3-optimized
+    elif awk '/^flags[ \t]*:/ {
+      seen=1
+      for (i=1;i<=NF;i++) flags[$i]=1
+      n=split("cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3", required)
+      for (i=1;i<=n;i++) if (!flags[required[i]]) bad=1
+      delete flags
+    } END {exit !seen || bad}' /proc/cpuinfo; then
+      target=linux-x86_64-v2-portable
+    else
+      echo "Cannot confirm x86-64-v2 support. Build xff from source." >&2
+      exit 1
+    fi
+    ;;
+  *)
+    echo "Unsupported Linux architecture or operating system. Build xff from source." >&2
+    exit 1
+    ;;
+esac
 XFF_PATH_BIN="${HOME}/.local/bin"
 XFF_PATH_MAN="${HOME}/.local/share/man/man1"
 XFF_PATH_TEMP="$(mktemp -d "${TMPDIR:-/tmp}/xff-install.XXXXXX")"

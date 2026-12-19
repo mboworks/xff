@@ -23,7 +23,8 @@ def compatibility(record):
     contract.pop('batch', None)
     if not benchmark_records.is_local(record):
         platform = benchmark_records.platform_key(record)
-        runner = {'linux': 'ubuntu-latest', 'linux_portable': 'ubuntu-latest', 'macos': 'macos-latest'}.get(platform)
+        runner = {'linux': 'ubuntu-latest', 'linux_portable': 'ubuntu-latest',
+                  'linux_arm64': 'ubuntu-24.04-arm', 'macos': 'macos-latest'}.get(platform)
         # Ordinary CI and its replacement campaign use the same hosted runner class
         # under different names. Keep every actual machine/workload constraint.
         if runner and contract.get('runner_class') == 'github-hosted ' + runner:

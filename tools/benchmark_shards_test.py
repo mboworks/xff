@@ -312,7 +312,7 @@ class BenchmarkShardsTest(unittest.TestCase):
         values = records(count=5, partition='samples', repetitions=15, keep=15, adaptive=True)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for platform, count in [('linux', 3), ('linux_portable', 2)]:
+            for platform, count in [('linux', 3), ('linux_portable', 2), ('linux_arm64', 3)]:
                 for index in range(count):
                     path = root / f'benchmark-shard-{platform}-{index}'
                     path.mkdir()
@@ -321,6 +321,7 @@ class BenchmarkShardsTest(unittest.TestCase):
             decisions = shards.adaptive_decisions(candidates, 'initial')
             self.assertFalse(decisions['linux'])
             self.assertTrue(decisions['linux_portable'])
+            self.assertFalse(decisions['linux_arm64'])
 
     def test_adaptive_candidates_stop_at_agreement_and_escalate_only_when_needed(self):
         def candidates(counts):

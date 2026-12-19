@@ -15,7 +15,7 @@ Manual dispatch can run this comparison on a branch. Those results stay in Actio
 Release tags link to the measured commit. The tag job builds the version-stamped
 distributions separately using the same staging script.
 
-Each merged revision stages and smoke-tests three release pairs with
+Each merged revision stages and smoke-tests four release pairs with
 `tools/build_release.sh`. The 3D viewer uses the stripped `xff` for core workloads and
 the matching `xff_full` for extended workloads.
 
@@ -23,11 +23,14 @@ the matching `xff_full` for extended workloads.
   (v3, Ubuntu 24.04, `-O3`).
 - **Linux portable** has its own `linux_portable` history for static musl
   (v2, mimalloc, `-O3`).
+- **Linux ARM64** records `linux-arm64-portable` on native `ubuntu-24.04-arm`
+  runners in a separate `linux_arm64` series for both core and extended workloads
+  (Armv8-A, mimalloc, `-O2`).
 - **macOS** continues the native ARM64 history (libSystem, `-O2`).
 
-All three use ThinLTO. The reports identify the release target and executable
+All four use ThinLTO. The reports identify the release target and executable
 SHA-256. PR previews use the staged optimized Linux and native macOS candidates.
-The separate PR comparison runs both Linux full builds together with optimized
+The separate PR comparison runs both x86-64 Linux full builds together with optimized
 as the reference, and measures the macOS full build on Apple Silicon.
 
 The build job retains the pair, its manifest and link evidence for 30 days.

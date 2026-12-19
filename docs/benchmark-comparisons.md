@@ -323,8 +323,9 @@ process trees are outside this accounting contract.
 ## Running and publication
 
 Use the stripped `xff` from the [staged release pair](benchmark-history.md#what-is-compared).
-The Linux PR baseline uses the optimized glibc profile. Portable musl results
-have their own post-merge series and cannot supply that baseline. Build accounting helpers and
+The Linux PR baseline uses the optimized x86-64 glibc profile. The portable musl
+builds for x86-64 and ARM64 each have a separate post-merge series. Neither
+supplies the optimized baseline. Build accounting helpers and
 dedicated C++ microbenchmarks with `--config=clang_opt` so they use optimized native links; their
 results describe those experiments rather than production whole-program optimization. The driver
 is also available as `//tools:benchmark_compare`.

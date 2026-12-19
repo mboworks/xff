@@ -4,7 +4,7 @@ name: Measure benchmark candidate shard
 description: Run one complete three-round benchmark candidate and upload its report
 inputs:
   platform:
-    description: Measurement platform (linux, linux_portable or macos)
+    description: Measurement platform (linux, linux_portable, linux_arm64 or macos)
     required: true
   runner:
     description: GitHub runner label
