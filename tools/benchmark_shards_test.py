@@ -308,6 +308,20 @@ class BenchmarkShardsTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     shards.assigned_fixtures(plan, 0)
 
+    def test_portable_candidates_vote_separately_from_default_linux(self):
+        values = records(count=5, partition='samples', repetitions=15, keep=15, adaptive=True)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for platform, count in [('linux', 3), ('linux_portable', 2)]:
+                for index in range(count):
+                    path = root / f'benchmark-shard-{platform}-{index}'
+                    path.mkdir()
+                    (path / 'benchmark-shard.json').write_text(json.dumps(values[index]))
+            candidates = shards.adaptive_candidate_records(root)
+            decisions = shards.adaptive_decisions(candidates, 'initial')
+            self.assertFalse(decisions['linux'])
+            self.assertTrue(decisions['linux_portable'])
+
     def test_adaptive_candidates_stop_at_agreement_and_escalate_only_when_needed(self):
         def candidates(counts):
             result = {'linux': {}, 'macos': {}}

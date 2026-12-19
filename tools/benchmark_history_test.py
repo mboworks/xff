@@ -181,6 +181,10 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertIn("&lt;fzf&gt;", history.render_report(value))
         with tempfile.TemporaryDirectory() as directory:
             history.retain(Path(directory), value, source())
+            comparison["contract"]["release_profile"] = "linux-x86_64-v2-portable"
+            with self.assertRaisesRegex(ValueError, "profile"):
+                history.retain(Path(directory), dict(value, platform="linux"), source(2))
+            history.retain(Path(directory), dict(value, platform="linux_portable"), source(2))
             comparison["tools"]["xff"]["sha256"] = "different"
             with self.assertRaisesRegex(ValueError, "head binary"):
                 history.retain(Path(directory), value, source(2))
@@ -196,16 +200,18 @@ class BenchmarkHistoryTest(unittest.TestCase):
         measure = repository_file(".github/workflows/benchmarks.yml").read_text()
         shard_action = repository_file(".github/actions/benchmark-measure/action.yml").read_text()
         publish = repository_file(".github/workflows/benchmark_pages.yml").read_text()
-        self.assertIn("permissions:\n  contents: read", measure)
+        self.assertIn("permissions:\n  actions: read\n  contents: read", measure)
         self.assertIn("persist-credentials: false", measure)
         self.assertNotIn("pull_request:", measure)
         self.assertNotIn("tags:", measure)
         self.assertIn("branches: [main]", measure)
         self.assertIn("workflow_dispatch: {}", measure)
         self.assertIn('base_sha="$(git rev-parse HEAD^1)"', measure)
-        self.assertIn("--config=clang_release", measure)
+        self.assertIn("tools/benchmark_release_pair.py", measure)
+        self.assertIn("platform: [linux, linux_portable, macos]", measure)
+        self.assertIn("--release-profile=", shard_action)
         self.assertIn("target.files_to_run.executable.path", measure)
-        self.assertIn("namespace: default", measure)
+        self.assertIn("'default-ubuntu24' || 'default'", measure)
         self.assertNotIn("bazel-cache-save", measure)
         self.assertIn("group: benchmark-publication-latest-${{ github.ref }}\n  queue: single\n  cancel-in-progress: false", publish)
         self.assertIn("group: coverage-pages\n      queue: max\n      cancel-in-progress: false", publish)
@@ -317,7 +323,13 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertIn('"${RUNNER_TEMP}/expression_benchmark"', expression)
         self.assertIn('"${RUNNER_TEMP}/expression_run_benchmark"', expression)
         self.assertIn('  benchmark-measure:\n    name:', workflow)
-        self.assertIn('        benchmark-expression,', workflow.split('  done:\n', 1)[1])
+
+    def test_merge_gate_includes_every_workflow_job(self):
+        jobs = repository_file('.github/workflows/main.yml').read_text().split('\njobs:\n', 1)[1]
+        declared = set(re.findall(r'(?m)^  ([\w-]+):$', jobs)) - {'done'}
+        gate = jobs.split('\n  done:\n', 1)[1].split('    needs:', 1)[1].split(']', 1)[0]
+        self.assertIn('benchmark-release', declared)
+        self.assertCountEqual(re.findall(r'[\w-]+', gate), declared)
 
     def test_pr_and_main_measurements_use_the_same_runner_identity(self):
         main = repository_file(".github/workflows/benchmarks.yml").read_text()
@@ -339,13 +351,15 @@ class BenchmarkHistoryTest(unittest.TestCase):
                               "--config=clang_opt", source)
                 self.assertIn('cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"', source)
                 self.assertIn('tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" '
-                              'benchmark-head benchmark-resource-launcher', source)
+                              'benchmark-head release-profile', source)
+                self.assertIn('benchmark-resource-launcher expression_benchmark', source)
                 # A Python driver's data dependency can use a transitioned configuration.
                 # Build the exact target configuration queried and copied below.
                 head_build = source.split('bazel build ', 1)[1].split('\n', 1)[0].split()
                 self.assertIn('//tools:process_resources_native', head_build)
                 self.assertIn('--config=clang_opt', head_build)
-                self.assertIn('bazel build //xff/cli:xff --config=clang_release', source)
+                self.assertNotIn('bazel build //xff/cli:xff', source)
+                self.assertIn('Freeze staged benchmark CLI', source)
                 self.assertLess(source.index('bazel build '),
                                 source.index('bazel cquery '))
         action = repository_file('.github/actions/benchmark-measure/action.yml').read_text()
@@ -395,7 +409,7 @@ class BenchmarkHistoryTest(unittest.TestCase):
                     block = source.split('      - name: ' + name + '\n', 1)[1].split('\n      - ', 1)[0]
                     return textwrap.dedent(block.split('        run: |\n', 1)[1])
                 helper_name = 'Build benchmark helpers (optimized, no LTO)'
-                production_name = 'Build production benchmark CLI (ThinLTO)'
+                production_name = 'Freeze staged benchmark CLI'
                 self.assertLess(source.index(helper_name), source.index(production_name))
                 environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ['PATH'],
                                    RUNNER_TEMP=str(root), GITHUB_ENV=str(root / 'github-env'))
@@ -405,9 +419,26 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 self.assertEqual(launcher.read_text(), 'native //tools:process_resources_native')
                 # A later configuration switch can change bazel-bin or overwrite original artifacts.
                 (root / 'configured-output/native/tools/process_resources_native').write_text('overwritten')
+                profile = 'linux-x86_64-v3-optimized'
+                environment.update(PROFILE=profile, BENCHMARK_HEAD='head', BENCHMARK_BASE='base')
+                if workflow == 'main.yml':
+                    (root / 'candidates').mkdir()
+                    staged = root / 'candidates' / ('xff-' + profile)
+                else:
+                    pair = root / 'extended-build'
+                    for role in ('head', 'base'):
+                        (pair / 'binaries' / role).mkdir(parents=True)
+                        (pair / (role + '-profile')).write_text(profile)
+                    (pair / 'binaries/base/xff').write_text('parent')
+                    staged = pair / 'binaries/head/xff'
+                staged.write_text('production //xff/cli:xff')
                 subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', step(production_name)], cwd=root,
                                env=environment, check=True, capture_output=True, text=True)
+                self.assertEqual((root / 'release-profile').read_text().strip(), profile)
+                if workflow == 'benchmarks.yml':
+                    self.assertEqual((root / 'benchmark-base-bin').read_text(), 'parent')
                 frozen = root / 'benchmark-head'
+                self.assertTrue(os.access(frozen, os.X_OK))
                 self.assertEqual(frozen.read_text(), 'production //xff/cli:xff')
                 subprocess.run([str(bazel), 'build', '//xff/cli:xff', '--config=clang_opt'],
                                cwd=root, env=environment, check=True, capture_output=True, text=True)
@@ -662,10 +693,10 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertEqual(history.recorded_platform({'contract': {'platform': 'macOS-26.6-arm64'}}), 'macos')
         self.assertEqual(history.recorded_platform({'contract': {}}), '')
 
-    def test_platform_reports_coexist_and_release_lists_both(self):
+    def test_platform_reports_coexist_and_release_lists_all_profiles(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for platform_key in ('linux', 'macos'):
+            for platform_key in ('linux', 'linux_portable', 'macos'):
                 value = dict(record(), platform=platform_key)
                 history.retain(root, value, source(2, event='push'))
                 self.assertTrue((root / 'runs/2/1' / platform_key / 'report.json').is_file())
@@ -676,6 +707,7 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 history.reference_pages(root, [], root)
             page = (root / 'tag/1.0.0/index.html').read_text()
             self.assertIn('../../runs/2/1/linux/', page)
+            self.assertIn('../../runs/2/1/linux_portable/', page)
             self.assertIn('../../runs/2/1/macos/', page)
             self.assertNotIn('http-equiv', page)
             self.assertIn('href="../../../../"', (root / 'runs/2/1/macos/index.html').read_text())

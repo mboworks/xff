@@ -1,8 +1,9 @@
 # Comparing CLI allocators
 
-The default is the system allocator. The alternative builds are experiments. The allocator
-setting applies to the lean and full CLIs and their test entry points. It is independent of
-the optional backends.
+Ordinary builds, optimized Linux and macOS use the system allocator. The
+[portable Linux profile](#linux-release-profiles) uses mimalloc. The allocator setting
+applies to the lean and full CLIs and their test entry points independently of the
+optional backends.
 
 Sanitizers take precedence over `--allocator`, regardless of flag order. ASan, LSan,
 MSan, TSan, standalone UBSan and combinations such as ASan with UBSan use Bazel's
@@ -11,7 +12,7 @@ and explicit `-fsanitize=...` options passed via `--copt`, `--conlyopt`, `--cxxo
 or `--linkopt`. The sanitizer runtime can then manage allocation itself.
 
 Use `--allocator=mimalloc` or, on Linux, `--allocator=tcmalloc`. Omit the flag or
-use `--allocator=system` for the default. The workspace defines `--allocator` as a
+use `--allocator=system` after the profile to force the system allocator. The workspace defines `--allocator` as a
 Bazel alias for `--//xff:xff_allocator`. To build the extended CLI with mimalloc, run
 
 ```sh
@@ -80,7 +81,7 @@ Use a fresh output directory and another `--seed` for an independent repetition.
 
 ## Initial measurements on 2026-12-18
 
-Keep the system allocator on both platforms. The [measurement summary](benchmarks/allocators-20261218.json)
+Keep the system allocator on glibc Linux and macOS. The [measurement summary](benchmarks/allocators-20261218.json)
 records the binary and database SHA-256 values, worker breakdown, task breakdown and two
 balanced halves. Each comparison covers 390 cells including 120 at 10,000 files and above.
 Positive values in this table mean more time or memory. The chart inverts elapsed time
@@ -100,3 +101,54 @@ The clean-checkout build and link-action capture were added afterward. This init
 that extra provenance and is labeled locally measured. The small large-tree differences
 do not establish a reliable speedup. This run did not profile allocation counts, page faults,
 cold caches, or sustained FUSE usage.
+
+## Linux release profiles
+
+The [2026-12-19 measurements](benchmarks/release-profiles-20261219.json) cover the full
+executables built from `316577edeb` with the release changes under development. On drogon
+(Ryzen 9 9950X guest, Linux tmpfs) the glibc build took 14.54% less time than musl v2
+with both using their system allocators. That gap warrants measuring both Linux releases
+and keeping separate native measurements on the M5 Pro (macOS HFS+ RAM disk).
+Only compare binaries within a run on the same machine.
+
+| Candidate                     | Reference             | Wall time | 10k+ wall time | Peak RSS |
+| :---------------------------- | :-------------------- | --------: | -------------: | -------: |
+| musl v3                       | musl v2               |    +0.36% |         +0.32% |   +1.66% |
+| musl v3 with mimalloc         | musl v2 with mimalloc |    -0.53% |         -0.18% |   -2.29% |
+| musl v2 with mimalloc         | musl v2               |    -7.85% |        -13.10% | +114.05% |
+| musl v2 with mimalloc, repeat | musl v2               |   -10.49% |        -14.97% | +114.18% |
+| Staged optimized              | Staged portable       |    -4.70% |         -7.64% |  -30.81% |
+
+Choose v2 for portable. Raising the floor to v3 changed elapsed time by less than 1%
+and the direction depended on the allocator. For portable alone, the repeatable
+large-tree gain justifies an exception to the 5% RSS guideline. The median of the
+per-cell peak RSS medians rose from 7.38 to 15.22 MiB. The first run added 0.18 ms
+to `--version`. Use `--config=linux_portable --allocator=system` for lower memory use.
+Optimized uses glibc and x86-64-v3. Its staged results include both the libc and CPU
+changes and cannot attribute the difference to either alone.
+
+The initial comparisons used unstripped binaries and 120 cells covering the five
+tasks above, both tree shapes, 100, 1,000, 10,000 and 50,000 files and 1, 3 and 10
+workers. The staged runs used the stripped development binaries and the 60-cell
+`--ci` subset (up to 10,000 files and 3 workers). Each run checks the output oracle,
+discards one warmup per cell and binary and balances all orders over 12 rounds.
+The JSON records startup medians, file hashes, absolute task times and geometric
+means of per-cell median ratios. The first binary is the reference. The repeat
+used mimalloc as reference, so its allocator ratios are inverted in the table.
+These warm-cache measurements do not cover cold storage or sustained mount use.
+
+The PR comparison uses optimized glibc as its reference. The historical table above
+uses the reference named in each row. To repeat the PR comparison after building both profiles, run
+
+```sh
+work=$(mktemp -d)
+bazel build --config=clang_opt //tools:process_resources_native
+cp bazel-bin/tools/process_resources_native "$work/launcher"
+python3 tools/benchmark_release.py --ci --launcher "$work/launcher" --output "$work/run" \
+  dist/xff_full-linux-x86_64-v3-optimized dist/xff_full-linux-x86_64-v2-portable
+```
+
+On Apple Silicon pass just `dist/xff_full-macos-arm64`. Omit `--ci` for the larger grid.
+For controlled comparisons, copy each full binary to a distinct filename before the
+next build. Append `--copt=-march=x86-64-v3` or `--allocator=system` after
+`--config=linux_portable` to vary one setting at a time.

@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
+# SPDX-License-Identifier: Apache-2.0
+"""Freeze staged lean/full pairs and reuse the trusted first parent's pair."""
+
+import argparse
+import hashlib
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+import tempfile
+import zipfile
+
+import benchmark_extended_build as build
+import benchmark_extended_ci as ci
+import benchmark_extended_records as records
+
+PROFILES = {platform: name for name, (platform, _, _) in records.RELEASES.items() if name != 'legacy'}
+FILES = ('xff', 'xff_full', 'build.json', 'link-actions.json')
+
+
+def api(repository, endpoint):
+    return subprocess.check_output(['gh', 'api', f'repos/{repository}/actions/{endpoint}'])
+
+
+def retained(repository, sha, platform):
+    """Only accept the same repository's main-push Benchmarks workflow for this SHA."""
+    query = f'workflows/benchmarks.yml/runs?branch=main&event=push&head_sha={sha}'
+    for run in json.loads(api(repository, query))['workflow_runs']:
+        if (run['head_sha'] != sha or run['event'] != 'push' or run['head_branch'] != 'main'
+                or run['path'] != '.github/workflows/benchmarks.yml'
+                or run['repository']['full_name'] != repository):
+            continue
+        name = 'benchmark-extended-build-' + platform
+        items = json.loads(api(repository, f"runs/{run['id']}/artifacts?name={name}"))['artifacts']
+        for item in sorted(items, key=lambda a: a['id'], reverse=True):
+            if item['expired'] or item['name'] != name:
+                continue
+            raw = api(repository, f"artifacts/{item['id']}/zip")
+            records.require(item['digest'] == 'sha256:' + hashlib.sha256(raw).hexdigest(),
+                            'retained pair archive digest mismatch')
+            print(f"Reusing {sha} from run {run['id']}, artifact {item['id']}", flush=True)
+            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+                return archive.read('benchmark-extended-build.tar')
+    return None
+
+
+def restore(raw, directory, sha):
+    # The same artifact also contains *its* parent. Read only the requested
+    # revision's regular files, never paths or links supplied by the archive.
+    with tarfile.open(fileobj=io.BytesIO(raw), mode='r:') as archive:
+        for filename in FILES:
+            member = archive.getmember(f'./binaries/{sha}/{filename}')
+            records.require(member.isfile(), 'invalid retained pair member')
+            path = directory / filename
+            with archive.extractfile(member) as source, path.open('xb') as dest:
+                shutil.copyfileobj(source, dest)
+            if filename in ('xff', 'xff_full'):
+                path.chmod(0o755)
+
+
+def verify(directory, source, profile):
+    manifest = records.read(directory / 'build.json')
+    records.require(manifest['source'] == source and manifest['profile'] == profile,
+                    'retained pair source or profile mismatch')
+    records.require(build.digest(directory / 'xff') == manifest['lean_sha256'], 'lean executable changed')
+    records.build_proof(directory, dict(sha=source['revision'], binary_sha256=manifest['sha256'],
+                                       build_sha256=build.digest(directory / 'build.json'),
+                                       link_actions_sha256=manifest['links_sha256']))
+    return manifest
+
+
+def freeze(repo, directory, source, profile):
+    script = Path(__file__).resolve().with_name('build_release.sh')
+    with tempfile.TemporaryDirectory(dir=directory) as tmp, (directory / 'build.log').open('w') as log:
+        build.build_logged([str(script), profile, '0.0.0', tmp], repo, log)
+        evidence = Path(tmp)
+        target, artifact, *command = (evidence / 'build.args').read_text().splitlines()
+        for name in ('xff', 'xff_full'):
+            shutil.copy2(evidence / 'dist' / f'{name}-{target}', directory / name)
+        shutil.copy2(evidence / 'link-actions.json', directory / 'link-actions.json')
+        records.require(build.clean_source(repo, source['revision']) == source, 'source changed during release build')
+        full = directory / 'xff_full'
+        build.write(directory / 'build.json', dict(
+            source=source, profile=profile, target=target, command=command, artifact=artifact,
+            sha256=build.digest(full), bytes=full.stat().st_size, lean_sha256=build.digest(directory / 'xff'),
+            links_sha256=build.digest(directory / 'link-actions.json'),
+            unstripped_sha256=build.digest(repo / artifact),
+            configuration={name: build.digest(repo / name) for name in
+                           ('.bazelrc', '.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock',
+                            'bazelmod/llvm.MODULE.bazel') if (repo / name).is_file()}))
+
+
+def prepare(repo, parent, root, platform, repository):
+    head, base = ci.revision(repo), ci.revision(parent)
+    records.require(build.git(repo, 'rev-parse', 'HEAD^1') == base['sha'], 'expected the first parent')
+    profiles = {}
+    for checkout, selected, role in ((repo, head, 'head'), (parent, base, 'base')):
+        sha = selected['sha']
+        source = build.clean_source(checkout, sha)
+        directory = root / 'binaries' / sha
+        directory.mkdir(parents=True)
+        profile = PROFILES[platform]
+        # At the transition the only available Linux parent was generic glibc.
+        # Keep its actual identity in the comparison, never as a portable observation.
+        if role == 'base' and platform != 'macos' and not (checkout / 'tools/build_release.sh').is_file():
+            profile = 'legacy'
+        raw = None
+        if role == 'base' and (checkout / 'tools/benchmark_release_pair.py').is_file():
+            try:
+                raw = retained(repository, sha, platform)
+            except subprocess.CalledProcessError:
+                print('Parent download unavailable. Rebuilding from the clean checkout.', flush=True)
+        if raw is None:
+            freeze(checkout, directory, source, profile)
+        else:
+            restore(raw, directory, sha)
+        manifest = verify(directory, source, profile)
+        profiles[role] = manifest['target']
+        (root / (role + '-profile')).write_text(manifest['target'] + '\n')
+        print(f"{role}: {sha} {manifest['target']} lean={manifest['lean_sha256']} full={manifest['sha256']}")
+    build.write(root / 'revisions.json', [head, base])
+    build.write(root / 'build-contract.json', dict(target='//xff/cli:xff_full', revisions=[head, base],
+                                                   profiles=profiles, driver_sha256=build.digest(Path(__file__))))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--root', type=Path, required=True)
+    parser.add_argument('--parent', type=Path, required=True)
+    parser.add_argument('--repository', required=True)
+    parser.add_argument('--platform', choices=PROFILES, required=True)
+    args = parser.parse_args()
+    prepare(Path.cwd(), args.parent.resolve(), args.root.resolve(), args.platform, args.repository)
+
+
+if __name__ == '__main__':
+    main()

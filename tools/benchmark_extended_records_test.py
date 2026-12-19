@@ -17,6 +17,21 @@ class BenchmarkExtendedRecordsTest(unittest.TestCase):
         self.fixture = ExtendedFixture()
         self.addCleanup(self.fixture.close)
 
+    def test_portable_contract_and_platform_must_agree(self):
+        for proof in self.fixture.builds.values():
+            manifest = proof['manifest']
+            manifest.update(profile='portable', target='linux-x86_64-v2-portable')
+            manifest['command'].remove('--config=clang_release')
+            manifest['command'].append('--config=linux_portable')
+        with self.assertRaisesRegex(ValueError, 'profile'):
+            self.fixture.record(comparison='parent')
+        value = records.make_record(self.fixture.contract, self.fixture.revisions[0], self.fixture.rows(),
+                                    self.fixture.builds, 'linux_portable', 'x86_64', 'portable', 'parent')
+        wrapper = records.view_report(value, 'traditional')
+        self.assertEqual(wrapper['tool_comparisons']['contract']['release_profile'], 'linux-x86_64-v2-portable')
+        manifest['command'].remove('--config=linux_portable')
+        self.assertFalse(records.production_command(manifest))
+
     def test_real_retained_bytes_bind_both_views_without_claiming_ci(self):
         value = self.fixture.record()
         records.validate(value)

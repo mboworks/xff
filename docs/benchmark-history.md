@@ -10,11 +10,34 @@ and produces an informational comparison against retained main measurements; see
 ## What is compared
 
 The informational `Benchmarks` workflow runs automatically only on pushes to main after merge.
-It compares the merged commit with its first parent. Release tags do not start separate measurements. PR pushes run the shorter cross-tool
-comparison inside the normal test workflow, without launching the paired benchmark workflow. Manual dispatch can select a branch for an experiment against its first parent. Manual results remain Actions artifacts;
-only successful main-push measurements are published. Both revisions use `--config=clang_release`, the production optimization configuration,
-on the same hosted runner for each platform (Linux and macOS). The head revision's measurement driver runs both binaries.
-The report links both exact commits and records each executable's SHA-256 digest.
+It compares the merged commit with its first parent on the same measurement runner.
+Manual dispatch can run this comparison on a branch. Those results stay in Actions.
+Release tags link to the measured commit. The tag job builds the version-stamped
+distributions separately using the same staging script.
+
+Each merged revision stages and smoke-tests three release pairs with
+`tools/build_release.sh`. The 3D viewer uses the stripped `xff` for core workloads and
+the matching `xff_full` for extended workloads.
+
+- **Linux** continues the existing x86-64 history with the optimized glibc build
+  (v3, Ubuntu 24.04, `-O3`).
+- **Linux portable** has its own `linux_portable` history for static musl
+  (v2, mimalloc, `-O3`).
+- **macOS** continues the native ARM64 history (libSystem, `-O2`).
+
+All three use ThinLTO. The reports identify the release target and executable
+SHA-256. PR previews use the staged optimized Linux and native macOS candidates.
+The separate PR comparison runs both Linux full builds together with optimized
+as the reference, and measures the macOS full build on Apple Silicon.
+
+The build job retains the pair, its manifest and link evidence for 30 days.
+A subsequent run looks up the exact first parent's main-push artifact for that
+profile. It verifies the archive digest, source tree, executable hashes and
+ThinLTO link record before reuse. A missing or expired pair is rebuilt from
+the parent checkout. A failed integrity check stops the job. For the first
+Linux comparison across the transition, the parent uses the old generic glibc
+configuration. It is labelled `linux-x86_64` and contributes no portable history
+point. Older results keep their original build identities.
 
 Five repetitions alternate base/head and head/base. Each repetition uses deterministic broad and
 deep fixtures: 2,000 files per root, 1,024 bytes per file, and 40 directory levels in the deep case.
@@ -102,11 +125,11 @@ platform's `benchmark-shard-*` artifacts into a directory, then run
 `python3 tools/benchmark_shards.py --merge-directory=PATH --output=merged.json`. Discovery accepts
 both a single artifact extracted directly into that directory and multiple artifact subdirectories.
 Aggregation validates the complete planned shard/task set before writing output; missing or duplicate
-shards remain errors. Linux and macOS aggregation jobs run independently so one failure does not
-cancel the other platform's validation.
+shards remain errors. Each release profile selects its own agreeing shards.
 
-Build `//xff/cli:xff`, `//xff/engine:read_benchmark`, and `//tools:benchmark_resources` with the
-chosen optimized configuration in each checkout. Run `//tools:benchmark_history` with the
+Run `tools/build_release.sh PROFILE 0.0.0` in each development checkout and select
+the stripped `dist/xff-...` executables. Build `//xff/engine:read_benchmark` and
+`//tools:benchmark_resources` with `--config=clang_opt`. Run `//tools:benchmark_history` with the
 `measure` arguments shown in `.github/workflows/benchmarks.yml`, using both executables and exact
 commit IDs. A development-build smoke check verifies the harness only; do not publish it as an
 optimized comparison. Small correctness tests are Bazel-owned and do not run performance workloads

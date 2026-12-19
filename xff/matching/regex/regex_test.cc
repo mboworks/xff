@@ -174,6 +174,14 @@ TEST_F(RegexTest, EreFullMatchRequiresBothBoundaries) {
   EXPECT_THAT(matcher.FullMatch("bird"), IsFalse());
 }
 
+TEST_F(RegexTest, EreSearchOffsetKeepsAbsolutePositionsAndAnchors) {
+  ASSERT_OK_AND_ASSIGN(
+      const Matcher matcher, Matcher::Compile("^cat|dog|$", /*case_insensitive=*/false, Grammar::kEre));
+  EXPECT_THAT(matcher.FindFirst("catcatdog", 3), Optional(Pair(Eq(6U), Eq(3U))));
+  EXPECT_THAT(matcher.FindFirst("catcatdog", 9), Optional(Pair(Eq(9U), Eq(0U))));
+  EXPECT_THAT(matcher.FindFirst("catcatdog", 10), Eq(std::nullopt));
+}
+
 TEST_F(RegexTest, EreCapturesRequireAFullMatchAndRepresentUnmatchedGroupsAsEmpty) {
   ASSERT_OK_AND_ASSIGN(const Matcher matcher, Matcher::Compile("(cat)?dog", /*case_insensitive=*/false, Grammar::kEre));
   EXPECT_THAT(matcher.FullMatchCaptures("dog"), Optional(ElementsAre("dog", "")));

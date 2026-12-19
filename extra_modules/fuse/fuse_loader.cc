@@ -50,17 +50,19 @@ constexpr std::array kRequiredSymbols = std::to_array<std::string_view>({
 
 // Platform library candidates, most specific first. Only fuse3: a machine with just the legacy
 // fuse2 library (older macFUSE) reports unavailable - see the header for why that is a decision.
+#ifndef XFF_STATIC_MUSL
 constexpr std::array kLibraryCandidates = std::to_array<std::string_view>({
-#if defined(__APPLE__)
+# if defined(__APPLE__)
     "/usr/local/lib/libfuse3.3.dylib",
     "/usr/local/lib/libfuse3.dylib",
     "libfuse3.dylib",
-#else
+# else
     "libfuse3.so.4",
     "libfuse3.so.3",
     "libfuse3.so",
-#endif
+# endif
 });
+#endif
 
 }  // namespace
 
@@ -101,6 +103,9 @@ FuseProbeResult ProbeFuseLibraries(
 }
 
 FuseLoader::FuseLoader() {
+#ifdef XFF_STATIC_MUSL
+  error_ = "the static portable binary cannot load libfuse3; use the optimized Linux build for mounting";
+#else
   const FuseProbeResult result = ProbeFuseLibraries(
       kLibraryCandidates, kRequiredSymbols,
       [](std::string_view candidate) {
@@ -111,6 +116,7 @@ FuseLoader::FuseLoader() {
   handle_ = result.handle;
   library_ = result.library;
   error_ = result.error;
+#endif
 }
 
 const FuseLoader& FuseLoader::Instance() {

@@ -18,10 +18,12 @@ def compatibility(record):
     contract = matrix.compatibility(record['tool_comparisons'])
     # XFF's build changes across versions; replay batches identify jobs, not workloads.
     contract.pop('build_identity', None)
+    # The platform key already separates portable from optimized Linux.
+    contract.pop('release_profile', None)
     contract.pop('batch', None)
     if not benchmark_records.is_local(record):
         platform = benchmark_records.platform_key(record)
-        runner = {'linux': 'ubuntu-latest', 'macos': 'macos-latest'}.get(platform)
+        runner = {'linux': 'ubuntu-latest', 'linux_portable': 'ubuntu-latest', 'macos': 'macos-latest'}.get(platform)
         # Ordinary CI and its replacement campaign use the same hosted runner class
         # under different names. Keep every actual machine/workload constraint.
         if runner and contract.get('runner_class') == 'github-hosted ' + runner:

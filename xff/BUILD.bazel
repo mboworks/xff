@@ -68,6 +68,7 @@ selected_allocator(
     config_setting(
         name = allocator + "_selected",
         flag_values = {":selected_allocator": allocator},
+        visibility = ["//xff/license:__pkg__"] if allocator == "mimalloc" else ["//visibility:private"],
     )
     for allocator in [
         "system",
