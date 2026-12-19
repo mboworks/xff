@@ -323,7 +323,13 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertIn('"${RUNNER_TEMP}/expression_benchmark"', expression)
         self.assertIn('"${RUNNER_TEMP}/expression_run_benchmark"', expression)
         self.assertIn('  benchmark-measure:\n    name:', workflow)
-        self.assertIn('        benchmark-expression,', workflow.split('  done:\n', 1)[1])
+
+    def test_merge_gate_includes_every_workflow_job(self):
+        jobs = repository_file('.github/workflows/main.yml').read_text().split('\njobs:\n', 1)[1]
+        declared = set(re.findall(r'(?m)^  ([\w-]+):$', jobs)) - {'done'}
+        gate = jobs.split('\n  done:\n', 1)[1].split('    needs:', 1)[1].split(']', 1)[0]
+        self.assertIn('benchmark-release', declared)
+        self.assertCountEqual(re.findall(r'[\w-]+', gate), declared)
 
     def test_pr_and_main_measurements_use_the_same_runner_identity(self):
         main = repository_file(".github/workflows/benchmarks.yml").read_text()

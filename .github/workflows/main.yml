@@ -1212,6 +1212,7 @@ jobs:
       [
         release-site-tests,
         benchmark-build,
+        benchmark-release,
         benchmark-expression,
         benchmark-measure,
         benchmark-select-initial,
