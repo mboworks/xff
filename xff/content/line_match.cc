@@ -15,8 +15,13 @@
 
 #include "xff/content/line_match.h"
 
+#if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
+# include <immintrin.h>
+#endif
+
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -236,10 +241,44 @@ std::vector<ContextLine> CollectLineMatchesWithContext(
   return result;
 }
 
+namespace {
+std::size_t CountNewlines(std::string_view text) {
+  return static_cast<std::size_t>(std::count(text.begin(), text.end(), '\n'));
+}
+
+#if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
+// Static musl has no ELF IFUNC resolver for target_clones. Keep the wide
+// instructions in a separate Clang target and dispatch from baseline code.
+// XFF_UNSTABLE_COVERAGE_START: only some hosted runners expose AVX-512F and AVX-512BW.
+[[gnu::target("avx512f,avx512bw,popcnt")]] std::size_t CountNewlinesAvx512(std::string_view text) {
+  std::size_t count = 0;
+  const auto newline = _mm512_set1_epi8('\n');
+  while (text.size() >= 64) {
+    const auto bytes = _mm512_loadu_si512(text.data());
+    count += static_cast<std::size_t>(std::popcount(_mm512_cmpeq_epi8_mask(bytes, newline)));
+    text.remove_prefix(64);
+  }
+  return count + CountNewlines(text);
+}
+
+// XFF_UNSTABLE_COVERAGE_STOP
+#endif
+}  // namespace
+
 std::size_t CountLines(std::string_view content) {
-  std::size_t lines = 0;
-  ForEachLine(content, [&lines](std::size_t, std::string_view) { ++lines; });
-  return lines;
+  const std::size_t last = !content.empty() && content.back() != '\n' ? 1 : 0;
+#if defined(__linux__) && defined(__x86_64__) && defined(__clang__)
+  if (content.size() >= 64 && line_match_internal::LineCountFeatures{
+      .avx512f = __builtin_cpu_supports("avx512f"),
+      .avx512bw = __builtin_cpu_supports("avx512bw"),
+      .popcnt = __builtin_cpu_supports("popcnt"),
+  }.SupportsAvx512LineCount()) {
+    // XFF_UNSTABLE_COVERAGE_START: the dispatch check runs everywhere, this call requires AVX-512.
+    return CountNewlinesAvx512(content) + last;
+  }
+  // XFF_UNSTABLE_COVERAGE_STOP
+#endif
+  return CountNewlines(content) + last;
 }
 
 std::optional<std::size_t> ContentLineCount(std::string_view content) {

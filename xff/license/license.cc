@@ -47,6 +47,20 @@ const Registrar kMbo{{
     .spdx = "Apache-2.0",
     .text = "Copyright MBO Works. Licensed under the Apache License, Version 2.0.",
 }};
+#ifdef XFF_MIMALLOC
+const Registrar kMimalloc{{
+    .component = "mimalloc",
+    .spdx = "MIT",
+    .text = "Copyright (c) 2018-2025 Microsoft Corporation, Daan Leijen",
+}};
+#endif
+#ifdef XFF_STATIC_MUSL
+const Registrar kMusl{{
+    .component = "musl",
+    .spdx = "MIT",
+    .text = "Copyright (c) 2005-2020 Rich Felker, et al.",
+}};
+#endif
 const Registrar kNlohmannJson{{
     .component = "JSON for Modern C++ (nlohmann/json)",
     .spdx = "MIT",

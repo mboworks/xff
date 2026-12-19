@@ -116,6 +116,19 @@ std::vector<ContextLine> CollectLineMatchesWithContext(
     std::size_t before,
     std::size_t after);
 
+namespace line_match_internal {
+
+// Keep the dispatch decision independent of the host's actual instruction set.
+struct LineCountFeatures {
+  bool avx512f = false;
+  bool avx512bw = false;
+  bool popcnt = false;
+
+  [[nodiscard]] constexpr bool SupportsAvx512LineCount() const { return avx512f && avx512bw && popcnt; }
+};
+
+}  // namespace line_match_internal
+
 // The number of text lines in `content`, using the same line semantics as CollectLineMatches:
 // each '\n'-terminated segment is a line, plus a trailing partial line with no final '\n'. So
 // "" is 0, "a\nb\n" is 2, "a\nb" is 2, "a" is 1, "\n" is 1. Like `wc -l` but also counting an

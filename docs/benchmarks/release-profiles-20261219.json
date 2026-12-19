@@ -1,0 +1,751 @@
+{
+  "base": "316577edeb + local release profile changes",
+  "date": "2026-12-19",
+  "collector": "tools/benchmark_release.py",
+  "rounds": 12,
+  "warmups": 1,
+  "startup_rounds": 60,
+  "hosts": {
+    "linux": "Ryzen 9 9950X guest, tmpfs",
+    "macos": "M5 Pro, HFS+ RAM disk"
+  },
+  "runs": {
+    "linux_isa": {
+      "reference": "musl-v2",
+      "cells": 120,
+      "startup_ms": {
+        "musl-v2": {
+          "--version": 0.917963,
+          "--help": 1.112615
+        },
+        "musl-v3": {
+          "--version": 0.919678,
+          "--help": 1.118595
+        },
+        "glibc-v3": {
+          "--version": 1.112845,
+          "--help": 1.229238
+        }
+      },
+      "ratios": {
+        "musl-v3": {
+          "all": {
+            "seconds": 1.003565,
+            "first": 1.007576,
+            "second": 1.003671,
+            "rss": 1.016637
+          },
+          "large": {
+            "seconds": 1.003193,
+            "first": 1.003114,
+            "second": 1.005351,
+            "rss": 1.013481
+          },
+          "files-exact": {
+            "seconds": 1.001701,
+            "first": 1.000308,
+            "second": 1.003913,
+            "rss": 1.020946
+          },
+          "name-native": {
+            "seconds": 1.006484,
+            "first": 1.014784,
+            "second": 1.005053,
+            "rss": 1.020081
+          },
+          "metadata-time": {
+            "seconds": 1.004454,
+            "first": 1.007341,
+            "second": 1.002064,
+            "rss": 1.019194
+          },
+          "content-regex": {
+            "seconds": 1.00646,
+            "first": 1.017032,
+            "second": 1.003946,
+            "rss": 1.018674
+          },
+          "archive-tar": {
+            "seconds": 0.998746,
+            "first": 0.998552,
+            "second": 1.003379,
+            "rss": 1.004384
+          },
+          "workers-1": {
+            "seconds": 1.002174,
+            "first": 1.002992,
+            "second": 1.004855,
+            "rss": 1.017442
+          },
+          "workers-3": {
+            "seconds": 1.006475,
+            "first": 1.013967,
+            "second": 1.002766,
+            "rss": 1.016321
+          },
+          "workers-10": {
+            "seconds": 1.002052,
+            "first": 1.005802,
+            "second": 1.003392,
+            "rss": 1.016148
+          }
+        },
+        "glibc-v3": {
+          "all": {
+            "seconds": 0.854636,
+            "first": 0.857523,
+            "second": 0.854678,
+            "rss": 1.290407
+          },
+          "large": {
+            "seconds": 0.795913,
+            "first": 0.796499,
+            "second": 0.796263,
+            "rss": 1.226425
+          },
+          "files-exact": {
+            "seconds": 0.960337,
+            "first": 0.964512,
+            "second": 0.959124,
+            "rss": 1.313904
+          },
+          "name-native": {
+            "seconds": 0.979725,
+            "first": 0.985354,
+            "second": 0.976509,
+            "rss": 1.305939
+          },
+          "metadata-time": {
+            "seconds": 0.909523,
+            "first": 0.914523,
+            "second": 0.90825,
+            "rss": 1.286868
+          },
+          "content-regex": {
+            "seconds": 0.695634,
+            "first": 0.697039,
+            "second": 0.69577,
+            "rss": 1.282426
+          },
+          "archive-tar": {
+            "seconds": 0.765917,
+            "first": 0.76538,
+            "second": 0.770531,
+            "rss": 1.263516
+          },
+          "workers-1": {
+            "seconds": 0.924687,
+            "first": 0.926603,
+            "second": 0.926925,
+            "rss": 1.293788
+          },
+          "workers-3": {
+            "seconds": 0.84186,
+            "first": 0.846769,
+            "second": 0.83878,
+            "rss": 1.289983
+          },
+          "workers-10": {
+            "seconds": 0.801877,
+            "first": 0.803672,
+            "second": 0.802998,
+            "rss": 1.287457
+          }
+        }
+      },
+      "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+      "seed": 20261218,
+      "binaries": {
+        "musl-v2": {
+          "sha256": "abb4d0dd29a67861caf67a33a487e399ce30f76c1975d1895fc2942ecc640e1c",
+          "size": 20264688,
+          "median_peak_mib": 7.378906,
+          "max_cell_median_peak_mib": 20.566406
+        },
+        "musl-v3": {
+          "sha256": "5f1b501df00bb466a722485402b768190d8a6b81f6673162359f8c57dc4b5abc",
+          "size": 20358728,
+          "median_peak_mib": 7.535156,
+          "max_cell_median_peak_mib": 20.607422
+        },
+        "glibc-v3": {
+          "sha256": "f222d28a5cfe4a38b0f6e5183e9176a4f75a2dc19badac2925588521981daf37",
+          "size": 19351808,
+          "median_peak_mib": 9.732422,
+          "max_cell_median_peak_mib": 22.416016
+        }
+      },
+      "samples_sha256": "e86abd2b80c75f42068146fcf6ac36e60072b36d7c281a23fa219da42be9b61c",
+      "geomean_wall_ms": {
+        "musl-v2": {
+          "archive-tar": 6.886121,
+          "content-regex": 10.258407,
+          "files-exact": 4.458768,
+          "metadata-time": 8.058092,
+          "name-native": 4.31998
+        },
+        "musl-v3": {
+          "archive-tar": 6.877488,
+          "content-regex": 10.324678,
+          "files-exact": 4.466353,
+          "metadata-time": 8.093986,
+          "name-native": 4.347989
+        },
+        "glibc-v3": {
+          "archive-tar": 5.274196,
+          "content-regex": 7.136101,
+          "files-exact": 4.281922,
+          "metadata-time": 7.329022,
+          "name-native": 4.232394
+        }
+      }
+    },
+    "linux_allocator": {
+      "reference": "musl-v2",
+      "cells": 120,
+      "startup_ms": {
+        "musl-v2": {
+          "--version": 0.947328,
+          "--help": 1.1443
+        },
+        "musl-v2-mi": {
+          "--version": 1.131029,
+          "--help": 1.222807
+        },
+        "glibc-v3": {
+          "--version": 1.162543,
+          "--help": 1.285524
+        }
+      },
+      "ratios": {
+        "musl-v2-mi": {
+          "all": {
+            "seconds": 0.921523,
+            "first": 0.937365,
+            "second": 0.925375,
+            "rss": 2.140495
+          },
+          "large": {
+            "seconds": 0.868961,
+            "first": 0.878388,
+            "second": 0.873429,
+            "rss": 1.956272
+          },
+          "files-exact": {
+            "seconds": 0.982826,
+            "first": 1.000344,
+            "second": 0.983763,
+            "rss": 2.054571
+          },
+          "name-native": {
+            "seconds": 1.003231,
+            "first": 1.024643,
+            "second": 0.991693,
+            "rss": 2.042938
+          },
+          "metadata-time": {
+            "seconds": 0.986285,
+            "first": 0.992287,
+            "second": 0.994318,
+            "rss": 2.005453
+          },
+          "content-regex": {
+            "seconds": 0.803685,
+            "first": 0.823706,
+            "second": 0.814469,
+            "rss": 2.663461
+          },
+          "archive-tar": {
+            "seconds": 0.850288,
+            "first": 0.863795,
+            "second": 0.85886,
+            "rss": 2.004176
+          },
+          "workers-1": {
+            "seconds": 0.963302,
+            "first": 0.972422,
+            "second": 0.955973,
+            "rss": 2.025337
+          },
+          "workers-3": {
+            "seconds": 0.897907,
+            "first": 0.908098,
+            "second": 0.902791,
+            "rss": 2.127885
+          },
+          "workers-10": {
+            "seconds": 0.904743,
+            "first": 0.932691,
+            "second": 0.918164,
+            "rss": 2.275606
+          }
+        },
+        "glibc-v3": {
+          "all": {
+            "seconds": 0.856997,
+            "first": 0.859633,
+            "second": 0.852767,
+            "rss": 1.289205
+          },
+          "large": {
+            "seconds": 0.795885,
+            "first": 0.797878,
+            "second": 0.788452,
+            "rss": 1.228728
+          },
+          "files-exact": {
+            "seconds": 0.957581,
+            "first": 0.962477,
+            "second": 0.951126,
+            "rss": 1.310582
+          },
+          "name-native": {
+            "seconds": 0.980519,
+            "first": 0.991872,
+            "second": 0.969861,
+            "rss": 1.308219
+          },
+          "metadata-time": {
+            "seconds": 0.909195,
+            "first": 0.910512,
+            "second": 0.906711,
+            "rss": 1.284521
+          },
+          "content-regex": {
+            "seconds": 0.703026,
+            "first": 0.702733,
+            "second": 0.699409,
+            "rss": 1.283459
+          },
+          "archive-tar": {
+            "seconds": 0.770261,
+            "first": 0.7685,
+            "second": 0.770909,
+            "rss": 1.259916
+          },
+          "workers-1": {
+            "seconds": 0.926474,
+            "first": 0.933042,
+            "second": 0.92122,
+            "rss": 1.292404
+          },
+          "workers-3": {
+            "seconds": 0.839771,
+            "first": 0.841894,
+            "second": 0.839057,
+            "rss": 1.289499
+          },
+          "workers-10": {
+            "seconds": 0.808992,
+            "first": 0.808687,
+            "second": 0.802299,
+            "rss": 1.285719
+          }
+        }
+      },
+      "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+      "seed": 20261219,
+      "binaries": {
+        "musl-v2": {
+          "sha256": "abb4d0dd29a67861caf67a33a487e399ce30f76c1975d1895fc2942ecc640e1c",
+          "size": 20264688,
+          "median_peak_mib": 7.378906,
+          "max_cell_median_peak_mib": 20.570312
+        },
+        "musl-v2-mi": {
+          "sha256": "dc1ff8550e8c5fa0a65a8d07ff246b0ffe54e800f33b5c822dba5b728a21c93a",
+          "size": 19800104,
+          "median_peak_mib": 15.220703,
+          "max_cell_median_peak_mib": 37.21875
+        },
+        "glibc-v3": {
+          "sha256": "f222d28a5cfe4a38b0f6e5183e9176a4f75a2dc19badac2925588521981daf37",
+          "size": 19351808,
+          "median_peak_mib": 9.750977,
+          "max_cell_median_peak_mib": 22.464844
+        }
+      },
+      "samples_sha256": "8f7ed5f3f67eca1f579095b63f8c82ad40b01a6667c01b48d077f638a5294f29",
+      "geomean_wall_ms": {
+        "musl-v2": {
+          "archive-tar": 6.913739,
+          "content-regex": 10.542129,
+          "files-exact": 4.540277,
+          "metadata-time": 8.167836,
+          "name-native": 4.411006
+        },
+        "musl-v2-mi": {
+          "archive-tar": 5.878668,
+          "content-regex": 8.472547,
+          "files-exact": 4.462301,
+          "metadata-time": 8.055818,
+          "name-native": 4.425259
+        },
+        "glibc-v3": {
+          "archive-tar": 5.325381,
+          "content-regex": 7.411387,
+          "files-exact": 4.347682,
+          "metadata-time": 7.426158,
+          "name-native": 4.325074
+        }
+      }
+    },
+    "linux_repeat": {
+      "reference": "musl-v2-mi",
+      "cells": 120,
+      "startup_ms": {
+        "musl-v2-mi": {
+          "--version": 1.138098,
+          "--help": 1.263062
+        },
+        "musl-v3-mi": {
+          "--version": 1.201707,
+          "--help": 1.25393
+        },
+        "musl-v2": {
+          "--version": 1.01435,
+          "--help": 1.22764
+        }
+      },
+      "ratios": {
+        "musl-v3-mi": {
+          "all": {
+            "seconds": 0.994676,
+            "first": 0.994778,
+            "second": 0.989356,
+            "rss": 0.977081
+          },
+          "large": {
+            "seconds": 0.998187,
+            "first": 0.991794,
+            "second": 0.998707,
+            "rss": 0.980074
+          },
+          "files-exact": {
+            "seconds": 0.989512,
+            "first": 0.986946,
+            "second": 0.993901,
+            "rss": 0.972124
+          },
+          "name-native": {
+            "seconds": 0.996707,
+            "first": 1.012849,
+            "second": 0.995494,
+            "rss": 0.974494
+          },
+          "metadata-time": {
+            "seconds": 0.996,
+            "first": 0.992066,
+            "second": 0.995594,
+            "rss": 0.972827
+          },
+          "content-regex": {
+            "seconds": 0.997398,
+            "first": 0.994268,
+            "second": 0.960701,
+            "rss": 0.974487
+          },
+          "archive-tar": {
+            "seconds": 0.993783,
+            "first": 0.987981,
+            "second": 1.00164,
+            "rss": 0.991609
+          },
+          "workers-1": {
+            "seconds": 0.99646,
+            "first": 0.9963,
+            "second": 0.998221,
+            "rss": 0.978
+          },
+          "workers-3": {
+            "seconds": 0.993183,
+            "first": 0.987194,
+            "second": 0.993143,
+            "rss": 0.974583
+          },
+          "workers-10": {
+            "seconds": 0.994386,
+            "first": 1.000889,
+            "second": 0.976832,
+            "rss": 0.978666
+          }
+        },
+        "musl-v2": {
+          "all": {
+            "seconds": 1.117172,
+            "first": 1.105041,
+            "second": 1.106127,
+            "rss": 0.466904
+          },
+          "large": {
+            "seconds": 1.176071,
+            "first": 1.168796,
+            "second": 1.169098,
+            "rss": 0.511155
+          },
+          "files-exact": {
+            "seconds": 1.04679,
+            "first": 1.030242,
+            "second": 1.050111,
+            "rss": 0.487097
+          },
+          "name-native": {
+            "seconds": 1.03152,
+            "first": 1.020474,
+            "second": 1.035563,
+            "rss": 0.48951
+          },
+          "metadata-time": {
+            "seconds": 1.028084,
+            "first": 1.023042,
+            "second": 1.025453,
+            "rss": 0.499197
+          },
+          "content-regex": {
+            "seconds": 1.280139,
+            "first": 1.266173,
+            "second": 1.217276,
+            "rss": 0.373625
+          },
+          "archive-tar": {
+            "seconds": 1.224552,
+            "first": 1.209942,
+            "second": 1.219857,
+            "rss": 0.498946
+          },
+          "workers-1": {
+            "seconds": 1.074833,
+            "first": 1.072528,
+            "second": 1.076976,
+            "rss": 0.493853
+          },
+          "workers-3": {
+            "seconds": 1.137036,
+            "first": 1.134574,
+            "second": 1.123161,
+            "rss": 0.468953
+          },
+          "workers-10": {
+            "seconds": 1.140893,
+            "first": 1.108903,
+            "second": 1.118838,
+            "rss": 0.439497
+          }
+        }
+      },
+      "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+      "seed": 20261220,
+      "binaries": {
+        "musl-v2-mi": {
+          "sha256": "dc1ff8550e8c5fa0a65a8d07ff246b0ffe54e800f33b5c822dba5b728a21c93a",
+          "size": 19800104,
+          "median_peak_mib": 15.220703,
+          "max_cell_median_peak_mib": 37.222656
+        },
+        "musl-v3-mi": {
+          "sha256": "d29f19964360747922732a35311a8db59641aad12ece2a6a44fea9b2f43c69b8",
+          "size": 19892648,
+          "median_peak_mib": 14.908203,
+          "max_cell_median_peak_mib": 36.765625
+        },
+        "musl-v2": {
+          "sha256": "abb4d0dd29a67861caf67a33a487e399ce30f76c1975d1895fc2942ecc640e1c",
+          "size": 20264688,
+          "median_peak_mib": 7.378906,
+          "max_cell_median_peak_mib": 20.566406
+        }
+      },
+      "samples_sha256": "34dee6f9c7996b8b9393a2aa9658f95daf48a67aee276272fd648e3549f4dbc0",
+      "geomean_wall_ms": {
+        "musl-v2-mi": {
+          "archive-tar": 5.743421,
+          "content-regex": 8.276319,
+          "files-exact": 4.348715,
+          "metadata-time": 7.908117,
+          "name-native": 4.313462
+        },
+        "musl-v3-mi": {
+          "archive-tar": 5.707714,
+          "content-regex": 8.254784,
+          "files-exact": 4.303104,
+          "metadata-time": 7.876482,
+          "name-native": 4.299257
+        },
+        "musl-v2": {
+          "archive-tar": 7.03312,
+          "content-regex": 10.594837,
+          "files-exact": 4.552191,
+          "metadata-time": 8.13021,
+          "name-native": 4.449421
+        }
+      }
+    },
+    "macos": {
+      "reference": "macos-arm64",
+      "cells": 120,
+      "startup_ms": {
+        "macos-arm64": {
+          "--version": 7.045041,
+          "--help": 8.427583
+        }
+      },
+      "ratios": {},
+      "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+      "seed": 20261218,
+      "binaries": {
+        "macos-arm64": {
+          "sha256": "bc960a97ef159d3aca2cbe8befbf4dc3c4f8e3bf07c3fbb27447c28cf72da525",
+          "size": 8396632,
+          "median_peak_mib": 6.140625,
+          "max_cell_median_peak_mib": 21.914062
+        }
+      },
+      "samples_sha256": "a766d7741a06fb9a78e23c3a85206f36eead73c70d5adb3b9e37c9fb01e1e099",
+      "geomean_wall_ms": {
+        "macos-arm64": {
+          "archive-tar": 17.919873,
+          "content-regex": 52.749083,
+          "files-exact": 13.224971,
+          "metadata-time": 22.547509,
+          "name-native": 13.873615
+        }
+      }
+    },
+    "linux_staged": {
+      "reference": "xff_full-linux-x86_64-v2-portable",
+      "cells": 60,
+      "startup_ms": {
+        "xff_full-linux-x86_64-v2-portable": {
+          "--version": 1.254947,
+          "--help": 1.303132
+        },
+        "xff_full-linux-x86_64-v3-optimized": {
+          "--version": 1.193372,
+          "--help": 1.296976
+        }
+      },
+      "ratios": {
+        "xff_full-linux-x86_64-v3-optimized": {
+          "all": {
+            "seconds": 0.953029,
+            "first": 0.950377,
+            "second": 0.954141,
+            "rss": 0.691864
+          },
+          "large": {
+            "seconds": 0.923585,
+            "first": 0.918158,
+            "second": 0.928538,
+            "rss": 0.718376
+          },
+          "files-exact": {
+            "seconds": 0.972626,
+            "first": 0.973438,
+            "second": 0.971175,
+            "rss": 0.718802
+          },
+          "name-native": {
+            "seconds": 0.97205,
+            "first": 0.972951,
+            "second": 0.973729,
+            "rss": 0.722178
+          },
+          "metadata-time": {
+            "seconds": 0.941403,
+            "first": 0.938763,
+            "second": 0.94188,
+            "rss": 0.734575
+          },
+          "content-regex": {
+            "seconds": 0.93814,
+            "first": 0.934129,
+            "second": 0.9402,
+            "rss": 0.620021
+          },
+          "archive-tar": {
+            "seconds": 0.941571,
+            "first": 0.933507,
+            "second": 0.9443,
+            "rss": 0.670515
+          },
+          "workers-1": {
+            "seconds": 0.976942,
+            "first": 0.972101,
+            "second": 0.97919,
+            "rss": 0.714146
+          },
+          "workers-3": {
+            "seconds": 0.929701,
+            "first": 0.929138,
+            "second": 0.929732,
+            "rss": 0.670277
+          }
+        }
+      },
+      "platform": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43",
+      "seed": 20261218,
+      "binaries": {
+        "xff_full-linux-x86_64-v2-portable": {
+          "sha256": "f37a654b3a40508d0ce9ebd5073ee65c201b88c5232cfaa5af42befe592f4f1f",
+          "size": 8860880,
+          "median_peak_mib": 12.489258,
+          "max_cell_median_peak_mib": 20.662109
+        },
+        "xff_full-linux-x86_64-v3-optimized": {
+          "sha256": "aac112abfd382bc55d1e8f2be3f7549a339df0fbcbed8832fc304857d5300a7c",
+          "size": 8268968,
+          "median_peak_mib": 8.9375,
+          "max_cell_median_peak_mib": 11.324219
+        }
+      },
+      "samples_sha256": "84b1ac0c8386d3236d2aa01809eaa9325096acaa2ba488bb234ec5607973bd10",
+      "geomean_wall_ms": {
+        "xff_full-linux-x86_64-v2-portable": {
+          "archive-tar": 2.99986,
+          "content-regex": 3.9701,
+          "files-exact": 2.465368,
+          "metadata-time": 3.744478,
+          "name-native": 2.40129
+        },
+        "xff_full-linux-x86_64-v3-optimized": {
+          "archive-tar": 2.824581,
+          "content-regex": 3.724508,
+          "files-exact": 2.397881,
+          "metadata-time": 3.525061,
+          "name-native": 2.334174
+        }
+      }
+    },
+    "macos_staged": {
+      "reference": "xff_full-macos-arm64",
+      "cells": 60,
+      "startup_ms": {
+        "xff_full-macos-arm64": {
+          "--version": 7.112292,
+          "--help": 8.258812
+        }
+      },
+      "ratios": {},
+      "platform": "macOS-27.3-arm64-arm-64bit-Mach-O",
+      "seed": 20261218,
+      "binaries": {
+        "xff_full-macos-arm64": {
+          "sha256": "6a701fa69c6110979e34a484e44a57bac29aa561a11e21f0cc95de7e28bc6950",
+          "size": 7318976,
+          "median_peak_mib": 5.625,
+          "max_cell_median_peak_mib": 9.5625
+        }
+      },
+      "samples_sha256": "ed4f35f8f37b8da6c4fb40d38d06ae2e7c5c1a211c377d4d429a3028673a43b9",
+      "geomean_wall_ms": {
+        "xff_full-macos-arm64": {
+          "archive-tar": 12.93874,
+          "content-regex": 27.319273,
+          "files-exact": 10.983085,
+          "metadata-time": 15.070565,
+          "name-native": 11.421743
+        }
+      }
+    }
+  }
+}

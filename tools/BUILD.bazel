@@ -972,6 +972,8 @@ test_suite(
         ":benchmark_provenance_test",
         ":benchmark_reconcile_ci_test",
         ":benchmark_regex_test",
+        ":benchmark_release_pair_test",
+        ":benchmark_release_test",
         ":benchmark_shards_test",
         ":benchmark_test",
         ":build_rules_test",
@@ -1347,6 +1349,53 @@ py_binary(
     name = "benchmark_allocator",
     srcs = ["benchmark_allocator.py"],
     deps = [":benchmark_allocator_lib"],
+)
+
+py_binary(
+    name = "benchmark_release",
+    srcs = ["benchmark_release.py"],
+    deps = [":benchmark_release_lib"],
+)
+
+py_library(
+    name = "benchmark_release_pair_lib",
+    srcs = ["benchmark_release_pair.py"],
+    deps = [
+        ":benchmark_extended_build_lib",
+        ":benchmark_extended_ci_lib",
+        ":benchmark_extended_records_lib",
+    ],
+)
+
+py_test(
+    name = "benchmark_release_pair_test",
+    size = "small",
+    srcs = ["benchmark_release_pair_test.py"],
+    deps = [":benchmark_release_pair_lib"],
+)
+
+py_test(
+    name = "benchmark_release_test",
+    size = "small",
+    srcs = ["benchmark_release_test.py"],
+    deps = [
+        ":benchmark_extended_lib",
+        ":benchmark_release_lib",
+    ],
+)
+
+py_library(
+    name = "benchmark_release_lib",
+    srcs = ["benchmark_release.py"],
+    imports = ["."],
+    deps = [
+        ":benchmark_allocator_lib",
+        ":benchmark_extended_ci_lib",
+        ":benchmark_extended_history_lib",
+        ":benchmark_extended_lib",
+        ":benchmark_extended_storage_lib",
+        ":process_resources_lib",
+    ],
 )
 
 py_library(

@@ -544,6 +544,7 @@ def main():
     parser.add_argument('--fixture', action='append', default=[], help='SHAPE:COUNT=MANIFEST_OR_TAR')
     parser.add_argument('--baseline-root', type=Path, help='Retained main benchmark directory')
     parser.add_argument('--head', default='', help='Measured commit')
+    parser.add_argument('--release-profile', help='Staged release target for this executable')
     parser.add_argument('--build-identity', default='', help='Comparable compiler/build configuration')
     parser.add_argument('--runner-class', default='local')
     parser.add_argument('--summary', type=Path, help='Write Markdown matrix')
@@ -597,6 +598,8 @@ def main():
         cpu_counts=cpu_counts, require_cpu_affinity=args.require_cpu_affinity, keep=args.keep, fixtures=fixtures,
         shard_plan=shard_plan, shard_index=args.shard_index or 0)
     report = record["tool_comparisons"]
+    if args.release_profile:
+        report["contract"]["release_profile"] = args.release_profile
     report["contract"].update(build_identity=args.build_identity, runner_class=args.runner_class)
     if args.baseline_root:
         benchmark_matrix.attach_baseline(report, args.baseline_root)

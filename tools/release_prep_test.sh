@@ -164,7 +164,7 @@ test_happy_path_stamps_and_emits_notes() {
     *) fail "happy: notes missing the versioned coverage link: ${notes}" ;;
   esac
   case "${notes}" in
-    *"XFF_VERSION=v1.2.3"*"releases/download/\${XFF_VERSION}/xff-linux-x86_64"*) ;;
+    *"XFF_VERSION=v1.2.3"*"releases/download/\${XFF_VERSION}/\${asset}"*) ;;
     *) fail "happy: notes missing the reusable versioned Linux download: ${notes}" ;;
   esac
   case "${notes}" in
@@ -182,7 +182,7 @@ test_happy_path_stamps_and_emits_notes() {
     *) fail "happy: each platform must download in and clean its temporary directory: ${notes}" ;;
   esac
   case "${notes}" in
-    *" xff-linux-x86_64$"*"sha256sum -c -"*" xff_full-linux-x86_64$"*"sha256sum -c -"*) ;;
+    *"for name in xff xff_full"*"  \${asset}$"*"sha256sum -c -"*) ;;
     *) fail "happy: notes do not verify both Linux binaries: ${notes}" ;;
   esac
   case "${notes}" in
@@ -191,7 +191,7 @@ test_happy_path_stamps_and_emits_notes() {
   esac
   # shellcheck disable=SC2016  # literal generated shell text
   case "${notes}" in
-    *'install -m 0755 xff-linux-x86_64 "${XFF_PATH_BIN}/xff"'*) ;;
+    *'install -m 0755 "${asset}" "${XFF_PATH_BIN}/${name}"'*) ;;
     *) fail "happy: notes missing executable installation: ${notes}" ;;
   esac
   # shellcheck disable=SC2016  # literal generated shell text
@@ -202,6 +202,31 @@ test_happy_path_stamps_and_emits_notes() {
   case "${notes}" in
     *"\\\${XFF_VERSION}"*) fail "happy: generated commands escape XFF_VERSION instead of expanding it" ;;
   esac
+  # Execute the selection logic from the actual published snippet. Keep the
+  # loader, CPU inventory and OS independent of this test's host.
+  sed -n '/^test .*uname -sm/,/^fi$/p' <<<"${notes}" \
+    | sed 's|/lib64/ld-linux-x86-64.so.2|loader|g; s|/proc/cpuinfo|cpuinfo|g' >"${root}/selector"
+  cat >"${root}/check" <<'EOF'
+set -eu
+uname() { echo "Linux x86_64"; }
+getconf() { echo "glibc ${version}"; }
+loader() { echo "x86-64-${isa} (supported, searched)"; }
+version="$1"
+isa="$2"
+source ./selector
+echo "${target}"
+EOF
+  printf 'flags : cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3\n' >"${root}/cpuinfo"
+  if [[ "$(cd "${root}" && bash check 2.39 v3)" != linux-x86_64-v3-optimized ||
+  "$(cd "${root}" && bash check 2.38 v3)" != linux-x86_64-v2-portable ||
+  "$(cd "${root}" && bash check 2.39 v2)" != linux-x86_64-v2-portable ||
+  "$(cd "${root}" && bash check unknown v3)" != linux-x86_64-v2-portable ]]; then
+    fail "installer selected the wrong Linux profile"
+  fi
+  printf 'flags : cx16 popcnt\n' >"${root}/cpuinfo"
+  if (cd "${root}" && bash check 2.38 v2) >/dev/null 2>&1; then
+    fail "installer accepted a CPU without x86-64-v2"
+  fi
 }
 
 # 4. Documentation generation compiles xff code, so it must use the same Clang
@@ -219,51 +244,51 @@ test_release_reference_uses_clang() {
 test_release_binaries_use_shared_configuration_and_staging() {
   release_workflow="${HERE}/../.github/workflows/release.yml"
   main_workflow="${HERE}/../.github/workflows/main.yml"
-  if [ "$(count_lines_with 'bazel build --config=clang_release //xff/cli:xff' "${release_workflow}")" -ne 1 ]; then
-    fail "release workflow: lean binary must build exactly once with --config=clang_release"
-  fi
-  if [ "$(count_lines_with 'bazel build --config=clang_release --config=xff_full //xff/cli:xff_full' "${release_workflow}")" -ne 1 ]; then
-    fail "release workflow: full binary must build exactly once with --config=clang_release"
-  fi
-  if [ "$(count_lines_with 'tools/stage_release_artifacts.sh' "${release_workflow}")" -ne 1 ]; then
-    fail "release workflow: artifacts must use the shared staging script"
-  fi
-  if [ "$(count_lines_with '          path: dist/*' "${release_workflow}")" -ne 1 ]; then
-    fail "release workflow: must upload raw binaries and their Zstandard debug archives"
-  fi
-  if [ "$(count_lines_with '            > SHA256SUMS' "${release_workflow}")" -ne 1 ]; then
-    fail "release workflow: must generate exactly one checksum manifest"
-  fi
-  for asset in \
-    xff-linux-x86_64.tar.zst \
-    xff_full-linux-x86_64.tar.zst \
-    xff-macos-arm64.tar.zst \
-    xff_full-macos-arm64.tar.zst; do
-    if [ "$(count_lines_with "            ${asset}" "${release_workflow}")" -ne 1 ]; then
-      fail "release workflow: checksum manifest must include ${asset} exactly once"
+  builder="${HERE}/build_release.sh"
+  for workflow in "${release_workflow}" "${main_workflow}"; do
+    if [ "$(count_lines_with 'tools/build_release.sh' "${workflow}")" -ne 1 ]; then
+      fail "${workflow}: build and smoke-test using the same release script"
+    fi
+    if [ "$(count_lines_with '          path: dist/*' "${workflow}")" -ne 1 ]; then
+      fail "${workflow}: must upload binaries and debug archives"
     fi
   done
-  if [ "$(count_lines_with '          subject-path: dist/*' "${release_workflow}")" -ne 1 ]; then
-    fail "release workflow: provenance must attest every asset, including SHA256SUMS"
-  fi
+  for profile in portable optimized macos; do
+    if [ "$(count_lines_with "profile: ${profile}" "${release_workflow}")" -ne 1 ]; then
+      fail "missing or duplicated release profile: ${profile}"
+    fi
+  done
+  for config in linux_portable linux_optimized; do
+    isa="$(sed -n "s/^common:${config} .*--copt=-march=x86-64-\\(v[23]\\) .*/\\1/p" "${HERE}/../.bazelrc")"
+    target="linux-x86_64-${isa}-${config#linux_}"
+    for file in "${builder}" "${release_workflow}" "${HERE}/release_prep.sh"; do
+      if [[ -z "${isa}" || "$(count_lines_with "${target}" "${file}")" -eq 0 ]]; then
+        fail "${file}: missing target matching ${config} ISA: ${target}"
+      fi
+    done
+    if [[ "$(count_lines_with "common:${config} --config=clang_release" "${HERE}/../.bazelrc")" -ne 1 ]]; then
+      fail "${config} must use the ThinLTO release configuration"
+    fi
+  done
+  # shellcheck disable=SC2016  # literal release builder variables
+  for required in '//xff/cli:xff //xff/cli:xff_full' 'bazel cquery' 'executable xff)' 'executable xff_full)' \
+    '${tools}/stage_release_artifacts.sh' '${tools}/release_smoke.py' 'macos-arm64'; do
+    if [[ "$(count_lines_with "${required}" "${builder}")" -ne 1 ]]; then
+      fail "shared release builder missing ${required}"
+    fi
+  done
+  # shellcheck disable=SC2016  # literal workflow shell variables
+  for required in 'for name in xff xff_full' '${name}-${target}.tar.zst' 'sha256sum "${assets[@]}" > SHA256SUMS' \
+    'macos-arm64' 'subject-path: dist/*'; do
+    if [[ "$(count_lines_with "${required}" "${release_workflow}")" -ne 1 ]]; then
+      fail "release workflow must include ${required}"
+    fi
+  done
   if [ "$(count_lines_with 'flags: "--config=clang_opt"' "${main_workflow}")" -ne 1 ]; then
     fail "main workflow: default tests must use optimized native links"
   fi
   if [ "$(count_lines_with 'bazel test //xff/cli:all --config=xff_docs' "${main_workflow}")" -ne 0 ]; then
     fail "main workflow: release validation must not add a second bazel test invocation"
-  fi
-  if [ "$(count_lines_with 'bazel build --config=clang_release --config=xff_docs //xff/cli:xff //xff/cli:xff_full' "${main_workflow}")" -ne 1 ]; then
-    fail "main workflow: release validation must rebuild only the two shipping binaries with LTO"
-  fi
-  if [ "$(count_lines_with "lean=\"\$(bazel cquery 'config(//xff/cli:xff, target)' --config=clang_release --config=xff_docs" "${main_workflow}")" -ne 1 ] \
-    || [ "$(count_lines_with "full=\"\$(bazel cquery 'config(//xff/cli:xff_full, target)' --config=clang_release --config=xff_docs" "${main_workflow}")" -ne 1 ]; then
-    fail "main workflow: staging must consume both production CLI binaries"
-  fi
-  if [ "$(count_lines_with 'tools/stage_release_artifacts.sh' "${main_workflow}")" -ne 1 ]; then
-    fail "main workflow: release cells must exercise the shared staging script"
-  fi
-  if [ "$(count_lines_with '          path: dist/*' "${main_workflow}")" -ne 1 ]; then
-    fail "main workflow: must upload raw binaries and their Zstandard debug archives"
   fi
 }
 

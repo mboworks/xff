@@ -34,6 +34,8 @@ using ::testing::ElementsAre;
 using ::testing::Eq;
 using ::testing::Field;
 using ::testing::IsEmpty;
+using ::testing::IsFalse;
+using ::testing::IsTrue;
 using ::testing::Matcher;
 using ::testing::Optional;
 
@@ -145,6 +147,31 @@ TEST_F(LineContextTest, GapStartsANewGroup) {
 }
 
 struct LineCountTest : ::testing::Test {};
+
+TEST_F(LineCountTest, Avx512RequiresEveryInstructionSet) {
+  using line_match_internal::LineCountFeatures;
+  const LineCountFeatures all{.avx512f = true, .avx512bw = true, .popcnt = true};
+  EXPECT_THAT(all.SupportsAvx512LineCount(), IsTrue());
+  EXPECT_THAT((LineCountFeatures{.avx512bw = true, .popcnt = true}.SupportsAvx512LineCount()), IsFalse());
+  EXPECT_THAT((LineCountFeatures{.avx512f = true, .popcnt = true}.SupportsAvx512LineCount()), IsFalse());
+  EXPECT_THAT((LineCountFeatures{.avx512f = true, .avx512bw = true}.SupportsAvx512LineCount()), IsFalse());
+}
+
+TEST_F(LineCountTest, CountsUnalignedBlocksAndTailsLikeTheLineVisitor) {
+  std::string text(260, 'x');
+  for (std::size_t i = 1; i < text.size(); i += 7) {
+    text.at(i) = '\n';
+  }
+  for (std::size_t size = 0; size < text.size(); ++size) {
+    const auto slice = std::string_view(text).substr(1, size);
+    std::size_t lines = 0;
+    VisitLines(slice, [&](std::size_t, std::string_view) {
+      ++lines;
+      return true;
+    });
+    EXPECT_THAT(CountLines(slice), Eq(lines)) << size;
+  }
+}
 
 TEST_F(LineCountTest, CountLinesMatchesGrepSemantics) {
   EXPECT_THAT(CountLines(""), 0U);

@@ -20,7 +20,18 @@ This `README.md` is a short overview. The complete, always-current reference liv
 
 Download the executable for your platform from the [latest release](https://github.com/mboworks/xff/releases/latest).
 Choose `xff` for the lean core, or `xff_full` for all extras, including PCRE2 and archive support.
-The release includes checksums, verification instructions, and separate archives with debug symbols.
+Pick the filename suffix that matches your system. The Linux installation snippet in the
+release notes checks the CPU and glibc version for you.
+
+| Suffix                      | Choose it for                                                                                                     |
+| :-------------------------- | :---------------------------------------------------------------------------------------------------------------- |
+| `linux-x86_64-v2-portable`  | Linux on x86-64-v2 or newer, including Alpine and systems without glibc. Static musl cannot load FUSE for mounts. |
+| `linux-x86_64-v3-optimized` | Linux on x86-64-v3 or newer with glibc 2.39+. Use this build for mounting with libfuse3.                          |
+| `macos-arm64`               | Native Apple Silicon on macOS.                                                                                    |
+
+For example, `xff_full-linux-x86_64-v2-portable` includes the archive readers.
+Neither Linux build requires AVX-512. The release includes checksums, verification
+instructions, and separate archives with debug symbols.
 You do not need Bazel to use a published executable.
 
 For example, after downloading `xff-macos-arm64`:
@@ -224,21 +235,20 @@ bazel build --config=xff_full //xff/cli:xff_full
 The `//xff` target alias follows your active workspace configuration automatically: it resolves to the lean binary by default, and switches to the full binary under `--config=xff_full`. The underlying targets remain explicit and configuration-stable: `//xff/cli:xff` is always lean, and `//xff/cli:xff_full` is always full.
 
 Optimized tests and development tools use `--config=clang_opt` (`-O2`, native links).
-Published CLI binaries use `--config=clang_release`, which adds linker-managed ThinLTO.
+All three [release profiles](CONTRIBUTING.md#release-artifact-smoke-checks) use
+`--config=clang_release`, which adds linker-managed ThinLTO.
 Build these in separate invocations so C++ test executables and test helpers avoid LTO links.
 Linux uses bundled LLD and fat objects containing native code plus ThinLTO IR: the two configurations
 share compilation and choose native code or IR at link time. LLVM does not support fat LTO objects
 for Mach-O, so macOS compiles separate native and ThinLTO objects and uses Apple's linker.
 The explicit `--config=clang --config=lto -c opt` configuration still selects ordinary ThinLTO
 (including Bazel's separate Linux backend actions) when deliberately requested. Other Linux builds
-use mold. Releases provide the stripped `xff-PLATFORM-ARCH` and
-`xff_full-PLATFORM-ARCH` executables directly. Each platform also provides separate level-19
-Zstandard-compressed `xff-PLATFORM-ARCH.tar.zst` and `xff_full-PLATFORM-ARCH.tar.zst` archives.
+use mold. Releases provide six stripped executables directly. Each has a matching
+level-19 Zstandard-compressed `.tar.zst` archive.
 Each archive contains its own executable and matching symbol file under `debug/`; no `.tar.gz`
 duplicate is published. See the [latest release](https://github.com/mboworks/xff/releases/latest)
-for downloads and installation instructions. The ordinary Linux and
-macOS CI jobs test the complete core and extras graph with this same configuration and execute
-the staged, stripped binaries before a release can use it. Sanitizer jobs use their own Clang
+for downloads and installation instructions. The Linux and macOS CI jobs run the core and
+extras tests, then build and execute each staged pair. Sanitizer jobs use their own Clang
 configurations. Each release also publishes
 an attested `SHA256SUMS` manifest and installation instructions, including generation of the
 matching man page directly from the installed binary with `xff --pager=never --man`.

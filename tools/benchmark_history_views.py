@@ -167,10 +167,13 @@ def publish(root, catalog, extended, *, database_orders=None):
             document = document.replace('</h1>', '</h1>' + introduction, 1)
             (directory / 'index.html').write_text(document)
         original = core[0] if core else extra[0]
+        profiles = {part['report']['contract'].get('release_profile') for part in components}
+        profiles.discard(None)
+        profile = ' / ' + ', '.join(sorted(profiles)) if profiles else ''
         entry = dict(original, platform=key[0] + (' / ' + key[1] if key[1] else ''),
                      platform_name=key[0] + (' / ' + key[1] if key[1] else ''),
-                     dataset_type='Core + extended workloads' if core and extra else
-                                  'Core workloads' if core else 'Extended workloads', ci_history_view=True,
+                     dataset_type=('Core + extended workloads' if core and extra else
+                                   'Core workloads' if core else 'Extended workloads') + profile, ci_history_view=True,
                      core_entry=core[0] if core else None, binary=binary,
                      report=directory.relative_to(root).as_posix() + '/',
                      figures=(directory / 'landscape.json').relative_to(root).as_posix(),

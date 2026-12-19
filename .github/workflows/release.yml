@@ -144,7 +144,7 @@ jobs:
 
   build:
     needs: validate
-    name: build ${{ matrix.platform }}
+    name: build ${{ matrix.profile }}
     runs-on: ${{ matrix.os }}
     strategy:
       # If one platform fails, do not publish a half-built release.
@@ -152,9 +152,11 @@ jobs:
       matrix:
         include:
           - os: ubuntu-latest
-            platform: linux
+            profile: portable
+          - os: ubuntu-24.04
+            profile: optimized
           - os: macos-latest
-            platform: macos
+            profile: macos
     steps:
       - uses: actions/checkout@v7
         with:
@@ -172,27 +174,13 @@ jobs:
       # (discard the notes it prints; the release job re-derives them).
       - name: Stamp version + verify
         run: tools/release_prep.sh "${RELEASE_TAG}" >/dev/null
-      - name: Build lean + full binaries
-        run: |
-          command -v zstd
-          bazel build --config=clang_release //xff/cli:xff \
-            --disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo"
-          bazel build --config=clang_release --config=xff_full //xff/cli:xff_full \
-            --disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo"
-      - name: Stage artifacts
+      - name: Build, stage and smoke-test the release pair
         env:
-          PLATFORM: ${{ matrix.platform }}
-        run: |
-          arch="$(uname -m)"
-          lean="$(bazel cquery --config=clang_release --output=files //xff/cli:xff 2>/dev/null)"
-          full="$(bazel cquery --config=clang_release --config=xff_full --output=files //xff/cli:xff_full 2>/dev/null)"
-          tools/stage_release_artifacts.sh "${PLATFORM}" "${arch}" "${lean}" "${full}" dist
-          python3 tools/release_smoke.py "dist/xff-${PLATFORM}-${arch}" --expected-version="${RELEASE_TAG#v}"
-          python3 tools/release_smoke.py "dist/xff_full-${PLATFORM}-${arch}" --expected-version="${RELEASE_TAG#v}"
-          ls -lh dist/*
+          PROFILE: ${{ matrix.profile }}
+        run: tools/build_release.sh "${PROFILE}" "${RELEASE_TAG#v}"
       - uses: actions/upload-artifact@v7
         with:
-          name: xff-${{ matrix.platform }}
+          name: xff-${{ matrix.profile }}
           path: dist/*
           if-no-files-found: error
 
@@ -216,16 +204,16 @@ jobs:
       - name: Generate checksum manifest
         working-directory: dist
         run: |
-          sha256sum \
-            xff-linux-x86_64 \
-            xff_full-linux-x86_64 \
-            xff-linux-x86_64.tar.zst \
-            xff_full-linux-x86_64.tar.zst \
-            xff-macos-arm64 \
-            xff_full-macos-arm64 \
-            xff-macos-arm64.tar.zst \
-            xff_full-macos-arm64.tar.zst \
-            > SHA256SUMS
+          set -euo pipefail
+          assets=()
+          for target in linux-x86_64-v2-portable linux-x86_64-v3-optimized macos-arm64; do
+            for name in xff xff_full; do
+              assets+=("${name}-${target}" "${name}-${target}.tar.zst")
+            done
+          done
+          files=(*)
+          test "${#files[@]}" -eq "${#assets[@]}"
+          sha256sum "${assets[@]}" > SHA256SUMS
       - name: Attest release assets
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:

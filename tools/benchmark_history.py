@@ -142,7 +142,10 @@ def retain(root, record, source):
     if "reference_time" in source:
         record["source"]["reference_time"] = source["reference_time"]
     platform_key = record.get("platform", "")
-    if platform_key not in ("", "linux", "macos"):
+    profile = record.get("tool_comparisons", {}).get("contract", {}).get("release_profile")
+    if profile and profile.endswith("-portable") != (platform_key == "linux_portable"):
+        raise ValueError("release profile does not match benchmark platform")
+    if platform_key not in ("", "linux", "linux_portable", "macos"):
         raise ValueError("invalid benchmark platform")
     folder = root / "runs" / str(run) / str(attempt)
     if platform_key:
@@ -385,7 +388,7 @@ def reference_pages(root, pulls, repository_path, repository="mboworks/xff", bas
         folder.mkdir(parents=True, exist_ok=True)
         if candidates and set(candidates) != {""}:
             links = []
-            for platform_key, platform_label in (("linux", "Linux"), ("macos", "macOS")):
+            for platform_key, platform_label in (("linux", "Linux"), ("linux_portable", "Linux portable"), ("macos", "macOS")):
                 if platform_key in candidates:
                     rank, report_path = candidates[platform_key]
                     phase = "post-merge" if rank[0] else "pre-merge preview"
@@ -429,7 +432,7 @@ def main():
         measure.add_argument("--" + name, required=True)
     for name, default in (("files", 2000), ("depth", 40), ("repetitions", 5), ("jobs", 1)):
         measure.add_argument("--" + name, type=positive, default=default)
-    measure.add_argument("--platform", choices=("linux", "macos"), default="")
+    measure.add_argument("--platform", choices=("linux", "linux_portable", "macos"), default="")
     publish = commands.add_parser("publish")
     for name in ("root", "report", "source", "pulls"):
         publish.add_argument("--" + name, type=Path, required=True)

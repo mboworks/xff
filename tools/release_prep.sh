@@ -79,43 +79,64 @@ awk -v tag="${VERSION}" '
 cat <<'EOF'
 ## Install
 
-Run either or both install blocks: the lean binary is installed as `xff`, and the all-features
-binary as `xff_full`. Ensure `${HOME}/.local/bin` is in `PATH`; the generated manual pages are
-installed below `${HOME}/.local/share/man`.
+Choose `xff` for the core or `xff_full` for extras including PCRE2 and archives. Each raw
+executable has a matching `.tar.zst` with that executable and its separate debug symbols.
+The commands below install both binaries and their manual pages. Put `${HOME}/.local/bin`
+on your `PATH`.
 
-Release files without an archive suffix, such as `xff-linux-x86_64`, are the actual stripped
-platform executables and can be downloaded and installed directly. Each matching `.tar.zst`
-contains that same stripped executable together with its separate debug-information file.
+### Linux x86-64
 
-### Install on Linux x86_64:
+- **Portable** (`linux-x86_64-v2-portable`) requires x86-64-v2 and runs without an
+  installed libc. The static musl build cannot load FUSE for mounting.
+- **Optimized** (`linux-x86_64-v3-optimized`) requires x86-64-v3 and glibc 2.39 or
+  newer. Choose this for mounting with libfuse3. Neither build requires AVX-512.
 
-```sh
+This Bash snippet selects optimized when the glibc loader confirms v3 support.
+Otherwise it checks for v2 and selects portable.
+
+```bash
+(
+set -eu
 EOF
 printf '%s\n' XFF_VERSION="${TAG}"
 cat <<'EOF'
+test "$(uname -sm)" = "Linux x86_64"
+glibc="$(getconf GNU_LIBC_VERSION 2>/dev/null || true)"
+if printf '%s\n' "${glibc}" | awk -F '[ .]' '
+  /^glibc [0-9]+\.[0-9]+$/ && ($2>2 || ($2==2 && $3>=39)) {ok=1}
+  END {exit !ok}' \
+  && LC_ALL=C /lib64/ld-linux-x86-64.so.2 --help 2>/dev/null | grep -q 'x86-64-v3 (supported'; then
+  target=linux-x86_64-v3-optimized
+elif awk '/^flags[ \t]*:/ {
+  seen=1
+  for (i=1;i<=NF;i++) flags[$i]=1
+  n=split("cx16 lahf_lm popcnt pni sse4_1 sse4_2 ssse3", required)
+  for (i=1;i<=n;i++) if (!flags[required[i]]) bad=1
+  delete flags
+} END {exit !seen || bad}' /proc/cpuinfo; then
+  target=linux-x86_64-v2-portable
+else
+  echo "Cannot confirm x86-64-v2 support. Build xff from source." >&2
+  exit 1
+fi
 XFF_PATH_BIN="${HOME}/.local/bin"
 XFF_PATH_MAN="${HOME}/.local/share/man/man1"
 XFF_PATH_TEMP="$(mktemp -d "${TMPDIR:-/tmp}/xff-install.XXXXXX")"
 trap 'rm -rf "${XFF_PATH_TEMP}"' EXIT
-mkdir -p "${XFF_PATH_BIN}"
-mkdir -p "${XFF_PATH_MAN}"
+mkdir -p "${XFF_PATH_BIN}" "${XFF_PATH_MAN}"
 cd "${XFF_PATH_TEMP}"
 curl -fLO "https://github.com/mboworks/xff/releases/download/${XFF_VERSION}/SHA256SUMS"
-
-# Install xff.
-curl -fLO "https://github.com/mboworks/xff/releases/download/${XFF_VERSION}/xff-linux-x86_64"
-grep ' xff-linux-x86_64$' SHA256SUMS | sha256sum -c -
-install -m 0755 xff-linux-x86_64 "${XFF_PATH_BIN}/xff"
-"${XFF_PATH_BIN}/xff" --pager=never --man > "${XFF_PATH_MAN}/xff.1"
-
-# Install xff_full.
-curl -fLO "https://github.com/mboworks/xff/releases/download/${XFF_VERSION}/xff_full-linux-x86_64"
-grep ' xff_full-linux-x86_64$' SHA256SUMS | sha256sum -c -
-install -m 0755 xff_full-linux-x86_64 "${XFF_PATH_BIN}/xff_full"
-"${XFF_PATH_BIN}/xff_full" --pager=never --man > "${XFF_PATH_MAN}/xff_full.1"
+for name in xff xff_full; do
+  asset="${name}-${target}"
+  curl -fLO "https://github.com/mboworks/xff/releases/download/${XFF_VERSION}/${asset}"
+  grep "  ${asset}$" SHA256SUMS | sha256sum -c -
+  install -m 0755 "${asset}" "${XFF_PATH_BIN}/${name}"
+  "${XFF_PATH_BIN}/${name}" --pager=never --man > "${XFF_PATH_MAN}/${name}.1"
+done
+)
 ```
 
-### Install on macOS:
+### macOS on Apple Silicon
 
 ```sh
 EOF

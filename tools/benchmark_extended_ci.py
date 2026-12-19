@@ -67,6 +67,9 @@ def collect(build_root, root, launcher_path, collection=None, series=None, exist
                         link_actions_sha256=build.digest(directory / 'link-actions.json'))
         builds[selected['sha']] = records.build_proof(directory, selected)
     head, anchor = revisions
+    if builds[head['sha']]['manifest'].get('profile') == 'portable':
+        records.require(platform_name == 'linux', 'portable measurements require Linux')
+        platform_name = 'linux_portable'
     origin = 'ci' if collection is not None else 'local'
     records.require(collection is None or existing_fixture is None, 'CI must create its own isolated fixture')
     if collection is not None:

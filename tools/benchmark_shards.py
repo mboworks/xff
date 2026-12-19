@@ -273,11 +273,11 @@ def adaptive_candidate_records(directory):
     result = {'linux': {}, 'macos': {}}
     for path in sorted(directory.rglob('benchmark-shard.json')):
         name = path.parent.name
-        match = re.fullmatch(r'benchmark-shard-(linux|macos)-(\d+)', name)
+        match = re.fullmatch(r'benchmark-shard-(linux|linux_portable|macos)-(\d+)', name)
         if not match:
             continue
         platform_name, index = match.group(1), int(match.group(2))
-        if index in result[platform_name]:
+        if index in result.setdefault(platform_name, {}):
             raise ValueError(f'duplicate candidate artifact for {platform_name} shard {index}')
         result[platform_name][index] = json.loads(path.read_text())
     return result
@@ -373,7 +373,7 @@ def adaptive_decisions(candidates, stage):
     if stage not in ('initial', 'fourth'):
         raise ValueError('unknown adaptive decision stage')
     decisions = {}
-    for platform_name in ('linux', 'macos'):
+    for platform_name in sorted({'linux', 'macos'} | candidates.keys()):
         reports = candidates.get(platform_name, {})
         groups = _adaptive_candidate_groups(reports, platform_name)
         largest_group = max((len(values) for values in groups.values()), default=0)
@@ -431,7 +431,7 @@ def main():
     mode.add_argument('--decide-adaptive', type=Path,
                       help='Inspect adaptive candidates and emit the next-shard workflow outputs')
     mode.add_argument('--merge-adaptive-directory', type=Path,
-                      help='Select agreeing candidates and merge both platforms')
+                      help='Select agreeing candidates and merge all measured platforms')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--output-directory', type=Path)
     parser.add_argument('--seed-directory', type=Path,
@@ -487,7 +487,7 @@ def main():
         candidates = adaptive_candidate_records(args.merge_adaptive_directory)
         revisions = args.baseline_revisions.read_text().splitlines() if args.baseline_revisions else None
         args.output_directory.mkdir(parents=True, exist_ok=True)
-        for platform_name in ('linux', 'macos'):
+        for platform_name in sorted({'linux', 'macos'} | candidates.keys()):
             selected = select_adaptive_reports(candidates, platform_name)
             result = merge_reports(selected, args.baseline_root, revisions, allow_sample_subset=True)
             releases = result['tool_comparisons']['contract'].get('os_version_fallback')
