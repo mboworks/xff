@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 # SPDX-License-Identifier: Apache-2.0
-"""Paired macOS release measurements. Run with PYTHONPATH=tools and the native launcher."""
+"""Paired release measurements for macOS and Linux ARM64. Run with PYTHONPATH=tools and the native launcher."""
 import argparse
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -11,6 +11,7 @@ import itertools
 import json
 import math
 from pathlib import Path
+import platform
 import random
 import re
 import statistics
@@ -24,15 +25,28 @@ import benchmark_extended_storage as storage
 import process_resources
 
 
-def binaries(directory):
+MACOS = ('O2', 'O3')
+LINUX_ARM64 = ('O2-system', 'O3-system', 'O2-mimalloc', 'O3-mimalloc')
+
+
+def binaries(directory, labels):
     result = {}
-    for name in ('lean-O2', 'lean-O3', 'full-O2', 'full-O3'):
+    for flavor, label in itertools.product(('lean', 'full'), labels):
+        name = f'{flavor}-{label}'
         binary = directory / name
-        sizes = subprocess.check_output(['size', '-m', binary], text=True)
-        result[name] = dict(sha256=history.digest(binary), bytes=binary.stat().st_size,
-                            text_bytes=int(re.search(r'Section __text: (\d+)', sizes)[1]))
+        if labels == LINUX_ARM64:
+            sizes = subprocess.check_output(['size', '-A', binary], text=True)
+            text = re.search(r'(?m)^\.text\s+(\d+)', sizes)
+            probe = subprocess.run([binary, '--version'], env={'MIMALLOC_SHOW_STATS': '1'},
+                                   check=True, capture_output=True)
+            if (b'bin S' in probe.stderr) != label.endswith('-mimalloc'):
+                raise ValueError(f'{name} allocator mismatch')
+        else:
+            sizes = subprocess.check_output(['size', '-m', binary], text=True)
+            text = re.search(r'Section __text: (\d+)', sizes)
+        result[name] = dict(sha256=history.digest(binary), bytes=binary.stat().st_size, text_bytes=int(text[1]))
     if len({entry['sha256'] for entry in result.values()}) != len(result):
-        raise ValueError('the four staged binaries must be distinct')
+        raise ValueError('all staged binaries must be distinct')
     return result
 
 
@@ -58,6 +72,15 @@ def large_text(fixture, count):
     return expected
 
 
+def orders(labels, rng):
+    """Reverse each random order so every pair alternates within a block."""
+    yield rng.sample(labels, len(labels))
+    for _ in range(3):
+        order = rng.sample(labels, len(labels))
+        yield order
+        yield order[::-1]
+
+
 def cell(task, case, fixture, programs, contract, rng, output, large_expected):
     commands = {}
     for label, program in programs.items():
@@ -76,10 +99,10 @@ def cell(task, case, fixture, programs, contract, rng, output, large_expected):
     else:
         expected = suite.expected(case, fixture)
     spec = dict(cwd=str(cwd), stdin=str(fixture / 'empty'), launcher=contract['launcher']['path'],
-                affinity=[], environment=contract['environment'])
+                affinity=contract['affinity'][:case.cpus], environment=contract['environment'])
     samples = []
-    # Each batch uses one warmup and three independently shuffled AB/BA blocks.
-    sequence = itertools.islice(allocator.schedule(commands, 12, rng), 7)
+    # Each batch uses one warmup and three shuffled orders paired with their reversals.
+    sequence = orders(list(commands), rng)
     for number, order in enumerate(sequence):
         for label in order:
             sample = history.invoke(dict(spec, command=commands[label]), expected, sep, output / 'failed-output.gz')
@@ -106,18 +129,22 @@ def workloads(large_files):
 
 
 def collect(args):
-    if sys.platform != 'darwin':
-        raise ValueError('collection requires macOS')
+    if sys.platform == 'darwin':
+        labels = MACOS
+    elif sys.platform == 'linux' and platform.machine() == 'aarch64':
+        labels = LINUX_ARM64
+    else:
+        raise ValueError('collection requires macOS or Linux ARM64')
     directory = args.binaries.resolve()
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     rng = random.Random(args.seed)
     cells = workloads(args.large_files)
     with storage.fixture(output) as (fixture, receipt):
-        contract = dict(seed=args.seed, binaries=binaries(directory), large_files=args.large_files,
+        contract = dict(seed=args.seed, binaries=binaries(directory, labels), large_files=args.large_files,
                         launcher=process_resources.launcher_identity(args.launcher),
                         environment=dict(PATH='/usr/bin:/bin', HOME=str(fixture / 'home'), LC_ALL='C', TZ='UTC'),
-                        storage=receipt)
+                        storage=receipt, labels=labels, affinity=history.cpu_allocation(3), host=platform.platform())
         print('Preparing', len(cells), 'cells', flush=True)
         contract['fixtures'] = suite.prepare(fixture, [case for _, _, case in cells])
         large_expected = None
@@ -125,8 +152,11 @@ def collect(args):
             large_expected = large_text(fixture, cells[0][2].files)
             contract['fixtures'][0].pop('fixture_identity')
             contract['fixtures'][0]['text_bytes_per_file'] = 2**23
-        programs = {name: {opt: directory / (name + '-' + opt) for opt in ['O2', 'O3']} for name in ('lean', 'full')}
-        contract['startup'] = {name: allocator.startup(pair, contract, rng) for name, pair in programs.items()}
+        programs = {name: {opt: directory / (name + '-' + opt) for opt in labels} for name in ('lean', 'full')}
+        contract['startup'] = {
+            name: allocator.startup(pair, contract, rng, repetitions=72 if labels == LINUX_ARM64 else 60)
+            for name, pair in programs.items()
+        }
         with gzip.open(output / 'samples.jsonl.gz', 'xt') as stream:
             print(json.dumps(contract), file=stream)
             for batch in (1, 2):
@@ -138,12 +168,13 @@ def collect(args):
                     times = [s['elapsed_seconds'] for s in data['samples'] if s['round']]
                     print(f"{batch} {i}/{len(cells)} {flavor} {task} {case.shape} {case.cpus} {statistics.median(times):.3f}s",
                           flush=True)
-    if binaries(directory) != contract['binaries']:
+    if binaries(directory, labels) != contract['binaries']:
         raise ValueError('measured binaries changed')
 
 
-def grid(rows, large_files):
+def grid(rows, large_files, labels=MACOS):
     """Validate the full workload population before dropping warmups."""
+    width = len(labels)
     cases = defaultdict(dict)
     for row in rows:
         key = tuple(row[k] for k in ('flavor', 'task', 'shape', 'workers', 'files'))
@@ -151,17 +182,18 @@ def grid(rows, large_files):
         if batch not in (1, 2) or batch in cases[key]:
             raise ValueError(f'unexpected batch for {key}')
         samples = row['samples']
-        if len(samples) != 14 or any(s['exit_codes'] != [0] or s['stderr_bytes'] or
+        if len(samples) != 7 * width or any(s['exit_codes'] != [0] or s['stderr_bytes'] or
                                      s['validated_records'] != row['records'] for s in samples):
             raise ValueError(f'invalid observations for {key}')
         for number in range(7):
-            pair = samples[2 * number:2 * number + 2]
-            if {s['label'] for s in pair} != {'O2', 'O3'} or any(s['round'] != number for s in pair):
+            group = samples[width * number:width * (number + 1)]
+            if {s['label'] for s in group} != set(labels) or any(s['round'] != number for s in group):
                 raise ValueError(f'incomplete round for {key}')
-        for i in (2, 6, 10):
-            if row['samples'][i]['label'] == row['samples'][i + 2]['label']:
+        order = [s['label'] for s in samples]
+        for i in range(width, 7 * width, 2 * width):
+            if order[i:i + width] != order[i + width:i + 2 * width][::-1]:
                 raise ValueError('each block must alternate order')
-        cases[key][batch] = {opt: [s for s in samples[2:] if s['label'] == opt] for opt in ('O2', 'O3')}
+        cases[key][batch] = {opt: [s for s in samples[width:] if s['label'] == opt] for opt in labels}
     expected = {(flavor, task, case.shape, case.cpus, case.files) for flavor, task, case in workloads(large_files)}
     if cases.keys() != expected:
         raise ValueError('incomplete workload grid')
@@ -169,12 +201,12 @@ def grid(rows, large_files):
     for key, batches in sorted(cases.items()):
         if set(batches) != {1, 2}:
             raise ValueError(f'incomplete batch for {key}')
-        result[key] = {opt: batches[1][opt] + batches[2][opt] for opt in ('O2', 'O3')}
+        result[key] = {opt: batches[1][opt] + batches[2][opt] for opt in labels}
     return result
 
 
 def median_pair(case, metric, start=0, stop=12):
-    return [statistics.median(s[metric] for s in case[opt][start:stop]) for opt in ('O2', 'O3')]
+    return [statistics.median(s[metric] for s in case[opt][start:stop]) for opt in case]
 
 
 def aggregate(cases, metric, start=0, stop=12):
@@ -186,7 +218,7 @@ def interval(cases, metric, repeats=10000):
     rng = random.Random(20261219)
     sums = [0.0] * repeats
     for case in cases:
-        a, b = [[s[metric] for s in case[opt]] for opt in ('O2', 'O3')]
+        a, b = [[s[metric] for s in case[opt]] for opt in case]
         for i in range(repeats):
             starts = [offset + 2 * rng.randrange(3) for offset in (0, 6) for _ in range(3)]
             indices = [index for start in starts for index in (start, start + 1)]
@@ -213,10 +245,20 @@ def report(cases, repeats=10000):
     return result
 
 
+def comparisons(cases, repeats=10000):
+    """Change one factor at a time while holding the workloads and rounds fixed."""
+    result = {}
+    for i, j in ((0, 1), (2, 3), (0, 2), (1, 3)):
+        reference, candidate = LINUX_ARM64[i], LINUX_ARM64[j]
+        pair = {key: {name: data[name] for name in (reference, candidate)} for key, data in cases.items()}
+        result[f'{candidate} vs {reference}'] = report(pair, repeats)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--summarize', type=Path, help='replay a samples.jsonl.gz file on any platform')
-    parser.add_argument('--binaries', type=Path, help='directory containing lean-O2, lean-O3, full-O2 and full-O3')
+    parser.add_argument('--binaries', type=Path, help='lean-O2 through full-O3, each suffixed -system and -mimalloc on Linux')
     parser.add_argument('--launcher', type=Path, help='//tools:process_resources_native executable')
     parser.add_argument('--output', type=Path, help='new directory for samples and storage receipts')
     parser.add_argument('--large-files', action='store_true', help='use 96 text files of 8 MiB each')
@@ -225,8 +267,11 @@ def main():
     if args.summarize:
         with gzip.open(args.summarize, 'rt') as stream:
             contract = json.loads(next(stream))
-            cases = grid((json.loads(line) for line in stream), contract['large_files'])
-        print(json.dumps(report(cases), indent=2, allow_nan=False))
+            labels = tuple(contract.get('labels', MACOS))
+            if labels not in (MACOS, LINUX_ARM64):
+                raise ValueError('unexpected optimization labels')
+            cases = grid((json.loads(line) for line in stream), contract['large_files'], labels)
+        print(json.dumps(comparisons(cases) if labels == LINUX_ARM64 else report(cases), indent=2, allow_nan=False))
     else:
         if not (args.binaries and args.launcher and args.output):
             parser.error('collection requires --binaries, --launcher and --output')
