@@ -44,6 +44,23 @@ def observation_identity(record):
                      if key not in ('identity', 'view_verification', 'publication_source')})
 
 
+RELEASES = {
+    'optimized': ('linux', 'linux_optimized', 'linux-x86_64-v3-optimized'),
+    'portable': ('linux_portable', 'linux_portable', 'linux-x86_64-v2-portable'),
+    'macos': ('macos', 'clang_release', 'macos-arm64'),
+    'legacy': ('linux', 'clang_release', 'linux-x86_64'),
+}
+
+
+def production_command(manifest):
+    config = 'clang_release'
+    if 'profile' in manifest:
+        _, config, target = RELEASES.get(manifest['profile'], (None, None, None))
+        if not config or manifest.get('target') != target:
+            return False
+    return all(flag in manifest['command'] for flag in ('//xff/cli:xff_full', '--config=' + config, '--config=xff_full'))
+
+
 def build_proof(directory, revision):
     manifest = read(directory / 'build.json')
     require(manifest['source']['revision'] == revision['sha'] and manifest['source']['clean'] is True,
@@ -54,7 +71,7 @@ def build_proof(directory, revision):
     links = [action['arguments'] for action in read(directory / 'link-actions.json')['actions']
              if manifest['artifact'] in action.get('arguments', [])]
     require(len(links) == 1 and '-flto=thin' in links[0], 'production ThinLTO link evidence missing')
-    require(all(flag in manifest['command'] for flag in ('//xff/cli:xff_full', '--config=clang_release', '--config=xff_full')),
+    require(production_command(manifest),
             'full production configuration missing')
     return {'manifest': manifest, 'link_arguments': links[0],
             'manifest_sha256': revision['build_sha256'], 'link_actions_sha256': revision['link_actions_sha256']}
@@ -126,14 +143,14 @@ def validate(record, source=None):
             and (contract['repetitions'], contract['keep']) == (9, 7), 'invalid extended sampling')
     require(record['comparison'] in ('parent', 'fixed-anchor'), 'unknown extended comparison')
     require(record['origin'] in ('local', 'ci') and re.fullmatch('[A-Za-z0-9_.-]+', record['series']), 'invalid extended series')
-    require(record['platform'] in ('linux', 'macos'), 'unknown extended platform')
+    require(record['platform'] in ('linux', 'linux_portable', 'macos'), 'unknown extended platform')
     require(record['machine'] in contract['platform'].lower(), 'extended architecture does not match platform')
-    require(contract['filesystem'] == 'tmpfs' if record['platform'] == 'linux' else
+    require(contract['filesystem'] == 'tmpfs' if record['platform'] != 'macos' else
             isinstance(contract['filesystem'], dict) and contract['filesystem'].get('storage') == 'memory',
             'unverified memory fixture')
     affinity = contract['affinity']
     require((len(affinity) >= 3 and len(affinity) == len(set(affinity))
-             and all(type(cpu) is int and cpu >= 0 for cpu in affinity)) if record['platform'] == 'linux'
+             and all(type(cpu) is int and cpu >= 0 for cpu in affinity)) if record['platform'] != 'macos'
             else affinity == [], 'invalid extended CPU allocation')
     revision = record['revision']
     require(revision in contract['revisions'], 'revision not in extended contract')
@@ -147,8 +164,14 @@ def validate(record, source=None):
                 and proof['manifest_sha256'] == entry['build_sha256']
                 and proof['link_actions_sha256'] == entry['link_actions_sha256'], 'binary/build identity mismatch')
         require('-flto=thin' in proof['link_arguments'] and manifest['artifact'] in proof['link_arguments']
-                and all(flag in manifest['command'] for flag in ('//xff/cli:xff_full', '--config=clang_release', '--config=xff_full')),
+                and production_command(manifest),
                 'production link/configuration evidence missing')
+        if 'profile' in manifest:
+            require(RELEASES[manifest['profile']][0] == record['platform']
+                    or (entry != revision and manifest['profile'] == 'legacy' and record['platform'] == 'linux_portable'),
+                    'release profile does not match extended series')
+        else:
+            require(record['platform'] != 'linux_portable', 'portable build evidence missing')
     if record['origin'] == 'ci':
         require(bool(record.get('controls')) or
                 isinstance(record.get('control_error'), str) and bool(record['control_error']),
@@ -202,6 +225,9 @@ def view_report(record, view):
             for task in adapted['tasks']:
                 task['participants'][name] = task['participants'].pop(old)
     adapted['tools'] = tools
+    manifest = record['builds'][record['revision']['sha']]['manifest']
+    if 'profile' in manifest:
+        adapted['contract']['release_profile'] = manifest['target']
     if 'cpu_policy' in record['contract']:
         adapted['contract']['cpu_policy'] = record['contract']['cpu_policy']
     for task in adapted['tasks']:
@@ -209,7 +235,7 @@ def view_report(record, view):
     adapted['contract'].update(comparison=record['comparison'] if view == 'anchor' else 'traditional',
                                production_target='//xff/cli:xff_full',
                                machine=record['machine'], warmup_rounds=1,
-                               storage={'filesystem': 'tmpfs' if record['platform'] == 'linux' else 'case-sensitive HFS+',
+                               storage={'filesystem': 'tmpfs' if record['platform'] != 'macos' else 'case-sensitive HFS+',
                                         'memory_required': True},
                                resource_accounting={key: record['contract']['launcher'][key]
                                                     for key in ('wall_method', 'memory_method')})

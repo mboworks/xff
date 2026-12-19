@@ -57,7 +57,7 @@ def descriptor(record, view):
             'comparison': record['comparison'],
             'fixed_anchor': record['contract']['anchor']['sha'] if record['comparison'] == 'fixed-anchor' else None,
             'target': '//xff/cli:xff_full', 'repetitions': 9, 'keep': 7,
-            'storage': 'tmpfs' if record['platform'] == 'linux' else 'case-sensitive HFS+ RAM',
+            'storage': 'tmpfs' if record['platform'] != 'macos' else 'case-sensitive HFS+ RAM',
             'accounting': {key: record['contract']['launcher'][key] for key in ('wall_method', 'memory_method')}}
 
 

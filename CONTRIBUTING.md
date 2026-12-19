@@ -314,8 +314,9 @@ Use `portable` or `optimized` on Linux x86-64 and `macos` on Apple Silicon.
 See the [profile measurements](docs/benchmark-allocators.md#linux-release-profiles)
 for the CPU and allocator decisions. The three builds use no PGO profiles.
 
-The default Linux/macOS jobs and tag builds run `tools/release_smoke.py` against both
-stripped executables after staging. The disposable corpus checks the exact stamped version,
+Default PR jobs, post-merge benchmark builds and tag builds run `tools/release_smoke.py`
+against both stripped executables after staging. The [benchmark viewer](docs/benchmark-history.md#what-is-compared)
+uses these staged development binaries. Tags use the release version. The disposable corpus checks the exact stamped version,
 help, JSONL/CSV/NUL filename round trips, escaped plain/TSV record boundaries, named INI
 selection, repeated summary identity,
 a literal `total` extension, and all four comparison outcomes. Git checks and applies comparison

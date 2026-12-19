@@ -162,10 +162,10 @@ jobs:
             bazel-testlogs/xff/engine/expression_allocations_test/test.log
           retention-days: 7
           if-no-files-found: error
-      # Each default runner qualifies the pair built on that OS for tags.
+      # On main the Benchmarks workflow stages and qualifies these pairs.
       # Ubuntu 24.04 keeps the optimized build within the glibc 2.39 baseline.
       - name: Stage and smoke-test release artifacts
-        if: matrix.config.name == 'default'
+        if: matrix.config.name == 'default' && github.event_name == 'pull_request'
         env:
           PROFILE: ${{ matrix.os == 'ubuntu-24.04' && 'optimized' || matrix.os == 'ubuntu-latest' && 'portable' || 'macos' }}
         run: tools/build_release.sh "${PROFILE}" 0.0.0
@@ -733,6 +733,7 @@ jobs:
           key: ${{ steps.bazel-cache.outputs.key }}
 
   benchmark-build:
+    needs: test
     name: Benchmark build (${{ matrix.platform }})
     if: github.event_name == 'pull_request'
     strategy:
@@ -766,12 +767,16 @@ jobs:
           launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"
-      - name: Build production benchmark CLI (ThinLTO)
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-candidate-${{ matrix.platform == 'linux' && 'ubuntu-24.04' || 'macos-latest' }}
+          path: candidates
+      - name: Freeze staged benchmark CLI
+        env:
+          PROFILE: ${{ matrix.platform == 'linux' && 'linux-x86_64-v3-optimized' || 'macos-arm64' }}
         run: |
-          bazel build //xff/cli:xff --config=clang_release --disk_cache="${HOME}/.cache/bazel-disk"
-          binary="$(bazel cquery 'config(//xff/cli:xff, target)' --config=clang_release \
-            --output=starlark --starlark:expr='target.files_to_run.executable.path')"
-          cp "${binary}" "${RUNNER_TEMP}/benchmark-head"
+          install -m 0755 "candidates/xff-${PROFILE}" "${RUNNER_TEMP}/benchmark-head"
+          echo "${PROFILE}" >"${RUNNER_TEMP}/release-profile"
           shasum -a 256 "${RUNNER_TEMP}/benchmark-head"
       - name: Stage expression benchmark executables
         run: |
@@ -781,7 +786,7 @@ jobs:
             cp "${executable}" "${RUNNER_TEMP}/${target}"
           done
       - name: Package frozen binaries for all measurement candidates
-        run: tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head benchmark-resource-launcher expression_benchmark expression_run_benchmark
+        run: tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head release-profile benchmark-resource-launcher expression_benchmark expression_run_benchmark
       - name: Plan three measured rounds per shard
         run: |
           scales=()
@@ -839,7 +844,7 @@ jobs:
           set -euo pipefail
           tar -xf benchmark-build.tar benchmark-resource-launcher
           if [[ "${RUNNER_OS}" == Linux ]]; then
-            binaries=(candidates/xff_full-linux-x86_64-v2-portable candidates/xff_full-linux-x86_64-v3-optimized)
+            binaries=(candidates/xff_full-linux-x86_64-v3-optimized candidates/xff_full-linux-x86_64-v2-portable)
           else
             binaries=(candidates/xff_full-macos-arm64)
           fi

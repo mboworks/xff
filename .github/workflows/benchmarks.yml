@@ -8,6 +8,7 @@ on:
   workflow_dispatch: {}
 
 permissions:
+  actions: read
   contents: read
 
 concurrency:
@@ -18,6 +19,7 @@ concurrency:
 
 jobs:
   extended:
+    needs: build
     name: Extended production (${{ matrix.platform }})
     strategy:
       fail-fast: false
@@ -25,6 +27,9 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
+            timeout: 120
+          - os: ubuntu-latest
+            platform: linux_portable
             timeout: 120
           - os: macos-latest
             platform: macos
@@ -37,11 +42,10 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: bazel-contrib/setup-bazel@0.19.2
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - name: Check extended runner capacity before building
+      - name: Check extended runner capacity
         run: |
           python3 - <<'PY'
           import sys
@@ -49,9 +53,6 @@ jobs:
           from benchmark_extended_ci import cpu_allocation
           print('Extended allocation for three workers:', cpu_allocation(3, ci=True))
           PY
-      - uses: ./.github/actions/bazel-cache-restore
-        with:
-          namespace: default
       - name: Install extended reference tools
         run: |
           if [[ "${RUNNER_OS}" == Linux ]]; then
@@ -59,30 +60,11 @@ jobs:
           else
             brew install findutils ripgrep gnu-tar
           fi
-      - name: Freeze native accounting helper before production builds
-        run: |
-          set -euo pipefail
-          bazel build //tools:process_resources_native --config=clang_opt --disk_cache="${HOME}/.cache/bazel-disk"
-          launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt \
-            --output=starlark --starlark:expr='target.files_to_run.executable.path')"
-          cp "${launcher}" "${RUNNER_TEMP}/extended-resource-launcher"
-      - name: Freeze full production head and first parent
-        run: |
-          set -euo pipefail
-          git worktree add --detach "${RUNNER_TEMP}/extended-base" HEAD^1
-          python3 tools/benchmark_extended_ci.py build --repo="${GITHUB_WORKSPACE}" --role=head \
-            --root="${RUNNER_TEMP}/extended-build" --disk-cache="${HOME}/.cache/bazel-disk"
-          python3 tools/benchmark_extended_ci.py build --repo="${RUNNER_TEMP}/extended-base" --role=base \
-            --root="${RUNNER_TEMP}/extended-build" --disk-cache="${HOME}/.cache/bazel-disk"
-          tar -cf "${RUNNER_TEMP}/benchmark-extended-build.tar" -C "${RUNNER_TEMP}/extended-build" .
-          bazel --nosystem_rc --nohome_rc shutdown
-          (cd "${RUNNER_TEMP}/extended-base" && bazel --nosystem_rc --nohome_rc shutdown)
-      - uses: actions/upload-artifact@v7
+      - uses: actions/download-artifact@v8
         with:
-          name: benchmark-extended-build-${{ matrix.platform }}
-          path: ${{ runner.temp }}/benchmark-extended-build.tar
-          retention-days: 30
-          if-no-files-found: error
+          name: benchmark-build-${{ matrix.platform }}
+      - name: Restore native accounting helper
+        run: tar -xf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-resource-launcher
       - uses: ./.github/actions/benchmark-retained-download
         with:
           name: benchmark-extended-build-${{ matrix.platform }}
@@ -99,7 +81,7 @@ jobs:
           JSON
           python3 tools/benchmark_extended_ci.py collect \
             --build-root="${RUNNER_TEMP}/extended-retained-build" --root="${RUNNER_TEMP}/extended-measurements" \
-            --resource-launcher="${RUNNER_TEMP}/extended-resource-launcher" --collection="${RUNNER_TEMP}/extended-collection.json"
+            --resource-launcher="${RUNNER_TEMP}/benchmark-resource-launcher" --collection="${RUNNER_TEMP}/extended-collection.json"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -111,27 +93,20 @@ jobs:
             ${{ runner.temp }}/extended-measurements/storage-release.json
           retention-days: 30
           if-no-files-found: warn
-      - name: Retain extended build diagnostics after success or failure
-        uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: benchmark-extended-build-logs-${{ matrix.platform }}
-          path: |
-            ${{ runner.temp }}/extended-build/binaries/*/build.log
-            ${{ runner.temp }}/extended-build/binaries/*/build.json
-            ${{ runner.temp }}/extended-build/binaries/*/link-actions.json
-          retention-days: 30
-          if-no-files-found: warn
 
   build:
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          - os: ubuntu-24.04
             platform: linux
             cpus: 3
-            timeout: 45
+            timeout: 90
+          - os: ubuntu-latest
+            platform: linux_portable
+            cpus: 3
+            timeout: 90
           - os: macos-latest
             platform: macos
             cpus: 3
@@ -158,9 +133,7 @@ jobs:
       # Restore the existing release-build cache; do not add another cache generation or quota.
       - uses: ./.github/actions/bazel-cache-restore
         with:
-          namespace: default
-      - name: Identify measurement platform
-        run: echo "BENCHMARK_PLATFORM=${{ matrix.platform }}-$(uname -m)" >>"${GITHUB_ENV}"
+          namespace: ${{ matrix.os == 'ubuntu-24.04' && 'default-ubuntu24' || 'default' }}
       - name: Prepare paired revisions
         run: |
           set -euo pipefail
@@ -190,13 +163,40 @@ jobs:
               --output=starlark --starlark:expr='target.files_to_run.executable.path')"
             cp "${executable}" "${RUNNER_TEMP}/${target}"
           done
-      - name: Build production benchmark CLI (ThinLTO)
+      - name: Freeze staged release pairs
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          bazel build //xff/cli:xff --config=clang_release --disk_cache="${HOME}/.cache/bazel-disk"
-          binary="$(bazel cquery 'config(//xff/cli:xff, target)' --config=clang_release \
-            --output=starlark --starlark:expr='target.files_to_run.executable.path')"
-          cp "${binary}" "${RUNNER_TEMP}/benchmark-head"
-          shasum -a 256 "${RUNNER_TEMP}/benchmark-head"
+          set -euo pipefail
+          python3 tools/benchmark_release_pair.py --platform="${{ matrix.platform }}" \
+            --parent="${RUNNER_TEMP}/benchmark-base" --root="${RUNNER_TEMP}/extended-build" \
+            --repository="${GITHUB_REPOSITORY}"
+          tar -cf "${RUNNER_TEMP}/benchmark-extended-build.tar" -C "${RUNNER_TEMP}/extended-build" .
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-extended-build-${{ matrix.platform }}
+          path: ${{ runner.temp }}/benchmark-extended-build.tar
+          retention-days: 30
+          if-no-files-found: error
+      - name: Retain extended build diagnostics after success or failure
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: benchmark-extended-build-logs-${{ matrix.platform }}
+          path: |
+            ${{ runner.temp }}/extended-build/binaries/*/build.log
+            ${{ runner.temp }}/extended-build/binaries/*/build.json
+            ${{ runner.temp }}/extended-build/binaries/*/link-actions.json
+          retention-days: 30
+          if-no-files-found: warn
+      - name: Freeze staged benchmark CLI
+        run: |
+          pair="${RUNNER_TEMP}/extended-build/binaries"
+          install -m 0755 "${pair}/${BENCHMARK_HEAD}/xff" "${RUNNER_TEMP}/benchmark-head"
+          install -m 0755 "${pair}/${BENCHMARK_BASE}/xff" "${RUNNER_TEMP}/benchmark-base-bin"
+          cp "${RUNNER_TEMP}/extended-build/head-profile" "${RUNNER_TEMP}/release-profile"
+          cp "${RUNNER_TEMP}/extended-build/base-profile" "${RUNNER_TEMP}/base-profile"
+          shasum -a 256 "${RUNNER_TEMP}/benchmark-head" "${RUNNER_TEMP}/benchmark-base-bin"
       - name: Build baseline read helper (optimized, no LTO)
         working-directory: ${{ runner.temp }}/benchmark-base
         run: |
@@ -205,18 +205,10 @@ jobs:
           read_helper="$(bazel cquery 'config(//xff/engine:read_benchmark, target)' --config=clang --config=release --features=-thin_lto \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${read_helper}" "${RUNNER_TEMP}/benchmark-base-reads"
-      - name: Build production baseline CLI (ThinLTO)
-        working-directory: ${{ runner.temp }}/benchmark-base
-        run: |
-          bazel build //xff/cli:xff --config=clang_release --disk_cache="${HOME}/.cache/bazel-disk"
-          binary="$(bazel cquery 'config(//xff/cli:xff, target)' --config=clang_release \
-            --output=starlark --starlark:expr='target.files_to_run.executable.path')"
-          cp "${binary}" "${RUNNER_TEMP}/benchmark-base-bin"
-          shasum -a 256 "${RUNNER_TEMP}/benchmark-base-bin"
       - name: Preserve build identities
         run: |
-          cat "${RUNNER_TEMP}/benchmark-base/.bazelrc" "${RUNNER_TEMP}/benchmark-base/bazelmod/llvm.MODULE.bazel" | shasum -a 256 | cut -d ' ' -f 1 > "${RUNNER_TEMP}/base-build-identity"
-          cat .bazelrc bazelmod/llvm.MODULE.bazel | shasum -a 256 | cut -d ' ' -f 1 > "${RUNNER_TEMP}/head-build-identity"
+          cat "${RUNNER_TEMP}/benchmark-base/.bazelrc" "${RUNNER_TEMP}/benchmark-base/bazelmod/llvm.MODULE.bazel" "${RUNNER_TEMP}/base-profile" | shasum -a 256 | cut -d ' ' -f 1 > "${RUNNER_TEMP}/base-build-identity"
+          cat .bazelrc bazelmod/llvm.MODULE.bazel "${RUNNER_TEMP}/release-profile" | shasum -a 256 | cut -d ' ' -f 1 > "${RUNNER_TEMP}/head-build-identity"
           echo "$(bazel --version); module-lock=$(shasum -a 256 MODULE.bazel.lock); base-module-lock=$(shasum -a 256 "${RUNNER_TEMP}/benchmark-base/MODULE.bazel.lock")" > "${RUNNER_TEMP}/benchmark-tools"
       - name: Plan equal sample shards and stage shared binaries
         run: |
@@ -227,7 +219,7 @@ jobs:
           python3 tools/benchmark_shards.py --plan --adaptive --count=5 "${scales[@]}" \
             --partition=samples --repetitions=15 --keep=15 \
             --cpus=1 --cpus=${{ matrix.cpus }} --output=benchmark-plan.json
-          tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head benchmark-resource-launcher expression_benchmark expression_run_benchmark benchmark-head-reads benchmark-base-reads benchmark-base-bin base-build-identity head-build-identity benchmark-tools
+          tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head release-profile base-profile benchmark-resource-launcher expression_benchmark expression_run_benchmark benchmark-head-reads benchmark-base-reads benchmark-base-bin base-build-identity head-build-identity benchmark-tools
       - uses: actions/upload-artifact@v7
         with:
           name: benchmark-build-${{ matrix.platform }}
@@ -245,6 +237,8 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
+          - os: ubuntu-latest
+            platform: linux_portable
           - os: macos-latest
             platform: macos
     runs-on: ${{ matrix.os }}
@@ -263,7 +257,9 @@ jobs:
           name: benchmark-build-${{ matrix.platform }}
       - name: Restore benchmark executables
         run: tar -xf benchmark-build.tar -C "${RUNNER_TEMP}"
+      # The native microbenchmarks are common to the two Linux release profiles.
       - name: Measure expression preparation and execution baseline
+        if: matrix.platform != 'linux_portable'
         run: |
           "${RUNNER_TEMP}/expression_benchmark" \
             --benchmark_out="${GITHUB_WORKSPACE}/expression-baseline-${{ matrix.platform }}.json" \
@@ -280,6 +276,7 @@ jobs:
               raise SystemExit("expression baseline failed correctness validation")
           PY_CHECK
       - name: Measure whole-engine expression integration
+        if: matrix.platform != 'linux_portable'
         run: |
           "${RUNNER_TEMP}/expression_run_benchmark" \
             --benchmark_out="${GITHUB_WORKSPACE}/expression-engine-${{ matrix.platform }}.json" \
@@ -296,6 +293,7 @@ jobs:
               raise SystemExit("whole-engine expression benchmark failed correctness validation")
           PY_CHECK
       - uses: actions/upload-artifact@v7
+        if: matrix.platform != 'linux_portable'
         with:
           name: expression-baseline-${{ matrix.platform }}
           path: |
@@ -320,7 +318,7 @@ jobs:
             --head="${BENCHMARK_HEAD}" --base="${BENCHMARK_BASE}" \
             --base-build-identity="$(cat "${RUNNER_TEMP}/base-build-identity")" \
             --head-build-identity="$(cat "${RUNNER_TEMP}/head-build-identity")" \
-            --build='bazel --config=clang_release //xff/cli:xff' \
+            --build="staged $(cat "${RUNNER_TEMP}/release-profile"), parent $(cat "${RUNNER_TEMP}/base-profile")" \
             --runner-class='github-hosted ${{ matrix.os }}' \
             --tools="$(cat "${RUNNER_TEMP}/benchmark-tools")" \
             --platform=${{ matrix.platform }} --output=benchmark-report-${BENCHMARK_PLATFORM}.json
@@ -337,9 +335,13 @@ jobs:
       fail-fast: false
       matrix:
         shard: [0, 1, 2]
-        platform: [linux, macos]
+        platform: [linux, linux_portable, macos]
         include:
           - platform: linux
+            os: ubuntu-latest
+            cpus: 3
+            timeout: 60
+          - platform: linux_portable
             os: ubuntu-latest
             cpus: 3
             timeout: 60
@@ -371,6 +373,7 @@ jobs:
       contents: read
     outputs:
       linux_fourth: ${{ steps.decision.outputs.linux_fourth }}
+      linux_portable_fourth: ${{ steps.decision.outputs.linux_portable_fourth }}
       macos_fourth: ${{ steps.decision.outputs.macos_fourth }}
     steps:
       - uses: actions/checkout@v7
@@ -413,6 +416,28 @@ jobs:
           shard: 3
           head: ${{ github.sha }}
 
+  measure-fourth-portable:
+    name: Benchmark measurement (linux_portable, shard 3)
+    needs: select-initial
+    if: >-
+      !cancelled() && needs.select-initial.result == 'success' &&
+      needs.select-initial.outputs.linux_portable_fourth == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/benchmark-measure
+        with:
+          platform: linux_portable
+          runner: ubuntu-latest
+          shard: 3
+          head: ${{ github.sha }}
+
   measure-fourth-macos:
     name: Benchmark measurement (macos, shard 3)
     needs: select-initial
@@ -437,11 +462,13 @@ jobs:
 
   select-fourth:
     name: Check benchmark agreement after fourth candidates
-    needs: [select-initial, measure-fourth-linux, measure-fourth-macos]
+    needs: [select-initial, measure-fourth-linux, measure-fourth-portable, measure-fourth-macos]
     if: always() && needs.select-initial.result == 'success' &&
       (needs.select-initial.outputs.linux_fourth == 'true' ||
+      needs.select-initial.outputs.linux_portable_fourth == 'true' ||
       needs.select-initial.outputs.macos_fourth == 'true') &&
       needs.measure-fourth-linux.result != 'failure' &&
+      needs.measure-fourth-portable.result != 'failure' &&
       needs.measure-fourth-macos.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
@@ -449,6 +476,7 @@ jobs:
       contents: read
     outputs:
       linux_fifth: ${{ steps.decision.outputs.linux_fifth }}
+      linux_portable_fifth: ${{ steps.decision.outputs.linux_portable_fifth }}
       macos_fifth: ${{ steps.decision.outputs.macos_fifth }}
     steps:
       - uses: actions/checkout@v7
@@ -492,6 +520,28 @@ jobs:
           shard: 4
           head: ${{ github.sha }}
 
+  measure-fifth-portable:
+    name: Benchmark measurement (linux_portable, shard 4)
+    needs: select-fourth
+    if: >-
+      !cancelled() && needs.select-fourth.result == 'success' &&
+      needs.select-fourth.outputs.linux_portable_fifth == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: ./.github/actions/benchmark-measure
+        with:
+          platform: linux_portable
+          runner: ubuntu-latest
+          shard: 4
+          head: ${{ github.sha }}
+
   measure-fifth-macos:
     name: Benchmark measurement (macos, shard 4)
     needs: select-fourth
@@ -522,9 +572,11 @@ jobs:
         measure,
         select-initial,
         measure-fourth-linux,
+        measure-fourth-portable,
         measure-fourth-macos,
         select-fourth,
         measure-fifth-linux,
+        measure-fifth-portable,
         measure-fifth-macos,
       ]
     if: always() && needs.build.result == 'success' && needs.expression.result == 'success'
@@ -564,7 +616,7 @@ jobs:
         with:
           pattern: benchmark-seed-*
           path: seed-metadata
-      - name: Select agreed candidates and render both platforms
+      - name: Select agreed candidates and render all profiles
         id: reports
         run: |
           set -euo pipefail
@@ -572,7 +624,7 @@ jobs:
           python3 tools/benchmark_shards.py --merge-adaptive-directory=candidate-shards \
             --output-directory=merged --seed-directory=seed-metadata \
             --baseline-root=benchmark-baseline/benchmarks --baseline-revisions=benchmark-baseline-revisions.txt
-          for platform in linux macos; do
+          for platform in linux linux_portable macos; do
             arch="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["tool_comparisons"]["contract"]["machine"])' "merged/benchmark-merged-${platform}.json")"
             report="benchmark-report-${platform}-${arch}"
             mv "merged/benchmark-merged-${platform}.json" "${report}.json"
@@ -589,6 +641,13 @@ jobs:
           name: benchmark-report-linux-${{ steps.reports.outputs.linux_arch }}
           path: |
             benchmark-report-linux-*
+          retention-days: 30
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-report-linux_portable-${{ steps.reports.outputs.linux_portable_arch }}
+          path: |
+            benchmark-report-linux_portable-*
           retention-days: 30
           if-no-files-found: error
       - uses: actions/upload-artifact@v7

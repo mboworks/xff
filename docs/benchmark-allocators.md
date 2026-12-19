@@ -137,14 +137,15 @@ means of per-cell median ratios. The first binary is the reference. The repeat
 used mimalloc as reference, so its allocator ratios are inverted in the table.
 These warm-cache measurements do not cover cold storage or sustained mount use.
 
-To repeat the staged comparison after building both profiles on Linux, run
+The PR comparison uses optimized glibc as its reference. The historical table above
+uses the reference named in each row. To repeat the PR comparison after building both profiles, run
 
 ```sh
 work=$(mktemp -d)
 bazel build --config=clang_opt //tools:process_resources_native
 cp bazel-bin/tools/process_resources_native "$work/launcher"
 python3 tools/benchmark_release.py --ci --launcher "$work/launcher" --output "$work/run" \
-  dist/xff_full-linux-x86_64-v2-portable dist/xff_full-linux-x86_64-v3-optimized
+  dist/xff_full-linux-x86_64-v3-optimized dist/xff_full-linux-x86_64-v2-portable
 ```
 
 On Apple Silicon pass just `dist/xff_full-macos-arm64`. Omit `--ci` for the larger grid.

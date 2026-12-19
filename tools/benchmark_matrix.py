@@ -17,6 +17,8 @@ def platform_title(report):
     machine = contract.get('machine', '')
     if machine and machine.lower() not in identity.lower():
         identity += ' / ' + machine
+    if contract.get('release_profile'):
+        identity += ' / ' + contract['release_profile']
     return 'xff benchmarks - ' + identity
 
 

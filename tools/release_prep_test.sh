@@ -270,8 +270,9 @@ test_release_binaries_use_shared_configuration_and_staging() {
       fail "${config} must use the ThinLTO release configuration"
     fi
   done
+  # shellcheck disable=SC2016  # literal release builder variables
   for required in '//xff/cli:xff //xff/cli:xff_full' 'bazel cquery' 'executable xff)' 'executable xff_full)' \
-    'tools/stage_release_artifacts.sh' 'tools/release_smoke.py' 'macos-arm64'; do
+    '${tools}/stage_release_artifacts.sh' '${tools}/release_smoke.py' 'macos-arm64'; do
     if [[ "$(count_lines_with "${required}" "${builder}")" -ne 1 ]]; then
       fail "shared release builder missing ${required}"
     fi

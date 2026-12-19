@@ -75,7 +75,7 @@ def identity(wrapper, entry=None, path=None):
         contract = wrapper.get("tool_comparisons", {}).get("contract", {})
         platform = (entry or {}).get("platform", "").split(" / ")[0] or records.platform_key(wrapper)
         if not platform and path:
-            platform = next((part for part in path.parts if part in ("linux", "macos")), "legacy")
+            platform = next((part for part in path.parts if part in ("linux", "linux_portable", "macos")), "legacy")
         machine = (
             wrapper.get("machine")
             or contract.get("machine")

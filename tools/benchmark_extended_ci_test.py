@@ -136,23 +136,27 @@ class BenchmarkExtendedCiTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'not enough allowed logical CPUs'):
             ci.cpu_allocation(3, ci=True)
 
-    def test_workflow_keeps_collection_independent_and_measures_downloaded_production_bytes(self):
+    def test_workflow_shares_production_build_and_measures_downloaded_bytes(self):
         workflow = repository_file('.github/workflows/benchmarks.yml').read_text()
         extended = workflow.split('  extended:\n', 1)[1].split('\n  build:', 1)[0]
-        self.assertNotIn('needs:', extended)
+        build = workflow.split('  build:\n', 1)[1].split('\n  expression:', 1)[0]
+        self.assertIn('needs: build', extended)
         self.assertIn('fail-fast: false', extended)
-        helper = extended.index('cp "${launcher}" "${RUNNER_TEMP}/extended-resource-launcher"')
-        self.assertLess(extended.index('Check extended runner capacity before building'), helper)
-        head = extended.index('--role=head')
-        parent = extended.index('--role=base')
-        upload = extended.index('name: benchmark-extended-build-${{ matrix.platform }}')
+        self.assertIn('platform: linux_portable', extended)
+        self.assertNotIn('bazel build', extended)
+        self.assertIn('benchmark-resource-launcher', extended)
+        helper = build.index('cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"')
+        freeze = build.index('tools/benchmark_release_pair.py')
+        upload = build.index('name: benchmark-extended-build-${{ matrix.platform }}')
+        self.assertLess(helper, freeze)
+        self.assertLess(freeze, upload)
         download = extended.index('uses: ./.github/actions/benchmark-retained-download')
         restore = extended.index('tar -xf "${RUNNER_TEMP}/extended-retention/benchmark-extended-build.tar"')
         measure = extended.index('benchmark_extended_ci.py collect')
-        self.assertEqual(sorted((helper, head, parent, upload, download, restore, measure)),
-                         [helper, head, parent, upload, download, restore, measure])
+        self.assertEqual(sorted((download, restore, measure)),
+                         [download, restore, measure])
         self.assertIn('--build-root="${RUNNER_TEMP}/extended-retained-build"', extended)
-        diagnostics = extended.split('name: Retain extended build diagnostics', 1)[1]
+        diagnostics = build.split('name: Retain extended build diagnostics', 1)[1]
         self.assertIn('if: always()', diagnostics)
         self.assertIn('/extended-build/binaries/*/build.log', diagnostics)
 
