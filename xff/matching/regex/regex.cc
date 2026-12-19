@@ -286,8 +286,8 @@ class EreBackend final : public RegexBackend {
   const auto first = _mm512_set1_epi8(needle.front());
   const auto last = _mm512_set1_epi8(needle.back());
   while (start < text.size() && text.size() - start >= needle.size() + 63) {
-    const auto heads = _mm512_loadu_si512(text.data() + start);
-    const auto tails = _mm512_loadu_si512(text.data() + start + needle.size() - 1);
+    const auto heads = _mm512_loadu_si512(text.substr(start).data());
+    const auto tails = _mm512_loadu_si512(text.substr(start + needle.size() - 1).data());
     auto mask = _mm512_cmpeq_epi8_mask(heads, first) & _mm512_cmpeq_epi8_mask(tails, last);
     while (mask != 0) {
       const auto pos = start + static_cast<std::size_t>(std::countr_zero(mask));

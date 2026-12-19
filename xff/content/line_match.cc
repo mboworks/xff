@@ -130,9 +130,9 @@ class StreamLines final {
     const auto newline = _mm512_set1_epi8('\n');
     std::size_t start = 0;
     for (std::size_t pos = 0; pos < block.size(); pos += 64) {
-      const auto remaining = block.size() - pos;
-      const auto bytes = remaining >= 64 ? _mm512_loadu_si512(block.data() + pos)
-                                         : _mm512_maskz_loadu_epi8((1ULL << remaining) - 1, block.data() + pos);
+      const auto chunk = block.substr(pos);
+      const auto bytes = chunk.size() >= 64 ? _mm512_loadu_si512(chunk.data())
+                                            : _mm512_maskz_loadu_epi8((1ULL << chunk.size()) - 1, chunk.data());
       auto mask = _mm512_cmpeq_epi8_mask(bytes, newline);
       while (mask != 0) {
         const auto end = pos + static_cast<std::size_t>(std::countr_zero(mask));
