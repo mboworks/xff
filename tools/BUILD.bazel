@@ -963,10 +963,10 @@ test_suite(
         ":benchmark_landscape_test",
         ":benchmark_layouts_test",
         ":benchmark_local_test",
-        ":benchmark_macos_test",
         ":benchmark_matrix_test",
         ":benchmark_normalization_test",
         ":benchmark_offline_store_test",
+        ":benchmark_optimization_test",
         ":benchmark_overview_test",
         ":benchmark_preview_ci_test",
         ":benchmark_preview_test",
@@ -1353,8 +1353,8 @@ py_binary(
 )
 
 py_library(
-    name = "benchmark_macos_lib",
-    srcs = ["benchmark_macos.py"],
+    name = "benchmark_optimization_lib",
+    srcs = ["benchmark_optimization.py"],
     imports = ["."],
     deps = [
         ":benchmark_allocator_lib",
@@ -1366,16 +1366,16 @@ py_library(
 )
 
 py_binary(
-    name = "benchmark_macos",
-    srcs = ["benchmark_macos.py"],
-    deps = [":benchmark_macos_lib"],
+    name = "benchmark_optimization",
+    srcs = ["benchmark_optimization.py"],
+    deps = [":benchmark_optimization_lib"],
 )
 
 py_test(
-    name = "benchmark_macos_test",
+    name = "benchmark_optimization_test",
     size = "small",
-    srcs = ["benchmark_macos_test.py"],
-    deps = [":benchmark_macos_lib"],
+    srcs = ["benchmark_optimization_test.py"],
+    deps = [":benchmark_optimization_lib"],
 )
 
 py_binary(

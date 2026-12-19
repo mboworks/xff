@@ -142,7 +142,11 @@ common:release --//xff:xff_release_elf_link_optimizations=True
 common:clang_opt --config=clang --config=release
 common:clang_release --config=clang_opt --features=xff_production_lto
 
-# Linux x86-64 distribution profiles. Only target code takes the ISA floor.
+# Native Linux distribution profiles. Only target code takes the ISA floor.
+common:linux_arm64_portable --config=clang_release --features=xff_musl --dynamic_mode=off
+common:linux_arm64_portable --copt=-march=armv8-a
+common:linux_arm64_portable --allocator=mimalloc
+common:linux_arm64_portable --//xff:xff_release_elf_link_optimizations=False
 common:linux_portable --config=clang_release --features=xff_musl --dynamic_mode=off
 common:linux_portable --copt=-O3 --copt=-march=x86-64-v2 --copt=-mtune=generic
 common:linux_portable --allocator=mimalloc

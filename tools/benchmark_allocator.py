@@ -73,11 +73,11 @@ def measure(case, binaries, root, fixture, contract, rng):
                 expected_records=len(wanted), expected_sha256=hashlib.sha256(b'\0'.join(sorted(wanted))).hexdigest())
 
 
-def startup(binaries, contract, rng):
+def startup(binaries, contract, rng, repetitions=60):
     rows = []
     for flag in ('--version', '--help'):
         expected = None
-        for number, order in enumerate(schedule(binaries, 60, rng)):
+        for number, order in enumerate(schedule(binaries, repetitions, rng)):
             for label in order:
                 sample = process_resources.measure_pipeline(
                     [[str(binaries[label]), flag]], launcher=contract['launcher']['path'],

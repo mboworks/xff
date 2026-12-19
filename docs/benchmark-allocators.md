@@ -1,7 +1,8 @@
 # Comparing CLI allocators
 
 Ordinary builds, optimized Linux and macOS use the system allocator. The
-[portable Linux profile](#linux-release-profiles) uses mimalloc. The allocator setting
+[portable x86-64 profile](#linux-release-profiles) and
+[Linux ARM64 profile](benchmarks/linux-arm64-20261219.md) use mimalloc. The allocator setting
 applies to the lean and full CLIs and their test entry points independently of the
 optional backends.
 

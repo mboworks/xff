@@ -171,7 +171,7 @@ running xff. Report ratios use `1.0` for equal performance.
 
 ```sh
 for run in docs/benchmarks/macos-optimization-20261219/*.jsonl.gz; do
-  python3 tools/benchmark_macos.py --summarize "$run"
+  python3 tools/benchmark_optimization.py --summarize "$run"
 done
 ```
 
@@ -205,8 +205,8 @@ for seed in 20261219 20261220 20261221 20261222; do
   if ((seed >= 20261221)); then
     options+=(--large-files)
   fi
-  python3 tools/benchmark_macos.py --binaries="$work" --launcher="$work/launcher" \
+  python3 tools/benchmark_optimization.py --binaries="$work" --launcher="$work/launcher" \
     --output="$work/$seed" "${options[@]}"
-  python3 tools/benchmark_macos.py --summarize "$work/$seed/samples.jsonl.gz"
+  python3 tools/benchmark_optimization.py --summarize "$work/$seed/samples.jsonl.gz"
 done
 ```

@@ -1,13 +1,14 @@
 # SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 # SPDX-License-Identifier: Apache-2.0
-"""Test macOS optimization workload selection and paired estimates."""
+"""Test release optimization workload selection and paired estimates."""
 
 import hashlib
 from pathlib import Path
+import random
 import tempfile
 import unittest
 
-import benchmark_macos as experiment
+import benchmark_optimization as experiment
 
 
 def fixture():
@@ -27,7 +28,7 @@ def fixture():
     return rows
 
 
-class MacOptimizationTest(unittest.TestCase):
+class OptimizationTest(unittest.TestCase):
     def test_grid_and_balanced_estimates(self):
         trees = experiment.workloads(False)
         self.assertEqual(len(trees), 44)
@@ -42,6 +43,26 @@ class MacOptimizationTest(unittest.TestCase):
         for endpoint in report['both-long']['elapsed_seconds_95']:
             self.assertAlmostEqual(endpoint, 0.9)
         self.assertEqual(report['both-long']['peak_child_rss_bytes'], 1)
+
+    def test_arm_matrix_changes_one_factor_and_preserves_reversed_blocks(self):
+        rows = fixture()
+        rng = random.Random(123)
+        for row in rows:
+            sample = row['samples'][2]
+            row['samples'] = []
+            for number, order in enumerate(experiment.orders(experiment.LINUX_ARM64, rng)):
+                for label in order:
+                    wall = (1.2 if label.startswith('O3') else 1) * (0.8 if label.endswith('mimalloc') else 1)
+                    row['samples'].append(dict(sample, label=label, elapsed_seconds=wall, round=number))
+        cases = experiment.grid(rows, True, experiment.LINUX_ARM64)
+        reports = experiment.comparisons(cases, repeats=100)
+        self.assertEqual(len(reports), 4)
+        for name, report in reports.items():
+            expected = 1.2 if name.startswith('O3') and 'vs O2' in name else 0.8
+            self.assertAlmostEqual(report['both-long']['elapsed_seconds'], expected)
+        rows[0]['samples'][8:10] = reversed(rows[0]['samples'][8:10])
+        with self.assertRaisesRegex(ValueError, 'alternate'):
+            experiment.grid(rows, True, experiment.LINUX_ARM64)
 
     def test_incomplete_duplicate_unbalanced_and_failed_runs_are_rejected(self):
         rows = fixture()
