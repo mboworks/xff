@@ -260,6 +260,8 @@ class BenchmarkPreviewCiTest(unittest.TestCase):
     def test_transient_read_errors_retry_with_bounded_backoff(self):
         response = subprocess.CompletedProcess([], 0, stdout=b'{"available":true}')
         for failure in (subprocess.CalledProcessError(1, ['gh'], stderr=b'gh: HTTP 500\n'),
+                        subprocess.CalledProcessError(1, ['gh'], stderr=b'unexpected end of JSON input\n'),
+                        subprocess.CompletedProcess([], 0, stdout=b'{"available":'),
                         subprocess.CalledProcessError(1, ['gh'], stderr=b'gh: HTTP 503\n'),
                         subprocess.CalledProcessError(1, ['gh'], stderr=b'gh: Server Error (HTTP 502)\n'),
                         subprocess.TimeoutExpired(['gh'], 120)):
@@ -276,9 +278,23 @@ class BenchmarkPreviewCiTest(unittest.TestCase):
         self.assertEqual(run.call_count, 4)
         self.assertEqual(sleep.call_args_list, [mock.call(1), mock.call(2), mock.call(4)])
 
+    def test_invalid_json_respects_retry_limit_and_never_replays_a_write(self):
+        response = subprocess.CompletedProcess([], 0, stdout=b'{"truncated":')
+        api = ci.GitHub('owner/repo')
+        for body, count, error in ((None, 4, ci.InvalidReadResponse), ({'body': 'comment'}, 1, json.JSONDecodeError)):
+            with self.subTest(body=body), mock.patch.object(ci.subprocess, 'run', return_value=response) as run, \
+                    mock.patch.object(ci.time, 'sleep') as sleep, self.assertRaises(error):
+                api.request('issues/9/comments', body)
+            self.assertEqual(run.call_count, count)
+            self.assertEqual(sleep.call_count, count - 1)
+        with mock.patch.object(ci.subprocess, 'run', return_value=response) as run:
+            self.assertEqual(api.request('actions/artifacts/1/zip', raw=True), response.stdout)
+            run.assert_called_once()
+
     def test_permanent_read_errors_and_comment_mutations_are_never_retried(self):
         for body, method, stderr in ((None, None, b'gh: HTTP 404\n'),
                                      (None, None, b'gh: HTTP 403\n'),
+                                     ({'body': 'comment'}, None, b'unexpected end of JSON input\n'),
                                      ({'body': 'comment'}, None, b'gh: HTTP 503\n'),
                                      ({'body': 'comment'}, 'PATCH', b'gh: HTTP 502\n')):
             failure = subprocess.CalledProcessError(1, ['gh'], stderr=stderr)

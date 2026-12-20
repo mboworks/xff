@@ -119,6 +119,30 @@ class BenchmarkExtendedCampaignTest(unittest.TestCase):
             with mock.patch.object(campaign, 'mainline', return_value=self.revisions):
                 return campaign.make_plan(root, root, 'owner/repo', **kwargs)
 
+    def test_active_main_does_not_consume_batch_or_become_a_checkpoint(self):
+        active = 'e' * 40
+        catalog = [complete_entry('macos', active)]
+        args = dict(oldest='b' * 40, limit=1)
+        deferred = self.plan(catalog, active_main=[active], **args)
+        self.assertEqual(deferred['source_head'], active)
+        self.assertEqual(deferred['oldest'], 'b' * 40)
+        self.assertEqual([j['revision']['sha'] for j in deferred['jobs']], ['d' * 40] * 2)
+        retry = self.plan(catalog, **args)
+        self.assertEqual([(j['platform'], j['revision']['sha']) for j in retry['jobs']], [('linux', active)])
+        ready = self.plan(catalog, recovered={('linux', active)}, **args)
+        self.assertEqual(ready['jobs'], deferred['jobs'])
+
+    def test_all_active_keeps_the_boundary_and_invalid_input_fails_closed(self):
+        active = 'e' * 40
+        catalog = [complete_entry('linux', active)]
+        plan = self.plan(catalog, active_main=[active])
+        self.assertEqual(plan['oldest'], active)
+        self.assertEqual(plan['jobs'], [])
+        campaign.validate_plan(plan)
+        for invalid in (active, [active[:12]], [None], {}, None):
+            with self.assertRaisesRegex(ValueError, 'invalid active main'):
+                self.plan(catalog, active_main=invalid)
+
     def test_collection_boundary_covers_missing_merges_between_retained_versions(self):
         catalog = [{'platform': 'linux / x86_64', 'commit': 'c' * 40, 'source': 'merged'},
                    {'platform': 'macos / arm64', 'commit': 'c' * 40, 'source': 'merged'}]

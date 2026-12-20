@@ -79,12 +79,16 @@ def run_artifacts(api, root, run):
     return inventory
 
 
-def retain_measurement(api, root, run, inventory=None):
+def warning(message):
+    print('::warning::' + message, flush=True)
+
+
+def retain_measurement(api, root, run, inventory=None, *, warn=warning):
     """Keep successful core reports under their real attempt after a failed-job retry."""
     entries = (artifacts(api, run, 'benchmark-report-') if inventory is None else
                [item for item in inventory if item['name'].startswith('benchmark-report-')])
     if not entries:
-        return retain_measurement_attempt(api, root, run, entries)
+        return retain_measurement_attempt(api, root, run, entries, warn=warn)
     start = datetime.fromisoformat(run['run_started_at'])
     earlier = [item for item in entries if datetime.fromisoformat(item['created_at']) < start]
     retained = False
@@ -95,12 +99,12 @@ def retain_measurement(api, root, run, inventory=None):
                 or previous['head_sha'] != run['head_sha']
                 or datetime.fromisoformat(previous['run_started_at']) >= start):
             raise ValueError('invalid earlier core workflow attempt metadata')
-        retained = retain_measurement(api, root, previous, earlier)
+        retained = retain_measurement(api, root, previous, earlier, warn=warn)
     current = [item for item in entries if datetime.fromisoformat(item['created_at']) >= start]
-    return (retain_measurement_attempt(api, root, run, current) if current else False) or retained
+    return (retain_measurement_attempt(api, root, run, current, warn=warn) if current else False) or retained
 
 
-def retain_measurement_attempt(api, root, run, inventory):
+def retain_measurement_attempt(api, root, run, inventory, *, warn=warning):
     destination = root / 'runs' / str(run['id']) / str(run['run_attempt'])
     platforms = {'linux', 'macos'}
     for series in ('linux_portable', 'linux_arm64'):
@@ -131,10 +135,10 @@ def retain_measurement_attempt(api, root, run, inventory):
                 reports[platform] = json.loads(path.read_text())
         except (ValueError, KeyError, OSError, zipfile.BadZipFile,
                 subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            print(f"::warning::benchmark run {run['id']} {platform}: {error}", flush=True)
+            warn(f"benchmark run {run['id']} {platform}: {error}")
     if missing - set(reports):
-        print(f"::warning::benchmark run {run['id']} missing artifacts for "
-              f"{', '.join(sorted(missing - set(reports)))}", flush=True)
+        warn(f"benchmark run {run['id']} missing artifacts for "
+             f"{', '.join(sorted(missing - set(reports)))}")
     if not reports:
         return False
     source = dict(run)
@@ -147,11 +151,11 @@ def retain_measurement_attempt(api, root, run, inventory):
             benchmark_history.retain(root, report, source)
             retained = True
         except (ValueError, KeyError, OSError) as error:
-            print(f"::warning::benchmark run {run['id']} {platform}: {error}", flush=True)
+            warn(f"benchmark run {run['id']} {platform}: {error}")
     return retained
 
 
-def retain_extended(api, root, run, inventory=None, strict_network=False):
+def retain_extended(api, root, run, inventory=None, strict_network=False, *, warn=warning):
     """Recover complete platforms independently, including successful earlier attempts."""
     selected = latest_artifacts(artifacts(api, run, 'benchmark-extended-report-') if inventory is None else
                                 [item for item in inventory if item['name'].startswith('benchmark-extended-report-')])
@@ -164,9 +168,10 @@ def retain_extended(api, root, run, inventory=None, strict_network=False):
             retained = retain_extended_artifact(api, root, run, item, match.group(1)) or retained
         except (ValueError, KeyError, OSError, zipfile.BadZipFile,
                 subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            if strict_network and isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+            if strict_network and isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired,
+                                                      benchmark_preview_ci.InvalidReadResponse)):
                 raise
-            print(f"::warning::extended run {run['id']} {item['name']}: {error}", flush=True)
+            warn(f"extended run {run['id']} {item['name']}: {error}")
     return retained
 
 
@@ -223,7 +228,7 @@ def retain_extended_artifact(api, root, run, item, platform):
     return True
 
 
-def retain_extended_backfill(api, root, run, strict_network=False):
+def retain_extended_backfill(api, root, run, strict_network=False, *, warn=warning):
     """Keep every valid revision/platform/attempt from a partially failed batch."""
     retained = False
     inventory = run_artifacts(api, root, run)
@@ -236,26 +241,35 @@ def retain_extended_backfill(api, root, run, strict_network=False):
             retained = retain_extended_artifact(api, root, run, item, match.group(1)) or retained
         except (ValueError, KeyError, OSError, zipfile.BadZipFile,
                 subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            if strict_network and isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired)):
+            if strict_network and isinstance(error, (subprocess.CalledProcessError, subprocess.TimeoutExpired,
+                                                      benchmark_preview_ci.InvalidReadResponse)):
                 raise
-            print(f"::warning::extended backfill {run['id']} {item['name']}: {error}", flush=True)
+            warn(f"extended backfill {run['id']} {item['name']}: {error}")
     return retained
 
 
 def recover_extended(api, root):
-    """Recover valid pending publication data before scheduling new measurements."""
+    """Recover completed checkpoints and return the main revisions still being measured."""
+    active = set()
     benchmark_database_storage.expand(root, ('extended/', 'reconciliation/'))
     since = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
     for workflow, event, retain in (('benchmarks.yml', 'push', retain_extended),
                                    ('benchmark_extended_backfill.yml', 'workflow_dispatch', retain_extended_backfill)):
-        runs = api.pages(f'actions/workflows/{workflow}/runs?status=completed&branch=main&created=%3E%3D{since}',
+        # Use the same snapshot for recovery and deferral. A run finishing between
+        # two separate queries could otherwise be absent from both sets.
+        runs = api.pages(f'actions/workflows/{workflow}/runs?event={event}&branch=main&created=%3E%3D{since}',
                          'workflow_runs')
         for run in reversed(runs):
-            if run.get('event') == event and run.get('head_branch') == 'main':
+            if run.get('event') != event or run.get('head_branch') != 'main':
+                continue
+            if run['status'] == 'completed':
                 retain(api, root, run, strict_network=True)
+            elif event == 'push':
+                active.add(run['head_sha'])
+    return active
 
 
-def retain_benchmarks(api, root, run):
+def retain_benchmarks(api, root, run, *, warn=warning):
     """A failed independent job must not discard other valid platform reports."""
     inventory = [item for item in run_artifacts(api, root, run)
                  if not item.get('expired') and (not item.get('expires_at')
@@ -263,14 +277,14 @@ def retain_benchmarks(api, root, run):
     retained = False
     for name, retain in (('core', retain_measurement), ('extended', retain_extended)):
         try:
-            retained = retain(api, root, run, inventory) or retained
+            retained = retain(api, root, run, inventory, warn=warn) or retained
         except (ValueError, KeyError, OSError, zipfile.BadZipFile,
                 subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
-            print(f"::warning::benchmark run {run['id']} {name}: {error}", flush=True)
+            warn(f"benchmark run {run['id']} {name}: {error}")
     return retained
 
 
-def retain_backfill(api, root, run):
+def retain_backfill(api, root, run, *, warn=warning):
     destination = root / 'backfills' / str(run['id']) / str(run['run_attempt'])
     if benchmark_records.exists(destination / 'campaign.json'):
         return False
@@ -291,7 +305,7 @@ def retain_backfill(api, root, run):
                     subprocess.TimeoutExpired) as error:
                 if name == 'benchmark-backfill-plan':
                     raise
-                print(f"::warning::backfill artifact {name}: {error}", flush=True)
+                warn(f"backfill artifact {name}: {error}")
         benchmark_campaign.retain(root, directory, run, api.repository, allow_partial=True)
     return True
 
@@ -309,7 +323,7 @@ def reconcile(api, root):
             if run.get('event') != event or run.get('head_branch') != 'main':
                 continue
             try:
-                if retain(api, root, run):
+                if retain(api, root, run, warn=failures.append):
                     print(f"Retained {workflow} run {run['id']}/{run['run_attempt']}", flush=True)
             except (ValueError, KeyError, OSError, zipfile.BadZipFile,
                     subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
@@ -329,8 +343,10 @@ def reconcile(api, root):
                 subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
             failures.append(f"preview run {run['id']}: {error}")
     for failure in failures:
-        print('::warning::' + failure, flush=True)
-    print(f'Reconciliation finished with {len(failures)} unavailable or invalid source runs.', flush=True)
+        warning(failure)
+    count = len(failures)
+    label = 'warning' if count == 1 else 'warnings'
+    print(f'Reconciliation finished with {count} {label} across source runs and individual artifacts.', flush=True)
 
 
 def main():
@@ -338,8 +354,17 @@ def main():
     parser.add_argument('--repository', required=True)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--extended-only', action='store_true', help='Recover checkpoints before planning an extended batch')
+    parser.add_argument('--active-main', type=Path, help='Write active main benchmark SHAs for this planning run')
     args = parser.parse_args()
-    (recover_extended if args.extended_only else reconcile)(benchmark_preview_ci.GitHub(args.repository), args.root)
+    if args.active_main and not args.extended_only:
+        parser.error('--active-main requires --extended-only')
+    api = benchmark_preview_ci.GitHub(args.repository)
+    if args.extended_only:
+        active = recover_extended(api, args.root)
+        if args.active_main:
+            args.active_main.write_text(json.dumps(sorted(active)) + '\n')
+    else:
+        reconcile(api, args.root)
 
 
 if __name__ == '__main__':

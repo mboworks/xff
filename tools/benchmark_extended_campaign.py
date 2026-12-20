@@ -83,7 +83,7 @@ def select_jobs(revisions, done, platforms, limit):
     return jobs
 
 
-def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, recovered=None):
+def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, recovered=None, active_main=()):
     catalog = records.read(history / 'catalog.json')
     revisions = mainline(repo)
     positions = {revision['sha']: index for index, revision in enumerate(revisions)}
@@ -98,6 +98,12 @@ def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, 
         require(oldest in positions, 'oldest revision is not on the selected main first-parent history')
         stop = positions[oldest]
     candidates = revisions[:stop + 1]
+    # An active run is neither a retained result nor a failed configuration.
+    # Keep the history boundary intact and defer this SHA only for the current plan.
+    require(isinstance(active_main, (list, tuple)) and
+            all(isinstance(sha, str) and SHA.fullmatch(sha) for sha in active_main), 'invalid active main revisions')
+    active = set(active_main)
+    available = [r for r in candidates if r['sha'] not in active]
     selected_platforms = platforms or list(PLATFORMS)
     plan = {'schema': 1, 'kind': 'extended-ci-backfill', 'repository': repository,
             'source_head': revisions[0]['sha'], 'oldest': candidates[-1]['sha'],
@@ -106,7 +112,7 @@ def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, 
             'history_catalog_sha256': identity(catalog),
             'contract': {'recipe': suite.DENSE_RECIPE, 'cases': [asdict(case) for case in suite.cases(suite.DENSE_RECIPE)],
                          'repetitions': 9, 'keep': 7, 'warmup_rounds': 1},
-            'jobs': select_jobs(candidates, completed(catalog) | set(recovered or ()), selected_platforms, limit)}
+            'jobs': select_jobs(available, completed(catalog) | set(recovered or ()), selected_platforms, limit)}
     plan['identity'] = identity(plan)
     validate_plan(plan)
     return plan
@@ -184,13 +190,16 @@ def main():
     parser.add_argument('--batch-size', type=int, default=10)
     parser.add_argument('--platform', choices=tuple(PLATFORMS), action='append')
     parser.add_argument('--oldest')
+    parser.add_argument('--active-main', type=Path, help='Defer active main benchmark SHAs for this batch')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     # Recover before planning, without waiting for a Pages publication. Import here
     # to keep the pure planner independent of the observation validator.
     import benchmark_extended_records as observations
     recovered = checkpoints(args.history_root, observations)
-    plan = make_plan(args.repo, args.history_root, args.repository, args.batch_size, args.platform, args.oldest, recovered)
+    active = json.loads(args.active_main.read_text()) if args.active_main else ()
+    plan = make_plan(args.repo, args.history_root, args.repository, args.batch_size, args.platform, args.oldest,
+                     recovered, active)
     args.output.write_text(json.dumps(plan, indent=2) + '\n')
     print(json.dumps({'include': plan['jobs']}))
 

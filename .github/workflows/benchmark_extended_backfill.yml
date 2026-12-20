@@ -70,7 +70,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          python3 tools/benchmark_reconcile_ci.py --extended-only \
+          python3 tools/benchmark_reconcile_ci.py --extended-only --active-main=active-main.json \
             --repository="${GITHUB_REPOSITORY}" --root=benchmark-history/benchmarks
       - name: Freeze newest-first revision and platform selection
         id: plan
@@ -85,18 +85,21 @@ jobs:
           fi
           matrix="$(python3 tools/benchmark_extended_campaign.py --repo=. \
             --history-root=benchmark-history/benchmarks --repository="${GITHUB_REPOSITORY}" \
-            --batch-size="${BATCH_SIZE}" --output=campaign.json "${platforms[@]}")"
+            --active-main=active-main.json --batch-size="${BATCH_SIZE}" --output=campaign.json "${platforms[@]}")"
           echo "matrix=${matrix}" >>"${GITHUB_OUTPUT}"
           echo "count=$(jq '.include | length' <<<"${matrix}")" >>"${GITHUB_OUTPUT}"
           python3 - <<'PY'
           import json, os
           plan = json.load(open('campaign.json'))
+          active = json.load(open('active-main.json'))
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as out:
               out.write(f"Newest-first extended backfill: {len(plan['jobs'])} missing platform jobs.\n\n")
+              for sha in active:
+                  out.write(f"- Deferring active main benchmark `{sha}` for this batch.\n")
               for job in plan['jobs']:
                   out.write(f"- {job['platform']}: PR #{job['revision']['pr']} / {job['revision']['sha']}\n")
               if not plan['jobs']:
-                  out.write('All selected platform histories are complete.\n')
+                  out.write('No measurements to start in this batch.\n')
           PY
       - uses: actions/upload-artifact@v7
         with:

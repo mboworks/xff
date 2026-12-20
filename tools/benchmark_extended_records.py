@@ -78,7 +78,10 @@ def build_proof(directory, revision):
             'manifest_sha256': revision['build_sha256'], 'link_actions_sha256': revision['link_actions_sha256']}
 
 
-@lru_cache(maxsize=256)
+# Each dense grid has 130 distinct expected outputs per fixture root. A 256-entry
+# cache evicts the next platform's first cases before the previous grid finishes.
+# Retain small count/hash/size tuples only, with room for additional runner paths.
+@lru_cache(maxsize=1024)
 def oracle(name, shape, files, fixture):
     wanted = suite.expected(suite.Case(name, shape, files, 1), Path(fixture))
     return len(wanted), hashlib.sha256(b'\0'.join(sorted(wanted))).hexdigest(), sum(map(len, wanted)) + len(wanted)

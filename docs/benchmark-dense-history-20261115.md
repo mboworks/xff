@@ -102,6 +102,31 @@ artifacts from completed continuous/backfill runs, including failed workflows an
 earlier attempts; it does not wait for their Pages publication. Published catalog entries and
 validated raw checkpoints both satisfy completion. Transport failures during checkpoint
 recovery fail planning instead of silently scheduling expensive duplicate measurements.
+The GitHub reader retries truncated JSON responses up to three times for read-only
+requests. The publisher keeps valid reports from the same run and counts individual
+artifact failures in the reconciliation summary. A successful publish can still leave
+a platform missing. Check the summary and the next reconciliation before scheduling
+a replacement.
+
+Planning takes one snapshot of recent main benchmark runs. It defers revisions with
+queued or running main measurements for this batch and fills the requested batch size
+from older gaps. A deferred revision earns no checkpoint. The next batch checks
+it again, recovers successful reports and retries any missing platforms. A run that
+finishes after the snapshot may therefore wait one batch for recovery.
+
+Validating two dense fixture roots needs 260 distinct expected outputs. The validator
+caches counts, hashes and byte lengths for up to 1,024 keys. The fixture path remains
+part of each key because several commands print absolute paths. Both worker counts
+use the same expected output. All report, binary and sample checks still run.
+
+A [local validation replay](benchmarks/extended-checkpoint-cache-20261220.json)
+used the same 116 CI reports in observation ID order. Two fresh interpreters
+performed 60,320 checks each. Increasing the cache from 256 to 1,024 entries
+reduced misses from 7,410 to 260 and process CPU time from 229 to 32 seconds.
+Elapsed time fell from 281 to 32 seconds. Other builds overlapped the first
+run. Peak process memory was 686 MiB and 838 MiB respectively. This measures
+report validation alone. Publication also rebuilds and verifies the site.
+
 Invalid/missing/expired reports remain missing and are eligible for retry. An empty plan exits
 without starting measurement jobs. Retry failed jobs or start a new batch; successful partner
 platforms are preserved. No automatic whole-history dispatch is performed by merging this code.

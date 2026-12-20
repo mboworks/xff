@@ -1,0 +1,854 @@
+{
+  "description": "Validation only. Each fresh interpreter read and checked the same 116 retained records in order of observation identity. Other local builds overlapped the first run. Relative paths in the original driver refer to the audit workspace.",
+  "records": [
+    {
+      "identity": "003b088447acf3bd6e7c1cce443ff0800c89ca06470b24f2fc457e253dfadc18",
+      "platform": "macos",
+      "revision": "1b0219369190ab8125bb85f346cc0f95d92c635f",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "014b0004223007f81afc2ef3dcc5cafaa459c136930314b1b4ff3812dbdbaf4b",
+      "platform": "linux",
+      "revision": "dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "02fbba388ac581c7b342fe6e41f28e579911b68dd7e4c5f62afc9c9716ab798d",
+      "platform": "macos",
+      "revision": "40aa47615dbcdccd94ea3941b6893ab858132d4e",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "03d4091fd0c15a90401184488312ef49d5cbbc0be0497160bdc8fb633a309f2a",
+      "platform": "macos",
+      "revision": "8dc98fb54c7578f7c78110f55917449dbab54da5",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "05a103cdd03d2d9bc10eecd666b09882369d294994b94bdb12c1814914cc7ae4",
+      "platform": "macos",
+      "revision": "94dab25509ba8bdd10a367a49400689d34041394",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "066d728a4cbb5ecb1ad834b11351cb925a7b482f1cc9f7e9f7aaff25a75994b0",
+      "platform": "linux_arm64",
+      "revision": "9d797c9ad008669399a07132363cfe1eaf8257d8",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "079a8b4b4035277a915563f64e34ca1795fc8bafce9255172ac92b830ab963a3",
+      "platform": "linux",
+      "revision": "9b0a935ca343e59d3b692915c8fcab25b212930a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "0bb1ebcc9504dc35912acf91c12dba417a02dda723c69021c7689ac716507294",
+      "platform": "linux_portable",
+      "revision": "e61c6212553e47380fcd1093b68ecddb0ec284cd",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "0bc829bbb70db7ac0b1d14f95a44b774bd90522cb55f234c76fb22392fc6d030",
+      "platform": "linux",
+      "revision": "ed883ecc527bc551e778845d054afc27c9b6b024",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "0dd08401744537b30c8316f4fccc89bf2aa2cb9eb80f86f1d32ad6feffd6b72e",
+      "platform": "macos",
+      "revision": "c80d63135ed8f57c0a059b73ad95b9e9f9b75a15",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "0dd221f3ec8de93699d75af75f23ac6b5ddd3ca9955c42d878530b65c15683c8",
+      "platform": "linux",
+      "revision": "d740fcd0910dda7946c87c4141a6d8a429a41356",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "0def50f272886491b1c9706044641cae9e7071e0889af4525298587952a0441b",
+      "platform": "macos",
+      "revision": "cc30ffd2f85cd32fb902750af5023b6596889faf",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "0ef861691ba79e0df3d04e829345362a123ac2bddcca0eb69f79513a5c76c877",
+      "platform": "linux",
+      "revision": "40aa47615dbcdccd94ea3941b6893ab858132d4e",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "0f4b6ae3e05cafc29cc808af6219129cb5bdfb7653436627caa6af49eedb196c",
+      "platform": "linux",
+      "revision": "8e28f032b93379b707791b3cad8088ba224c4413",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "139c7a44b6f961434534c901c152f05bc0c500c7fd077bd77b2b0e527e8aa327",
+      "platform": "macos",
+      "revision": "bca15554d53404fa6a0322cb115df4f8b2896cdf",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "194e52aefcd2e0fc4d4289c08e96e073f04edee5af39c5f1b1d93991732ddc9e",
+      "platform": "linux_arm64",
+      "revision": "bca15554d53404fa6a0322cb115df4f8b2896cdf",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "1b93e1f682dbf355e1110fca4ee0389f4250490387098689a4a5311990fec2e2",
+      "platform": "linux",
+      "revision": "b81e975311d936b307218b1dd9c17a6a1c3e3947",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "1bd3f4c04b387f3f5710e299333514c77d505b107c63c6bc7ec1052d132bd8e1",
+      "platform": "linux",
+      "revision": "8dc98fb54c7578f7c78110f55917449dbab54da5",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "1da544d00aa56263b8f22b90ede0affb03de8dcbde03a2698b950de6e27aa3aa",
+      "platform": "linux_arm64",
+      "revision": "9b0a935ca343e59d3b692915c8fcab25b212930a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "1e3b1077d118074cab2f1d40a0ee8ded77c5201855a84c42b09f465fbbd82fa4",
+      "platform": "macos",
+      "revision": "9b0a935ca343e59d3b692915c8fcab25b212930a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "1e5876c7d4669ec3abd8b8fb3f599af5a61578e2b104143369f8ffc6dd035061",
+      "platform": "macos",
+      "revision": "8dc98fb54c7578f7c78110f55917449dbab54da5",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "1f515238600e12a93466e99c236a650622b999d35e4211beab7f9a619d3b846f",
+      "platform": "macos",
+      "revision": "316577edeb47db6887c558996424fdee9a20fd4b",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "1fe486188e2db3d3be45a81ab37a56ec482e84e4103bc83babda42b028d66e15",
+      "platform": "linux",
+      "revision": "67141b4616818227477f9c22766635b598199ede",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "2187b033aec692f15b8f50fdf49288fbaf07e1131f81edc8b17d7e1f6a2550e7",
+      "platform": "linux",
+      "revision": "fa2e4e30e5e610af415bc696222d30f44b78fb0b",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "236ed82f1e027a281f1728cb4e70ae9af3dc925dff620ae6077e2ea573ad17ba",
+      "platform": "linux_portable",
+      "revision": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "23f6a70e089b290d648d4efeed449d78e4725a99bf75d8eceb95137d6940ec12",
+      "platform": "linux",
+      "revision": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "25ccaa1dd97bbad6edc5d5a0edbae6cceff3a44bd6fb59ef273dda8308932498",
+      "platform": "linux",
+      "revision": "6c71a4c9ac4fad8c9ce769bd4d6e23df57c63c41",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "26df2f012df9a2cb141fa3ae1be881be3f85eb7d9c9268c2c08a8d5869977be9",
+      "platform": "linux",
+      "revision": "7db7c43d3e23a38d84985e9816a63f664c8d29b3",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "2746dcaf5f1d53c49b9db25335ff8346ebcc5cbe7371e7910cf4684e4650003c",
+      "platform": "macos",
+      "revision": "cc7e209aa8fe58c71b26907d15c766b0a308d833",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "28324600412b8dfc01b484ae4a1c8c3c0eadc4a453e68630e16b5709dc05fb3c",
+      "platform": "macos",
+      "revision": "8e28f032b93379b707791b3cad8088ba224c4413",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "298fe69176446c76096ab9d5dee4c84c990ffd6404582bcc0235fd4ed4d06c7e",
+      "platform": "linux",
+      "revision": "81f5d87315bf0cb49751ed9f0d3d75cf50a81946",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "2b530ccd11b159ea667ef2d11bd3177eb4f7347b31fef8b705a60bb0f5ee8ac3",
+      "platform": "linux",
+      "revision": "9d797c9ad008669399a07132363cfe1eaf8257d8",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "2c4eb204c5cac7078d71a77fe9bada3f64b2ba7941027ee881ebb8ff949a8125",
+      "platform": "linux_portable",
+      "revision": "dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "2d01ccbee491622025c3014e9d6734832e2c8cfd6263d0f6de66657afd7a725e",
+      "platform": "linux",
+      "revision": "94e785f02f6d4546484e6e224351eba814deb979",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "2d821fe3b45a1b0eb1c81caeb7542bdc4a6a8c4d99e8ba1c7726642bd5ba2375",
+      "platform": "linux",
+      "revision": "57a3cfb50b02c77a6de2700e4d059215ae2343d6",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "316ac25c490b7cf06a98f82319b267338c3c1dd7c7cebd9d49dde0a73513be5e",
+      "platform": "linux",
+      "revision": "8dc98fb54c7578f7c78110f55917449dbab54da5",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "3606a9d69f6b7a0480a8c7edb1efb0ce2b0f5b95fef15bc2bb68727084a8c074",
+      "platform": "linux",
+      "revision": "bca15554d53404fa6a0322cb115df4f8b2896cdf",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "3692094b21cdcdd46a1545eb93fb447366bda4fbd54a34f6171bdd4e2c461c16",
+      "platform": "macos",
+      "revision": "c127f99f4c143c2668adb6bd4c59890263e41b00",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "39d649c212c405d6058d0d28a525d4dea23276a53535b5d5f2be20943489f097",
+      "platform": "macos",
+      "revision": "52950f937ad371e1450538faf7983024b324688d",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "3d8c4b0ea10a32d63aadb39c9b0ff4b3d62c7c3d0ae1f26a062f40dc83984dcf",
+      "platform": "linux",
+      "revision": "c33e947360221a7c9e3b45e7a6aba27ab1a2af77",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "42752926c3442e71253c4da266b4f54b355cec528f581f03de8b78e54dffe0cf",
+      "platform": "macos",
+      "revision": "fc4e084f135c9c4b21736a6d351c760783b04ea0",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "42cc9a87d94e5ee8f656ed654ae40b8600fa221b994662296aae6c82b948233a",
+      "platform": "macos",
+      "revision": "9de046a6227275158cd0894bab70af0e75523599",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "486b9635fa58addd924aa9827cab99a3ba307325066f9f6c97acd246d3da82cc",
+      "platform": "macos",
+      "revision": "4eb1b9c69b5d750459384adacff9f46e1c92f523",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "490f11239c1a9e7b823cb0b423e4ae2788c1262294da2391bbad67f9455b3eed",
+      "platform": "linux_arm64",
+      "revision": "dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "4a890acce9d90295ce3dc6d4da461056820c402721a7941889e57d2bfa2f2a37",
+      "platform": "macos",
+      "revision": "21ea5f51687b62c7225013ccb2b11bb478785480",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "5324adf2a2906a1befa5ed0cbf5ad0ca916cbf856f158e8a407abdd088d8f393",
+      "platform": "macos",
+      "revision": "57a3cfb50b02c77a6de2700e4d059215ae2343d6",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "54ba30ad9330bd076ae501612f6255725d96ac8289f9e42748f995153005167f",
+      "platform": "linux_portable",
+      "revision": "bca15554d53404fa6a0322cb115df4f8b2896cdf",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "57d7f5b85e4fa2deedbaff0048d07c9651290a477d156c74f31b82a61d53c774",
+      "platform": "linux",
+      "revision": "b6448aaa501b89501c46217492639ebc67dabde8",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "58bd7992c64c889082d9658b8d6d524e56e49c0e2b822f122f45f94fbe8cfd41",
+      "platform": "macos",
+      "revision": "d76d04d4028c03c4ef8fa8e59df6fc5840e37b13",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "5c039f8c572abb6ae49d7c485a7b75fb778e350dc6b61eb6f0ab8a09cb719af8",
+      "platform": "linux",
+      "revision": "efffe2529f26c1c7ca61763fa5fbb17efd573f6f",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "5d9e79a2a91e2c721073080bbff5aac205d65ccd93cd3e9fc5f3c208e2456f88",
+      "platform": "linux",
+      "revision": "c80d63135ed8f57c0a059b73ad95b9e9f9b75a15",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "607841b33c0dd674b9f3007e44799fe60a74570451e6d8c3bec8e720fc71ae77",
+      "platform": "linux_portable",
+      "revision": "6911244b2c4b4a03978cdde51e617e583a53d43a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "623ce907daee1807452281111d79f1b330274a661feb83f1328624da8c042cef",
+      "platform": "linux",
+      "revision": "91437fef41f86c7f048dd542e77f21103d4e1268",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "629ae20ff50d0eda8fff2ecb9542c066da10c845d1dd665ec547f295c74d0fea",
+      "platform": "linux",
+      "revision": "42d87175e0e8261493f3bfcf1f9b82c5626edc9f",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "656e66f36e43fa4fd572cacb99d46bae5b5dc4f0efe0f755ef630f8d3530c14a",
+      "platform": "linux",
+      "revision": "5e622db924ff9dfefec36684319fcc1ac664ba87",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "6ff50dcea56934367dda07c56982023cfdec90d9446bd096368d3eee02221f1b",
+      "platform": "linux",
+      "revision": "21ea5f51687b62c7225013ccb2b11bb478785480",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "716a4db5d22b87ea40f728aad0f6d5887bdf90278f2197b01042604c55ddfc77",
+      "platform": "linux",
+      "revision": "cc7e209aa8fe58c71b26907d15c766b0a308d833",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "7368ce88b3ffa179c1ab8ddf8d894b75808f0fae35f87442d996922d64a63470",
+      "platform": "macos",
+      "revision": "dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "73ec338a6aa41746a6b03504f5aa042f3f55ed7b135ded735767999fcf4cdb84",
+      "platform": "macos",
+      "revision": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "757237a74444224d9d1ac81fea70c3d0419a5037f32cf92e5a2e84a6ccfa609c",
+      "platform": "linux_arm64",
+      "revision": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "770dd34dabfceb5ebfcb3ffe7cbfb7ce2e2083fc436fa73e3a6ea4527d71e252",
+      "platform": "macos",
+      "revision": "ed883ecc527bc551e778845d054afc27c9b6b024",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "77b839d97e193333913716eea04d797b284e36c1c6ab2231ea1f71641e8a83a6",
+      "platform": "linux",
+      "revision": "53a061938498309ef72db803059087d653ddcba8",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "79899498c5d5b1d36244da8b56d9ad0733cb3fe77345471c7ef68ede3b7b9b05",
+      "platform": "macos",
+      "revision": "e231ba554e9e14f0b54841c6dc5841e97a013f5c",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "79c92b36193637b7332a68501b17599667148181374b47dbfe79d4396562271b",
+      "platform": "macos",
+      "revision": "a600f8e307feef9a7238fa253e9ce1b682a38758",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "7b0664fd05028db7f9f2cb79a11864f7b9a18e265818dbef6695e2a6c92e3884",
+      "platform": "linux_arm64",
+      "revision": "fc4e084f135c9c4b21736a6d351c760783b04ea0",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "7d8a3c193d76406e9ab6e8ccd87705dc0ef73ffd728701c41674d1643b2797b5",
+      "platform": "linux",
+      "revision": "13f6afa53879f756ed2ed5854aab734001df5ed1",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "7eaf40fea5ada961e2592db8c975aaa460c1dcd09aacbac1b751933db5607956",
+      "platform": "macos",
+      "revision": "53a061938498309ef72db803059087d653ddcba8",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "7f70bd5da9fa8baa38d198c53cb5207742a95d74ba74987272215d48e715bbd6",
+      "platform": "linux_portable",
+      "revision": "9b0a935ca343e59d3b692915c8fcab25b212930a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "88e2196c5743ecabd7e2203601ba5d60fdbd9e7b984b9086f32a571624f25e59",
+      "platform": "linux",
+      "revision": "6911244b2c4b4a03978cdde51e617e583a53d43a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "8d41fde2d4a88f7ec0495b18cc67cad3fd2e636072406c8168eb018a60a6fd6b",
+      "platform": "linux",
+      "revision": "e61c6212553e47380fcd1093b68ecddb0ec284cd",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "9034f98048fcf2fb596a530fae1a7c01edcc1c72ab1a9671b4a1571c98df7470",
+      "platform": "macos",
+      "revision": "31dc55b400f376ee09f5c8582513f33ec395945d",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "91bfd0bbf621be3873bd9a28609f245eaeb55f4418f712a48558a12ebc2837c9",
+      "platform": "linux_portable",
+      "revision": "b6448aaa501b89501c46217492639ebc67dabde8",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "9774a6a4cc0fb00c0bf3273fdff441d8f39d67b36f19cc7171934c81e1f4ad12",
+      "platform": "linux",
+      "revision": "52950f937ad371e1450538faf7983024b324688d",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "9a3703ce0de71601e43b59df7608b080d96b433f5e93ce8f2eca2469537b05e7",
+      "platform": "linux",
+      "revision": "ba39110fca7a01527bf775c03ef5ee52f61e8b08",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "9f8e4adc5b1465966019b1280df728f83d146fe211dd783f750bf58a6d50f60b",
+      "platform": "macos",
+      "revision": "91437fef41f86c7f048dd542e77f21103d4e1268",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "a35a35a0fa2e6e350ef293730e12feae403e5c93bea9b48904e022b5af44d591",
+      "platform": "macos",
+      "revision": "efffe2529f26c1c7ca61763fa5fbb17efd573f6f",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "a62d10904561ae3ac690fb754afd5d53e48d99a8cf24a29237f4176a5fedea12",
+      "platform": "linux",
+      "revision": "f221c2c16a878855d12734b476286b54b5af9123",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "a7e83afac422acabd342a72083cd7679c893032a2ef3597aa5d50906cc477b06",
+      "platform": "macos",
+      "revision": "b81e975311d936b307218b1dd9c17a6a1c3e3947",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ad68b05bad954c6c3ce96dfec9ba317283df151542762308cefd8794dbd7b484",
+      "platform": "macos",
+      "revision": "d740fcd0910dda7946c87c4141a6d8a429a41356",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ad82089a02e01f05811d20868575df3ee30cae4409f4e7d4280b03558c98c75f",
+      "platform": "macos",
+      "revision": "7db7c43d3e23a38d84985e9816a63f664c8d29b3",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ae7733431c40700e1636c13dd2d97f1c17af38a068b9cd8a110f356e8ab6720d",
+      "platform": "linux",
+      "revision": "c127f99f4c143c2668adb6bd4c59890263e41b00",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "b1d879ab333200639abc4d7529a4b1c1fefd569a00a47d376450eeaab781ec93",
+      "platform": "linux",
+      "revision": "cc30ffd2f85cd32fb902750af5023b6596889faf",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "b3a5d503b5e8515eb3c202ae50e5af978bc1ab5e6c1b81cd284701226c5285fd",
+      "platform": "linux",
+      "revision": "94dab25509ba8bdd10a367a49400689d34041394",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "b99aa6040df5d5f0f2dded437185191921d347bd69c0eeb40a911e0ec448abd5",
+      "platform": "linux",
+      "revision": "316577edeb47db6887c558996424fdee9a20fd4b",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "b9d154a1fb1430e109dbe5020d3dd83c9cc2f5d72c0a4615c97ce4af5a1398f4",
+      "platform": "macos",
+      "revision": "67141b4616818227477f9c22766635b598199ede",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "baf3dd221d9a8f114ad00d9241f64cbe019ddf808b5ade9edacb22caf49aa513",
+      "platform": "linux",
+      "revision": "a00da82b3918e4f6ec61fd7b6a127147c1111979",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "c19c98f4fafe985e7c9b3cbb78173a371bc35888eab7109f63f45e61c81b89bb",
+      "platform": "linux",
+      "revision": "a600f8e307feef9a7238fa253e9ce1b682a38758",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "c3bf7c3a83f274412004a08b3b74712bcb3e2b73f2a2ce4b2ff9ff2e4e44f7d9",
+      "platform": "linux",
+      "revision": "e1e008734aced1333e08b81e32cf2e841d962e91",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "c57766486bce26baf71dc51c249fc911e36b007fc864e8f1dfaedddb74edce0d",
+      "platform": "macos",
+      "revision": "f221c2c16a878855d12734b476286b54b5af9123",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "c77a9b660cc3c1ebaa5cfac65e9ac753d292d3d9b8004a8c8cd814555ab68967",
+      "platform": "macos",
+      "revision": "6911244b2c4b4a03978cdde51e617e583a53d43a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "c9ccbeaee7464f07644609b577ba6f7519cf40f4864af6e45ccdd6aab8007907",
+      "platform": "linux_portable",
+      "revision": "fc4e084f135c9c4b21736a6d351c760783b04ea0",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ca914f00d7945189ee1651b8364d82e1dac7d4e3c2fe640d63991c807b927b19",
+      "platform": "macos",
+      "revision": "e61c6212553e47380fcd1093b68ecddb0ec284cd",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "cb3c7228d7eb03210b206da52a2fc44d9cfb262332e3fe6e8829782b9604984c",
+      "platform": "linux",
+      "revision": "1b0219369190ab8125bb85f346cc0f95d92c635f",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "cc1ee6f9771577886365837af85aac2f1833d7cfdeacae4d9e1dd5529f5176e3",
+      "platform": "macos",
+      "revision": "42d87175e0e8261493f3bfcf1f9b82c5626edc9f",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ccd27f42d89749876ba7b51d1e4ff6d314aaed7c0af25b738a439b8e5583e131",
+      "platform": "linux",
+      "revision": "d76d04d4028c03c4ef8fa8e59df6fc5840e37b13",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ce3c3ff8ba006a29e0061c9c3598858789f34217485d7861740855d1da1dc5fe",
+      "platform": "linux",
+      "revision": "9de046a6227275158cd0894bab70af0e75523599",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "cf5c089fed20667e4f6cf4df184d39f8ef328dafc4ef1cf1f792558a4aacd85b",
+      "platform": "macos",
+      "revision": "c33e947360221a7c9e3b45e7a6aba27ab1a2af77",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "d21fd76426ca7fff99e296d467ad80f8e4f79fb27578ff9271ac66f5a9a520d5",
+      "platform": "linux",
+      "revision": "31dc55b400f376ee09f5c8582513f33ec395945d",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "da7ddfab1ccf06ff52fd0bc8931c38baa94c9599c1f70d48cbb0ce253704583b",
+      "platform": "macos",
+      "revision": "6c71a4c9ac4fad8c9ce769bd4d6e23df57c63c41",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "db17ff7d51ba734c27f488e83e86390b44f3f8b3e6aaee050517537e144d170d",
+      "platform": "macos",
+      "revision": "81f5d87315bf0cb49751ed9f0d3d75cf50a81946",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "dfc8f6b196e5585045d17726767034c7455e1427fefdc6c546a047bcc756ffa9",
+      "platform": "macos",
+      "revision": "7487eff85cdca6e7062747b9a85bb67175800a7a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "e14617d3112dbc99d53c9fc59cd7f3be49f386e4d5ec9e8eb3fec36fd6eeb9ae",
+      "platform": "macos",
+      "revision": "fa2e4e30e5e610af415bc696222d30f44b78fb0b",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "e159636283ccfa8fbdd9330d0ea4c59ee0d268f810a3335b10bb32d51a46a11f",
+      "platform": "linux",
+      "revision": "7487eff85cdca6e7062747b9a85bb67175800a7a",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "e623c18b7be99f65c97da8122f4247aa12ca387f87cee9ff66c3abf64f6070d3",
+      "platform": "macos",
+      "revision": "6b05b383a98041835ab6f01eb82ab81304b30f0b",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "e8d2b07eeeac82ac120add6df1f21bd2334a66265cda1daa376db7269aa67f0d",
+      "platform": "linux",
+      "revision": "4eb1b9c69b5d750459384adacff9f46e1c92f523",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "e92158269654fd3fd660972204510236392155f1eca3011f1b697fbf4fc932ec",
+      "platform": "linux_portable",
+      "revision": "9d797c9ad008669399a07132363cfe1eaf8257d8",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "e9529eec5f7cce7dbe708d46161b8e1941441651c29af21c130660bff8cf63f0",
+      "platform": "macos",
+      "revision": "94e785f02f6d4546484e6e224351eba814deb979",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "eb40219a57d8cc1fe4f98ed8520bd129b52f3b7e7e4af8edd484d9f487b44119",
+      "platform": "macos",
+      "revision": "ba39110fca7a01527bf775c03ef5ee52f61e8b08",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ed47b7a60f4db69a1ea66f6b6de101c1acfa1af1944d7a4b453ce88f6f6a4878",
+      "platform": "macos",
+      "revision": "b6448aaa501b89501c46217492639ebc67dabde8",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ed93dd1a0e8a9ebf79d14730f91c9ad354f3bc775d29e72ce2af8ce636f411f8",
+      "platform": "linux",
+      "revision": "e231ba554e9e14f0b54841c6dc5841e97a013f5c",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ee4d06aba05fc70a1c0c4d68c5e8a0d83cc1caf6d1e647973fd8cc354cdfd584",
+      "platform": "macos",
+      "revision": "ad3be8a12e05ec5ca1c1c346f3c8b12390163a28",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "f0995a691eafb1a68934a5236d5dd169f0b5a7518357b35309108ceca8e0a7b9",
+      "platform": "macos",
+      "revision": "13f6afa53879f756ed2ed5854aab734001df5ed1",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "faf8a02fb0cd88e688ca505e5bb690ff9b872dc404b082a4ecdc7029af0b2b71",
+      "platform": "linux",
+      "revision": "fc4e084f135c9c4b21736a6d351c760783b04ea0",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "fb63d23a1ed63808d79c98a9d144c73dae0a78e7a3fb7c54500f099d43ceed29",
+      "platform": "macos",
+      "revision": "5e622db924ff9dfefec36684319fcc1ac664ba87",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ff28fa6fc833bab5f7589f0b1bb0eceb194599bab9ea8a1069f15a040c4dd3a0",
+      "platform": "linux",
+      "revision": "ad3be8a12e05ec5ca1c1c346f3c8b12390163a28",
+      "rows": 260,
+      "controls": 260
+    },
+    {
+      "identity": "ff91ce720fbf93a339ffac361da96f8d69ae96972711460762e10f7704b4f29e",
+      "platform": "macos",
+      "revision": "9d797c9ad008669399a07132363cfe1eaf8257d8",
+      "rows": 260,
+      "controls": 260
+    }
+  ],
+  "driver": "from pathlib import Path\nimport sys,hashlib,json,time,resource,subprocess\nrepo=Path(sys.argv[1])\nsys.path.insert(0,str(repo/'tools'))\nimport benchmark_extended_records as records\nroot=Path('cache-snapshot93')\nfiles=sorted((root/'extended/observations').glob('*/report.json'))\nassert len(files)==116\nprefix='old' if repo.name=='planner' else 'new'\nassert records.oracle.cache_info().maxsize=={'old':256,'new':1024}[prefix]\nvalidated=[]\nstart=time.monotonic()\nfor i,path in enumerate(files,1):\n r=records.read(path)\n records.validate(r,r['publication_source'])\n validated.append([r['identity'],r['platform'],r['revision']['sha'],r['contract']['fixture'],len(r['rows']),len(r['controls'])])\n if i%10==0:print(prefix,i,records.oracle.cache_info(),time.monotonic()-start,flush=True)\nduration=time.monotonic()-start\ncost=resource.getrusage(resource.RUSAGE_SELF)\nref=json.load(open('verified-cache93.json'))\nci=records.oracle.cache_info()\nassert validated==ref['reports'] and ci.misses==ref[prefix+'_misses'] and ci.hits+ci.misses==ref['oracle_calls']\nsha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()\nresult=dict(version=prefix,seconds=duration,user=cost.ru_utime,system=cost.ru_stime,peak_bytes=cost.ru_maxrss,\n            sha256=sha(Path(records.__file__)),cache=ci._asdict(),input=sha(Path('verified-cache93.json')),\n            validated=len(validated),driver=sha(Path(__file__)))\nPath('time-cache93-'+prefix+'.json').write_text(json.dumps(result,indent=2))\nprint(result)\n",
+  "timings": [
+    {
+      "version": "old",
+      "seconds": 280.91485070897033,
+      "user": 227.264274,
+      "system": 1.320667,
+      "peak_bytes": 719568896,
+      "sha256": "4b309bd71860c9d541d6bb1578afaa97b3eab4c56befdd5801a3b174d196cf0a",
+      "cache": {
+        "hits": 52910,
+        "misses": 7410,
+        "maxsize": 256,
+        "currsize": 256
+      },
+      "input": "26e41ab1b4ea5b606bb6ef4284c611ef029c6ebfe13c7230e0630c587945fcfb",
+      "validated": 116,
+      "driver": "5e266ee09ca2ed4ad44283f2f4a5961a88de87f368b765b026d66fddb5a4880e"
+    },
+    {
+      "version": "new",
+      "seconds": 31.64272012503352,
+      "user": 31.277266,
+      "system": 0.360384,
+      "peak_bytes": 878641152,
+      "sha256": "bdf5726fefe5a015689f94e46936dd0543900f792fe26e6b7fa49a19cfbdee14",
+      "cache": {
+        "hits": 60060,
+        "misses": 260,
+        "maxsize": 1024,
+        "currsize": 260
+      },
+      "input": "26e41ab1b4ea5b606bb6ef4284c611ef029c6ebfe13c7230e0630c587945fcfb",
+      "validated": 116,
+      "driver": "5e266ee09ca2ed4ad44283f2f4a5961a88de87f368b765b026d66fddb5a4880e"
+    }
+  ]
+}
