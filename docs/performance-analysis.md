@@ -5226,6 +5226,13 @@ slower observations and repeat controls. Prepare five immutable decisions once a
 borrow them in reached predicates; metadata and effects retain their original order.
 The remaining EP03/O15 operand families and wider pipeline work remain open.
 
+### Borrowed evaluator callbacks
+
+The [callback measurements](benchmarks/evaluator-callbacks-20261220.md) compare
+production builds on memory-backed trees. The three-worker repeat at 100,000 files
+used about 1% less elapsed time on Linux and 0.7% less on macOS. The first Linux
+small-tree slowdown did not recur in two repeats.
+
 ### Delayed listing output buffer
 
 See the [qualification report](benchmarks/bounded-stdout-buffer-20261109.md) for the
