@@ -412,6 +412,8 @@ async function start() {
     clearTimeout(tableTimer);
     const { catalog, model, documents } = result;
     document.getElementById("report-status").textContent = `${catalog.platform} \xB7 ${catalog.label} \xB7 ${model.rows.length.toLocaleString()} measured comparisons \xB7 ${catalog.binary?.state || "Not recorded"}`;
+    if (catalog.source === "parent")
+      document.getElementById("report-status").textContent += " \xB7 " + catalog.comparison_role;
     const actions = document.getElementById("report-actions");
     actions.replaceChildren();
     const selector = document.createElement("select");
@@ -549,6 +551,20 @@ async function start() {
             result.model,
             result.catalog.allocator_stats
           );
+          if (result.catalog.source === "parent") {
+            const { rows } = result.model;
+            result.figures.overview = {
+              parent: result.catalog.comparison_role,
+              identical: !!result.catalog.parent_sha256 && result.catalog.binary?.sha256 === result.catalog.parent_sha256,
+              cells: rows.length,
+              ratio: Math.exp(
+                rows.reduce(
+                  (sum, row) => sum + Math.log(row.xff_over_reference),
+                  0
+                ) / rows.length
+              )
+            };
+          }
           if (result.catalog.allocator_summary)
             result.figures.overview = {
               allocator: result.catalog.allocator_summary
