@@ -44,6 +44,16 @@ class OptimizationTest(unittest.TestCase):
             self.assertAlmostEqual(endpoint, 0.9)
         self.assertEqual(report['both-long']['peak_child_rss_bytes'], 1)
 
+    def test_musl_link_uses_baseline_as_denominator_in_both_orders(self):
+        rows = fixture()
+        for row in rows:
+            for sample in row['samples']:
+                sample['label'] = experiment.MUSL_LINK[experiment.MACOS.index(sample['label'])]
+        cases = experiment.grid(rows, True, experiment.MUSL_LINK)
+        report = experiment.report(cases, repeats=100)
+        self.assertAlmostEqual(report['both-long']['elapsed_seconds'], 0.9)
+        self.assertAlmostEqual(report['lean-all']['elapsed_seconds'], 2)
+
     def test_arm_matrix_changes_one_factor_and_preserves_reversed_blocks(self):
         rows = fixture()
         rng = random.Random(123)

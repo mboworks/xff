@@ -327,8 +327,16 @@ test_release_elf_link_optimizations_are_scoped() {
   if [ "$(count_lines_with 'common:release --//xff:xff_release_elf_link_optimizations=True' "${bazelrc}")" -ne 1 ]; then
     fail "release config: must enable the ELF linker-optimization switch exactly once"
   fi
-  if [ "$(count_lines_with 'constraint_values = ["@platforms//os:linux"]' "${root_build}")" -ne 1 ]; then
-    fail "release config: optimized linker flags must be constrained to Linux"
+  if [ "$(count_lines_with 'xff_release_elf_link_optimizations=' "${bazelrc}")" -ne 1 ]; then
+    fail "release config: portable builds must inherit the release linker optimizations"
+  fi
+  if [[ "$(count_lines_with 'constraint_values = ["@platforms//os:linux"]' "${root_build}")" -ne 2 ||
+  "$(count_lines_with '{"features": "xff_musl"}' "${root_build}")" -ne 1 ]]; then
+    fail "release config: specialize Linux linker optimizations for the musl toolchain"
+  fi
+  if [[ "$(count_lines_with '"//xff:release_musl_link_optimizations": ELF_OPTIMIZATIONS,' "${cli_build}")" -ne 1 ||
+  "$(count_lines_with 'ELF_OPTIMIZATIONS + ["-Wl,-z,pack-relative-relocs"]' "${cli_build}")" -ne 1 ]]; then
+    fail "release config: only the glibc link should pack relative relocations"
   fi
   for option in '-Wl,-O2' '-Wl,--icf=safe' '-Wl,-z,pack-relative-relocs'; do
     if [ "$(count_lines_with "${option}" "${cli_build}")" -ne 1 ]; then

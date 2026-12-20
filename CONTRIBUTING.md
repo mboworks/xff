@@ -319,8 +319,13 @@ Use `portable` or `optimized` on Linux x86-64, `arm64` on Linux ARM64 and `macos
   In the [Apple Silicon comparison](docs/benchmarks/macos-optimization-20261219.md),
   `-O3` increased both binary sizes without a repeatable 1% speed gain.
 
+Linux CLI links use LLD `-O2` and `--icf=safe` for string-tail merging and safe
+identical code folding. The glibc build also packs relative relocations for
+the dynamic loader. See the [musl link measurements](docs/benchmarks/musl-link-20261219.md)
+for binary size, runtime and peak memory on both architectures.
+
 See the [profile measurements](docs/benchmark-allocators.md#linux-release-profiles)
-for the CPU and allocator decisions. The three builds use no PGO profiles.
+for the CPU and allocator decisions. These builds use no PGO profiles.
 
 Default PR jobs, post-merge benchmark builds and tag builds run `tools/release_smoke.py`
 against both stripped executables after staging. The [benchmark viewer](docs/benchmark-history.md#what-is-compared)
