@@ -12,6 +12,13 @@ The [dense history handoff](benchmark-dense-history-20261115.md#github-historica
 records the newest-first, resumable GitHub backfill follow-up and its ten-revision batch policy.
 It is collection/publication work, separate from the performance candidate below.
 
+## Pending directory and archive descents
+
+The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of
+tracking only children that still need a descent. In the 100,000-file repeat with
+three workers, listings took 0.72% less time on Linux and 1.28% less on macOS.
+Both hosts still took longer than GNU find on the deep tree.
+
 ## First separate performance PR: TAR pathname conversion
 
 **Implemented and qualified on macOS and Linux, with explicit small-archive Linux costs.** This is the Unicode/wide-character

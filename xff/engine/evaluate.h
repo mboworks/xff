@@ -191,19 +191,20 @@ using ContentSnapshot = content::Snapshot;
 // predicates and actions take them from one place rather than a long parameter
 // list. Evaluation-wide options (e.g. modern -exec field substitution) attach
 // here as the engine grows.
+// All action callbacks borrow their targets for the duration of evaluation.
 struct EvalContext {
   const Visit& visit;  // the entry being evaluated (constant across the expression)
   EmitFn emit;         // action output sink (-print/-print0/...)
   // File-output sink for -fprint/-fprint0/-fprintf/-fls: (filename, record). The
   // driver appends to each named file (opened once, truncating); empty -> the
   // file actions are inert (in-process callers that wire no sink).
-  std::function<void(std::string_view, std::string_view)> emit_file;
+  std::optional<absl::FunctionRef<void(std::string_view, std::string_view)>> emit_file;
   bool dry_run = false;
   vfs::MutationPolicy archive_mutations;
   // Row sink for -ls's aligned output: receives the entry's -ls columns as cells
   // (inode, blocks, perms, ...) for the driver to feed to a format::ColumnBuffer.
   // Empty -> -ls falls back to a single-space-joined line (in-process callers).
-  std::function<void(std::vector<std::string>)> emit_ls_row;
+  std::optional<absl::FunctionRef<void(std::vector<std::string>)>> emit_ls_row;
   // --color + --color-scheme, for the NAME column of -ls / -fls: the SGR parameter for THIS entry, or
   // empty for "print it plain". Resolved by the driver, which already resolves the palette once per
   // run - so -ls colours exactly what the plain listing colours, from the same theme, and the
@@ -297,7 +298,8 @@ struct EvalContext {
   // collection instead of what matched). Owned by the driver for the whole run, and it OWNS what it
   // stores, because a Visit is borrowed (see collect.h). Empty -> -collect is inert.
   mbo::types::OptionalRef<Collections> collections;
-  std::function<bool(std::string_view)> confirm;  // -ok prompt sink: returns true to run the command; empty -> decline
+  // The -ok prompt sink must accept the command before it can run. An absent sink declines.
+  std::optional<absl::FunctionRef<bool(std::string_view)>> confirm;
   // Accumulates matched items per `-exec/-execdir ... +` node for the end-of-walk
   // batch flush: outer key the Expr node, inner key the directory ("" for -exec's
   // single global batch; the entry's dir for -execdir's per-directory batches).
