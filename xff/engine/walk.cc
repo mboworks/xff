@@ -806,12 +806,8 @@ class Walker {
   // this is a request bound, not a global byte budget for arbitrary tree shapes.
   class ReadFrontier final {
    public:
-    ReadFrontier(
-        Walker& walker,
-        const std::vector<Stated>& children,
-        int depth,
-        mbo::types::OptionalRef<const std::vector<bool>> pruned = std::nullopt)
-        : walker_(walker), children_(children), depth_(depth), pruned_(pruned) {
+    ReadFrontier(Walker& walker, absl::Span<const Stated> children, int depth)
+        : walker_(walker), children_(children), depth_(depth) {
       if (walker_.options_.workers <= 1) {
         return;
       }
@@ -866,14 +862,11 @@ class Walker {
       ReadRequest read;
     };
 
-    bool Eligible(std::size_t index) const {
-      return (!pruned_ || !pruned_->at(index)) && walker_.Descendable(children_.at(index), depth_);
-    }
+    bool Eligible(std::size_t index) const { return walker_.Descendable(children_.at(index), depth_); }
 
     Walker& walker_;
-    const std::vector<Stated>& children_;
+    const absl::Span<const Stated> children_;
     const int depth_;
-    const mbo::types::OptionalRef<const std::vector<bool>> pruned_;
     std::size_t next_ = 0;
     std::size_t window_ = 0;
     // Avoid even the deque's initial allocation in serial and file-only directories.
@@ -1019,8 +1012,8 @@ class Walker {
   // in how a subdirectory's entry is grouped relative to its subtree. A bounded
   // window overlaps sibling reads while the coordinator visits in order.
   // NOLINTNEXTLINE(readability-function-cognitive-complexity): dispatching the ordering modes is cohesive.
-  void HandleChildren(const ChildBatch& batch, int depth, std::string_view directory) {
-    const auto& children = batch.entries;
+  void HandleChildren(ChildBatch& batch, int depth, std::string_view directory) {
+    auto& children = batch.entries;
     // This buffer is local to a listing. Nested directory visits cannot invalidate it;
     // queued consumers already snapshot Visit's callback-bounded path observation.
     std::string path_scratch;
@@ -1089,35 +1082,36 @@ class Walker {
       }
       return;
     }
-    // kDir / kNone: emit the whole listing block, then recurse the subdirectories.
-    // The per-child action is captured so a pruned directory is not descended into.
-    std::vector<bool> pruned(children.size(), false);
-    std::vector<bool> dived(children.size(), false);
+    // kDir / kNone: emit the listing before descending. Once the visitor returns,
+    // its borrowed name and path expire. Reuse the visited prefix for unpruned
+    // directories and containers in encounter order. Metadata lives in the batch.
+    std::size_t pending = 0;
     for (std::size_t i = 0; i < children.size(); ++i) {
+      Stated& child = children.at(i);
+      const bool dive = WillDive(child, depth);
+      const WalkAction action = visit_child(child, options_.mount_before_visit && dive);
       if (stopped_) {
         return;
       }
-      dived[i] = WillDive(children[i], depth);
-      pruned[i] = visit_child(children[i], options_.mount_before_visit && dived[i]) == WalkAction::kPrune;
+      if (action != WalkAction::kPrune && (dive || Descendable(child, depth))) {
+        if (pending != i) {
+          children.at(pending) = std::move(child);
+        }
+        ++pending;
+      }
     }
-    ReadFrontier reads(*this, children, depth, pruned);
-    for (std::size_t i = 0; i < children.size(); ++i) {
+    const auto remaining = absl::MakeConstSpan(children).subspan(0, pending);
+    ReadFrontier reads(*this, remaining, depth);
+    for (std::size_t i = 0; i < remaining.size(); ++i) {
       if (stopped_) {
         return;
       }
-      if (pruned[i]) {
-        continue;
-      }
-      if (Descendable(children[i], depth)) {
+      const Stated& child = remaining.at(i);
+      if (Descendable(child, depth)) {
         auto read = reads.Take(i);
-        Descend(
-            children.at(i), depth,
-            read.Valid() ? mbo::types::OptionalRef{read}
-                         : mbo::types::OptionalRef<ReadRequest>{});  // entry already visited above
-      } else if (dived[i]) {
-        // `--archive=all`: a container met mid-walk descends exactly where a directory would, and
-        // after its own visit, so a prune on the container still skips its members.
-        DescendContainer(children[i], depth);
+        Descend(child, depth, read.Valid() ? mbo::types::OptionalRef{read} : mbo::types::OptionalRef<ReadRequest>{});
+      } else {
+        DescendContainer(child, depth);
       }
     }
   }
