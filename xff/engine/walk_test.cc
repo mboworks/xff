@@ -1203,8 +1203,14 @@ TEST_F(WalkMountTest, AllModeDivesIntoAnArchiveFoundMidWalk) {
 TEST_F(WalkMountTest, PrunedSiblingsLeaveDirectoriesAndContainersInOrder) {
   fs_.AddDir(
       "top", 1,
-      {Entry("top/a.txt"), Entry("top/b", vfs::FileType::kDirectory), Entry("top/c.tar"), Entry("top/d.tar"),
-       Entry("top/e", vfs::FileType::kDirectory), Entry("top/f", vfs::FileType::kDirectory)});
+      {
+          Entry("top/a.txt"),
+          Entry("top/b", vfs::FileType::kDirectory),
+          Entry("top/c.tar"),
+          Entry("top/d.tar"),
+          Entry("top/e", vfs::FileType::kDirectory),
+          Entry("top/f", vfs::FileType::kDirectory),
+      });
   fs_.AddFile("top/a.txt", 1);
   fs_.AddDir("top/b", 1, {Entry("top/b/first")});
   fs_.AddFile("top/b/first", 1);
