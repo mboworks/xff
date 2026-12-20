@@ -55,6 +55,7 @@
     "docs/benchmark-history.md": "docs/benchmark-history.html",
     "docs/benchmark-comparisons.md": "docs/benchmark-comparisons.html",
     "docs/benchmark-allocators.md": "docs/benchmark-allocators.html",
+    "docs/benchmarks/avx512-dispatch-20261219.md": "docs/benchmarks/avx512-dispatch-20261219.html",
     "docs/benchmarks/linux-arm64-20261219.md": "docs/benchmarks/linux-arm64-20261219.html",
     "docs/benchmarks/macos-optimization-20261219.md": "docs/benchmarks/macos-optimization-20261219.html",
     "docs/benchmark-backfill.md": "docs/benchmark-backfill.html",
@@ -196,6 +197,7 @@
   "files": {
     "docs/benchmarks/allocators-20261218.json": "docs/benchmarks/allocators-20261218.json",
     "docs/benchmarks/release-profiles-20261219.json": "docs/benchmarks/release-profiles-20261219.json",
+    "docs/benchmarks/avx512-dispatch-20261219.json.gz": "docs/benchmarks/avx512-dispatch-20261219.json.gz",
     "docs/benchmarks/linux-arm64-20261219/trees.jsonl.gz": "docs/benchmarks/linux-arm64-20261219/trees.jsonl.gz",
     "docs/benchmarks/linux-arm64-20261219/large.jsonl.gz": "docs/benchmarks/linux-arm64-20261219/large.jsonl.gz",
     "docs/benchmarks/macos-optimization-20261219/trees-1.jsonl.gz": "docs/benchmarks/macos-optimization-20261219/trees-1.jsonl.gz",

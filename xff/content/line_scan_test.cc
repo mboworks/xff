@@ -84,6 +84,37 @@ TEST_F(LineScanTest, ChunkBoundariesPreserveCrLfBlankAndFinalLines) {
   }
 }
 
+TEST_F(LineScanTest, EveryWideTailPreservesLineBoundariesAndPendingBytes) {
+  const std::string first(63, 'a');
+  const std::string second(129, 'b');
+  stream.bytes = first + "\r\n\n" + second + "\n\nlast";
+  for (std::size_t chunk = 64; chunk < 128; ++chunk) {
+    SCOPED_TRACE(chunk);
+    stream.chunk = chunk;
+    stream.position = 0;
+    lines.clear();
+    EXPECT_THAT(
+        ScanLines(stream, 8'000, [this](auto number, auto text) { return Visit(number, text); }),
+        IsOkAndHolds(Field(&LineScanResult::binary, false)));
+    EXPECT_THAT(lines, ElementsAre(first, "", second, "", "last"));
+  }
+}
+
+TEST_F(LineScanTest, EarlyStopWithinDenseBlockStillSniffsRemainingInput) {
+  stream.chunk = 129;
+  stream.bytes = std::string(256, '\n') + '\0';
+  EXPECT_THAT(
+      ScanLines(
+          stream, 8'000,
+          [this](auto number, auto text) {
+            Visit(number, text);
+            return false;
+          }),
+      IsOkAndHolds(Field(&LineScanResult::binary, true)));
+  EXPECT_THAT(lines, ElementsAre(""));
+  EXPECT_THAT(stream.position, Eq(stream.bytes.size()));
+}
+
 TEST_F(LineScanTest, EmptyAndTerminatedInputHasNoPhantomFinalLine) {
   EXPECT_THAT(
       ScanLines(stream, 0, [this](auto number, auto text) { return Visit(number, text); }),

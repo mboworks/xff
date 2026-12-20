@@ -307,8 +307,10 @@ Use `portable` or `optimized` on Linux x86-64, `arm64` on Linux ARM64 and `macos
   builds use Ubuntu 24.04. The smoke check rejects glibc requirements above 2.39
   and unexpected dynamic dependencies.
 - Both x86-64 profiles use `-O3` and ThinLTO. Clang compiles a separate AVX-512
-  byte comparison loop for counting newlines. Baseline code checks CPU support at
-  runtime, including on static musl where ELF indirect functions are unavailable.
+  loop for counting newlines, a literal search filter and, on static musl, a streamed
+  line splitter. Baseline code checks CPU support at runtime, including on static musl
+  where ELF indirect functions are unavailable. See the
+  [dispatch measurements](docs/benchmarks/avx512-dispatch-20261219.md).
 - `--config=linux_arm64_portable` uses the pinned AArch64 musl SDK, an Armv8-A baseline,
   `-O2`, mimalloc, ThinLTO and the same 8 MiB stack and static linking constraints as
   portable x86-64. The [ARM64 measurements](docs/benchmarks/linux-arm64-20261219.md)
