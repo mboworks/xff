@@ -1200,6 +1200,47 @@ TEST_F(WalkMountTest, AllModeDivesIntoAnArchiveFoundMidWalk) {
   EXPECT_THAT(errors_, 0);
 }
 
+TEST_F(WalkMountTest, PrunedSiblingsLeaveDirectoriesAndContainersInOrder) {
+  fs_.AddDir(
+      "top", 1,
+      {
+          Entry("top/a.txt"),
+          Entry("top/b", vfs::FileType::kDirectory),
+          Entry("top/c.tar"),
+          Entry("top/d.tar"),
+          Entry("top/e", vfs::FileType::kDirectory),
+          Entry("top/f", vfs::FileType::kDirectory),
+      });
+  fs_.AddFile("top/a.txt", 1);
+  fs_.AddDir("top/b", 1, {Entry("top/b/first")});
+  fs_.AddFile("top/b/first", 1);
+  fs_.AddFile("top/c.tar", 1);
+  fs_.AddFile("top/d.tar", 1);
+  fs_.AddDir("top/e", 1, {Entry("top/e/skipped")});
+  fs_.AddFile("top/e/skipped", 1);
+  fs_.AddDir("top/f", 1, {Entry("top/f/last")});
+  fs_.AddFile("top/f/last", 1);
+
+  for (const auto order : {SortOrder::kDir, SortOrder::kNone}) {
+    for (const bool probe : {false, true}) {
+      SCOPED_TRACE(static_cast<int>(order));
+      SCOPED_TRACE(probe);
+      EXPECT_THAT(
+          Walked(
+              {"top"}, {.sort = order, .workers = 3, .archive = ArchiveDive::kAll, .mount_before_visit = probe},
+              [](const Visit& visit) {
+                return visit.name == "c.tar" || visit.name == "e" ? WalkAction::kPrune : WalkAction::kContinue;
+              },
+              [](std::string_view container, const vfs::FileSystem&, int) { return MountTars(container); }),
+          ElementsAre(
+              Pair("top", 0), Pair("top/a.txt", 1), Pair("top/b", 1), Pair("top/c.tar", 1), Pair("top/d.tar", 1),
+              Pair("top/e", 1), Pair("top/f", 1), Pair("top/b/first", 2), Pair("top/d.tar!dir", 2),
+              Pair("top/d.tar!one.txt", 2), Pair("top/d.tar!dir/two.txt", 3), Pair("top/f/last", 2)));
+      EXPECT_THAT(errors_, 0);
+    }
+  }
+}
+
 TEST_F(WalkMountTest, ArchiveDepthBoundsNestedContainers) {
   // --archive-depth counts CONTAINERS: at 1 the tar inside the tar stays a plain member, at 2 it is
   // opened in turn. The bound is what keeps a decompression bomb from unpacking itself level after

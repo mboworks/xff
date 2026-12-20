@@ -2682,7 +2682,7 @@ bool EvalLs(const parser::Expr&, EvalContext& ctx) {
   // Aligned path: hand the columns to the driver's ColumnBuffer. Without a row sink
   // (in-process callers, no --buffer wiring) fall back to the single-spaced line.
   if (ctx.emit_ls_row) {
-    ctx.emit_ls_row(LsCells(ctx.visit, ctx.now, ctx.tz, ctx.ls_size_units, ctx.ls_color));
+    (*ctx.emit_ls_row)(LsCells(ctx.visit, ctx.now, ctx.tz, ctx.ls_size_units, ctx.ls_color));
   } else {
     ctx.emit(LsRecord(ctx.visit, ctx.now, ctx.tz, ctx.ls_color));
   }
@@ -2720,7 +2720,7 @@ bool EvalPrintfln(const parser::Expr& expr, EvalContext& ctx) {
 // NOLINTNEXTLINE(misc-const-correctness): EvalFn requires a mutable context.
 bool EvalFprint(const parser::Expr& expr, EvalContext& ctx) {
   if (!expr.args.empty() && ctx.emit_file) {
-    ctx.emit_file(expr.args.front(), PrintRecord(ctx.visit));
+    (*ctx.emit_file)(expr.args.front(), PrintRecord(ctx.visit));
   }
   return true;
 }
@@ -2729,7 +2729,7 @@ bool EvalFprint(const parser::Expr& expr, EvalContext& ctx) {
 // NOLINTNEXTLINE(misc-const-correctness): EvalFn requires a mutable context.
 bool EvalFprintln(const parser::Expr& expr, EvalContext& ctx) {
   if (!expr.args.empty() && ctx.emit_file) {
-    ctx.emit_file(expr.args.front(), absl::StrCat(ctx.visit.path, kOsLineEnding));
+    (*ctx.emit_file)(expr.args.front(), absl::StrCat(ctx.visit.path, kOsLineEnding));
   }
   return true;
 }
@@ -2737,7 +2737,7 @@ bool EvalFprintln(const parser::Expr& expr, EvalContext& ctx) {
 // NOLINTNEXTLINE(misc-const-correctness): EvalFn requires a mutable context.
 bool EvalFprint0(const parser::Expr& expr, EvalContext& ctx) {
   if (!expr.args.empty() && ctx.emit_file) {
-    ctx.emit_file(expr.args.front(), Print0Record(ctx.visit));
+    (*ctx.emit_file)(expr.args.front(), Print0Record(ctx.visit));
   }
   return true;
 }
@@ -2745,7 +2745,7 @@ bool EvalFprint0(const parser::Expr& expr, EvalContext& ctx) {
 // NOLINTNEXTLINE(misc-const-correctness): EvalFn requires a mutable context.
 bool EvalFls(const parser::Expr& expr, EvalContext& ctx) {
   if (!expr.args.empty() && ctx.emit_file) {
-    ctx.emit_file(expr.args.front(), LsRecord(ctx.visit, ctx.now, ctx.tz));
+    (*ctx.emit_file)(expr.args.front(), LsRecord(ctx.visit, ctx.now, ctx.tz));
   }
   return true;
 }
@@ -2754,7 +2754,7 @@ bool EvalFls(const parser::Expr& expr, EvalContext& ctx) {
 // NOLINTNEXTLINE(misc-const-correctness): EvalFn requires a mutable context.
 bool EvalFprintf(const parser::Expr& expr, EvalContext& ctx) {
   if (expr.args.size() >= 2 && ctx.emit_file) {
-    ctx.emit_file(expr.args.front(), FormatPrintf(expr.args[1], ctx));
+    (*ctx.emit_file)(expr.args.front(), FormatPrintf(expr.args[1], ctx));
   }
   return true;
 }
@@ -2764,7 +2764,7 @@ bool EvalFprintf(const parser::Expr& expr, EvalContext& ctx) {
 // NOLINTNEXTLINE(misc-const-correctness): EvalFn requires a mutable context.
 bool EvalFprintfln(const parser::Expr& expr, EvalContext& ctx) {
   if (expr.args.size() >= 2 && ctx.emit_file) {
-    ctx.emit_file(expr.args.front(), absl::StrCat(FormatPrintf(expr.args[1], ctx), kOsLineEnding));
+    (*ctx.emit_file)(expr.args.front(), absl::StrCat(FormatPrintf(expr.args[1], ctx), kOsLineEnding));
   }
   return true;
 }
@@ -3001,7 +3001,7 @@ bool EvalOk(const parser::Expr& expr, EvalContext& ctx) {
   // Like -exec, but prompt on stderr (find-exact: {} -> path) and run only on an
   // affirmative reply. Declined, or no confirmer wired -> false, per find. The prompt shows the path
   // the child will get, so an extracted member is visibly a temporary copy before anything runs.
-  const bool ok = ctx.confirm && ctx.confirm(OkPrompt(expr.args, *target)) && exec::Execute(expr.args, *target);
+  const bool ok = ctx.confirm && (*ctx.confirm)(OkPrompt(expr.args, *target)) && exec::Execute(expr.args, *target);
   if (IsExtracted(ctx, *target)) {
     ctx.extract->Release(*target);
   }
@@ -3016,7 +3016,7 @@ bool EvalOkdir(const parser::Expr& expr, EvalContext& ctx) {
   // -okdir is to -execdir what -ok is to -exec: prompt (showing {} -> ./basename),
   // then on an affirmative reply run the command in the matched entry's directory.
   const ExecDir target = SplitExecDir(*path);
-  const bool ok = ctx.confirm && ctx.confirm(OkPrompt(expr.args, target.brace))
+  const bool ok = ctx.confirm && (*ctx.confirm)(OkPrompt(expr.args, target.brace))
                   && exec::ExecuteInDir(expr.args, target.dir, target.brace);
   if (IsExtracted(ctx, *path)) {
     ctx.extract->Release(*path);

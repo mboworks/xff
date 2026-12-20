@@ -16,6 +16,7 @@ import tempfile
 import zipfile
 
 import benchmark_history
+import benchmark_history_views
 import benchmark_preview_ci
 
 PLATFORMS = ('linux', 'macos')
@@ -58,7 +59,8 @@ def catalog(api):
 
 
 def inventory(api, since, number=None):
-    entries = catalog(api)
+    # An extended-only CI view is selectable even when the core report is missing.
+    entries = benchmark_history_views.original_catalog(catalog(api))
     covered = set()
     for entry in entries:
         if entry.get('source') != 'merged' or entry.get('local') or entry.get('extended'):

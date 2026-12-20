@@ -313,9 +313,20 @@ An overall binary state uses the weakest component evidence and lists each binar
 
 The aggregate performance overview retains the core workload population, so adding tests cannot
 create a score change. Historical versions without the new measurements show empty slots in
-every chart order; unsupported sizes and worker allocations stay empty. CI's paired parent
-comparison remains linked from the extended observation instead of becoming another selectable
-dataset. The actual parent remains visible per version. Original local history keeps its two
+every chart order; unsupported sizes and worker allocations stay empty.
+
+Choose **Same-job parent** under **Source** to see only merges with a complete paired
+extended grid. For each cell, the chart compares the merge with its actual first parent
+measured in the same job. The percentage height is `100 * (1 - merge time / parent time)`.
+Above zero means the merge took less time. The overview reports the geometric mean of
+the elapsed time ratios as a percentage change, where negative means less time. If both
+binary hashes match, the difference shows measurement variability.
+
+This view uses raw timings because the parent changes with each merge. The chart
+starts at +/-10% and offers +/-5% for smaller effects. Switching back restores the
+previous range and timing setting. The parent and merged views share the same SQLite
+series and original observation. Parent rows do not add coverage, affect the historical
+core score or fill in missing measurements. Original local history keeps its two
 traditional/fixed-reference views, PR #1130 anchor, local origin and separate machine series.
 Extended observations do not satisfy the core merged-PR coverage inventory.
 

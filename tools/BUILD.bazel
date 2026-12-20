@@ -1843,6 +1843,7 @@ py_library(
     imports = ["."],
     deps = [
         ":benchmark_history_lib",
+        ":benchmark_history_views_lib",
         ":benchmark_preview_ci_lib",
     ],
 )
@@ -1852,6 +1853,7 @@ py_binary(
     srcs = ["benchmark_recovery.py"],
     deps = [
         ":benchmark_history_lib",
+        ":benchmark_history_views_lib",
         ":benchmark_preview_ci_lib",
     ],
 )
