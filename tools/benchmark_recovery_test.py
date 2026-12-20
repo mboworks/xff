@@ -54,6 +54,16 @@ class BenchmarkRecoveryTest(unittest.TestCase):
                        {'source': 'merged', 'commit': SHA, 'platform_name': 'macos / arm64', 'local': True}]
         self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['missing'], ['linux', 'macos'])
 
+    def test_composed_view_needs_a_core_report_for_the_same_platform(self):
+        api = FakeGitHub()
+        linux = {'source': 'merged', 'commit': SHA, 'platform_name': 'linux / x86_64'}
+        macos = dict(linux, platform_name='macos / arm64')
+        api.entries = [dict(linux, ci_history_view=True, core_entry=None),
+                       dict(macos, ci_history_view=True, core_entry=macos)]
+        self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['missing'], ['linux'])
+        api.entries[0]['core_entry'] = linux
+        self.assertEqual(recovery.inventory(api, '2026-09-19'), [])
+
     def test_active_run_and_available_reports_are_not_backfilled(self):
         api = FakeGitHub()
         api.runs = [{'id': 1, 'head_sha': SHA, 'event': 'push', 'status': 'in_progress', 'conclusion': None}]
