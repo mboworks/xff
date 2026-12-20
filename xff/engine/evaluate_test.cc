@@ -98,6 +98,10 @@ struct EvaluateTest : ::testing::TestWithParam<Evaluator> {
     const auto file_sink = [this](std::string_view file, std::string_view record) {
       file_emitted_[std::string(file)] += record;
     };
+    const auto confirm = [this](std::string_view prompt) {
+      last_prompt_ = std::string(prompt);
+      return confirm_reply_;
+    };
     EvalContext context{
         .visit = visit,
         .emit = sink,
@@ -121,11 +125,7 @@ struct EvaluateTest : ::testing::TestWithParam<Evaluator> {
             provide_first_counts_ ? mbo::types::OptionalRef{first_counts_} : mbo::types::OptionalRef<FirstCounts>{},
         .collections =
             provide_collections_ ? mbo::types::OptionalRef{collections_} : mbo::types::OptionalRef<Collections>{},
-        .confirm =
-            [this](std::string_view prompt) {
-              last_prompt_ = std::string(prompt);
-              return confirm_reply_;
-            },
+        .confirm = confirm,
         .exec_batches = provide_exec_batches_ ? mbo::types::OptionalRef{exec_batches_}
                                               : mbo::types::OptionalRef<decltype(exec_batches_)>{},
     };
