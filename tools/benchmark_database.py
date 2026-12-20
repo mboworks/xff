@@ -55,6 +55,8 @@ def identity(wrapper, entry=None, path=None):
                 wrapper["machine"],
                 wrapper["contract"]["recipe"],
             ]
+    elif entry and entry.get("source") == "parent":
+        parts = ["CI", wrapper["platform"], wrapper["tool_comparisons"]["contract"]["machine"]]
     elif entry and entry.get("extended"):
         parts = [
             "Local",
@@ -243,7 +245,7 @@ class Builder:
                 continue
             canonical = path.with_suffix("") if path.suffix == ".gz" else path
             raw = records.read(canonical)
-            self.raw_index[raw["revision"]["sha"], raw["platform"], raw["series"]].append((root, canonical))
+            self.raw_index[identity(raw)[0], raw["revision"]["sha"], raw["series"]].append((root, canonical))
         catalog = records.read(root / "catalog.json")
         # Numeric models depend on the original component bytes and the code
         # interpreting them. Normalization, order, links and proofs refresh separately.
@@ -254,7 +256,7 @@ class Builder:
         orders = dict(self.orders)
         found_orders = set()
         for entry in reversed(sorted(catalog, key=lambda e: e.get("date", ""))):
-            if entry["platform"] in found_orders:
+            if entry.get("source") == "parent" or entry["platform"] in found_orders:
                 continue
             if database_orders is not None:
                 orders[entry["platform"]] = database_orders[entry["figures"]] or {}
@@ -298,16 +300,21 @@ class Builder:
                         )
                     )
                     for source_root, raw_path in self.raw_index.get(
-                        (entry["commit"], wrapper["platform"], sub.get("series")), []
+                        (series, entry["commit"], sub.get("series")), []
                     ):
                         documents.append(self.document(series, label, source_root, raw_path))
                 counts = sorted({n for p in components for n in p["report"]["contract"]["file_counts"]})
                 cpus = sorted({n for p in components for n in p["report"]["contract"]["cpu_counts"]})
                 report = history.presentation(components, dict(file_counts=counts, cpu_counts=cpus))
+            elif entry.get("source") == "parent":
+                report = wrapper["tool_comparisons"]
+                documents.append(self.document(series, label, root, root / storage.relative(entry["observation"])))
+                # The reference is a different binary at every merge.
+                normalization = {}
             else:
                 report = wrapper["tool_comparisons"]
                 for source_root, raw_path in self.raw_index.get(
-                    (entry["commit"], wrapper.get("platform"), wrapper.get("series")), []
+                    (series, entry["commit"], wrapper.get("series")), []
                 ):
                     documents.append(self.document(series, label, source_root, raw_path))
             key = digest(
@@ -319,6 +326,8 @@ class Builder:
             old = db.execute("SELECT catalog,model,documents FROM reports WHERE id=?", (key,)).fetchone()
             previous = json.loads(old[1]) if old else None
             order = previous["order"] if previous else orders.get(entry["platform"], {})
+            if entry.get("source") == "parent":
+                order = {}
             if database_orders is not None:
                 order = database_orders[entry["figures"]] or order
             else:
@@ -632,7 +641,7 @@ class Builder:
 <title>XFF benchmark history</title><link rel="icon" href="data:,"><link rel="stylesheet" href="assets/database.css"></head><body>
 <div id="database-loading" role="status" aria-live="polite"><div class="loading-card"><span class="loading-spinner" aria-hidden="true"></span><div><strong data-loading-stage>Loading benchmark history\u2026</strong><div data-loading-label></div></div></div></div>
 <header><div><span class="eyebrow">XFF \u00b7 REAL MEASUREMENTS</span><h1>Benchmark history</h1>
-<p>Compare measured XFF performance with traditional tools across the retained history.</p></div>
+<p>Compare XFF with traditional tools or choose Same-job parent for paired merge measurements.</p></div>
 <details id="storage"><summary>Storage &amp; loading <span id="storage-summary"></span></summary><div id="storage-body"></div></details></header>
 <main>"""
             + panel

@@ -12,11 +12,15 @@ window.XffBenchmarkHistory = function historyExplorer(
     (row) => row.record_id === options.initialRecord,
   );
   let initialSelection = initialRecord?.record_id;
-  if (catalog.length && catalog.every((row) => row.source === "allocator")) {
+  const allocatorOnly =
+    catalog.length && catalog.every((row) => row.source === "allocator");
+  if (allocatorOnly || catalog.some((row) => row.source === "parent")) {
     const range = root.querySelector('[data-control="range"]');
     range.add(new Option("+/- 5%", "0.05"), 1);
     range.add(new Option("+/- 10%", "0.1"), 2);
-    range.value = "0.1";
+  }
+  if (allocatorOnly) {
+    root.querySelector('[data-control="range"]').value = "0.1";
     const timing = root.querySelector('[data-control="normalization"]');
     timing.value = "raw";
     timing.disabled = true;
@@ -261,7 +265,25 @@ window.XffBenchmarkHistory = function historyExplorer(
     updateVersionControls();
     selectVersion();
   }
+  let savedTiming,
+    savedRange,
+    parentRange = "0.1";
   function selectSource() {
+    // Each merge has a different reference executable, measured in the same job.
+    if (source?.value === "parent") {
+      savedTiming ??= normalization.value;
+      savedRange ??= range.value;
+      range.value = parentRange;
+      normalization.value = "raw";
+      normalization.disabled = true;
+    } else if (savedTiming !== undefined) {
+      parentRange = range.value;
+      range.value = savedRange;
+      savedRange = undefined;
+      normalization.value = savedTiming;
+      normalization.disabled = false;
+      savedTiming = undefined;
+    }
     const previous = platform.value || initialRecord?.platform;
     const available = new Set(
       catalog

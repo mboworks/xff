@@ -97,6 +97,7 @@ def publish(root, repository='mboworks/xff', *, database_orders=None):
     catalog_path = root / 'catalog.json'
     catalog = benchmark_history_views.original_catalog(records.read(catalog_path)) if catalog_path.exists() else []
     ci_views = []
+    parents = {}
     links_path = root / 'version-links.json'
     version_links = records.read(links_path) if links_path.exists() else {}
     groups = {}
@@ -164,11 +165,26 @@ def publish(root, repository='mboworks/xff', *, database_orders=None):
                             'platform_details': record['contract']['platform']}
             if local:
                 catalog.append(entry)
+            elif recipe == suite.DENSE_RECIPE and view == 'anchor':
+                # Keep the exact observation and first parent chosen for this series.
+                parent = f'PR #{anchor["pr"]} / ' if anchor.get('pr', 0) > 0 else ''
+                parents[entry['report']] = dict(
+                    entry, source='parent', source_label='Same-job parent',
+                    comparison_role='Parent ' + parent + anchor['sha'][:12],
+                    parent_sha256=anchor['binary_sha256'], observation=path.relative_to(root).as_posix())
             elif view == 'traditional' and recipe == suite.DENSE_RECIPE:
                 parent_series = records.identity(descriptor(record, 'anchor'))
                 entry['parent_report'] = f'extended/views/{parent_series}/{revision["sha"]}/'
                 ci_views.append((entry, directory / 'report.json', wrapper, normalization))
     catalog = benchmark_history_views.publish(root, catalog, ci_views, database_orders=database_orders)
+    # Only expose the paired source for observations selected in merged history.
+    # It shares the platform and raw evidence but has its own order and reference.
+    paired = []
+    for entry in catalog:
+        for part in entry.get('workload_observations', []):
+            if part.get('parent_report'):
+                paired.append(dict(parents[part['parent_report']], platform=entry['platform']))
+    catalog.extend(paired)
     catalog_path.write_text(json.dumps(catalog, indent=2, allow_nan=False) + '\n')
     if database_orders is None:
         landscape.publish_history(root, catalog)

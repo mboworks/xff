@@ -109,6 +109,9 @@ for revision in fixture.revisions:
  record=records.make_record(fixture.contract,revision,fixture.rows(revision),fixture.builds,'linux','x86_64','synthetic-only','fixed-anchor',retention_reference='synthetic retained executable')
  path=records.retain(root,record)
  path.with_name('proof.json').write_text('{ "proof": "unchanged bytes" }'+chr(10))
+fixture.contract['recipe']=site.suite.DENSE_RECIPE
+paired=fixture.record(origin='ci',comparison='parent')
+records.retain(root,paired,fixture.source())
 site.publish(root)
 database.publish(root,Path(sys.argv[1])/'benchmark_web/dist')
 fixture.close()
@@ -248,7 +251,7 @@ fixture.close()
     assert.notEqual(drawn.commits[0], drawn.original);
     assert.equal(drawn.commits[1], drawn.original);
     const other = manifest.catalog.find(
-      (row) => row.platform !== first.platform,
+      (row) => row.local && row.platform !== first.platform,
     );
     await page.evaluate(() => {
       window.holdReport = true;
@@ -303,6 +306,50 @@ fixture.close()
           path.endsWith("/report.json") || path.endsWith("landscape.json"),
       ),
       false,
+    );
+    const paired = manifest.catalog.find((row) => row.source === "parent");
+    const source = page.locator("[data-control=source]");
+    const timing = page.locator("[data-control=normalization]");
+    const range = page.locator("[data-control=range]");
+    await range.selectOption("0.5");
+    await timing.selectOption("reference");
+    await source.selectOption("parent");
+    await page.waitForFunction(
+      (id) => new URL(location.href).searchParams.get("report") === id,
+      paired.record_id,
+    );
+    assert.equal(await range.inputValue(), "0.1");
+    await range.selectOption("0.05");
+    assert.equal(await timing.inputValue(), "raw");
+    assert.ok(await timing.isDisabled());
+    assert.match(
+      await page.locator("[data-overview]").textContent(),
+      /100.00%/,
+    );
+    assert.match(
+      await page.locator("[data-comparison-role]").textContent(),
+      /Parent PR #2/,
+    );
+    assert.equal(await page.locator("#report-table tbody tr").count(), 8);
+    assert.equal(
+      await page.locator("#report-table tbody td").nth(4).innerText(),
+      "xff-parent",
+    );
+    const transfers = requests.filter((path) =>
+      path.endsWith(".sqlite.zst"),
+    ).length;
+    await source.selectOption("merged");
+    await page.waitForFunction(
+      () =>
+        document.querySelector("#report-table tbody td:nth-child(5)")
+          ?.textContent === "find",
+    );
+    assert.equal(await range.inputValue(), "0.5");
+    assert.equal(await timing.inputValue(), "reference");
+    assert.ok(await timing.isEnabled());
+    assert.equal(
+      requests.filter((path) => path.endsWith(".sqlite.zst")).length,
+      transfers,
     );
     staleManifest = true;
     const freshPage = await browser.newPage();
