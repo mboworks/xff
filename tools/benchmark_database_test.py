@@ -440,6 +440,7 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         manifest = database.publish(self.root, self.renderer)
         catalog = json.loads((self.root / "datasets.json").read_text())
         args = argparse.Namespace(
+            root=self.fixture.root,
             catalog_url="https://example.invalid/benchmarks/datasets.json",
             dataset_catalog=catalog,
             dataset_selection={"same_machine": True, "dataset": catalog["datasets"][0]},
@@ -458,6 +459,12 @@ class BenchmarkDatabaseTest(unittest.TestCase):
             discovery.urllib.request, "urlopen", side_effect=download
         ):
             discovery.download_observations(args, self.fixture.root / "download")
+            with mock.patch.object(discovery.urllib.request, "urlopen", side_effect=AssertionError("redownload")):
+                discovery.download_observations(args, self.fixture.root / "resumed")
+            cached, = (args.root / "production").glob("*.sqlite.zst")
+            cached.write_bytes(b"interrupted")
+            discovery.download_observations(args, self.fixture.root / "recovered")
+            self.assertEqual(storage.digest(cached.read_bytes()), manifest["series"][0]["compressed_sha256"])
         for observation in catalog["datasets"][0]["observations"]:
             restored = json.loads((self.fixture.root / "download" / observation["report"]).read_text())
             self.assertEqual(discovery.datasets.identity(restored), observation["report_identity"])

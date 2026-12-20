@@ -252,6 +252,40 @@ class BenchmarkBackfillTest(unittest.TestCase):
             self.assertEqual(actual, cores)
         self.assertEqual(os.sched_getaffinity(0), original)
 
+    def test_automatic_collection_interruption_keeps_newest_revision_and_resumes_only_the_gap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args, batch = self.args(Path(directory)), self.batch()
+            backfill.offline.initialize(args.output)
+            first, second = [rev['sha'] for rev in reversed(batch['contract']['revisions'])]
+            args.pending = [first, second]
+            calls = []
+
+            def build(repo, output, revision, contract, cache):
+                calls.append(revision['sha'])
+                return Path('/binary'), {'sha256': 'binary', 'configuration': {'compiler': 'revision'}}
+
+            def measure(*unused, **kwargs):
+                calls.append('measure')
+                if len(calls) == 4:
+                    raise KeyboardInterrupt
+                return self.report()
+
+            with mock.patch.object(backfill, 'build', side_effect=build), \
+                    mock.patch.object(backfill, 'verify_binary'), \
+                    mock.patch.object(backfill, 'retained_identity', return_value={}), \
+                    mock.patch.object(backfill, 'check_environment'), \
+                    mock.patch.object(backfill.compare, 'collect_scales', side_effect=measure), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(KeyboardInterrupt):
+                    backfill.run(args, batch)
+                self.assertEqual(calls, [first, 'measure', second, 'measure'])
+                self.assertEqual(list(backfill.offline.read(args.output / 'status.json')), [first])
+                self.assertEqual(len(backfill.offline.glob(args.output, 'reports/*/*.json')), 1)
+                args.pending = [second]
+                self.assertEqual(backfill.run(args, batch), 0)
+                self.assertEqual(calls[4:], [second, 'measure'])
+                self.assertEqual(len(backfill.offline.glob(args.output, 'reports/*/*.json')), 2)
+
     def test_build_phase_precedes_all_measurements_and_completed_reports_are_reused(self):
         with tempfile.TemporaryDirectory() as directory:
             args, batch = self.args(Path(directory)), self.batch()

@@ -315,13 +315,44 @@ class BenchmarkTest(unittest.TestCase):
             with mock.patch.object(batch, 'make_contract', return_value=value['contract']):
                 plans = cli.execution_plan(self.options(root), 'macos-test', 'machine', rows, [(saved, value)])
             self.assertEqual(len(plans), 2)
-            self.assertEqual(plans[0].output, saved)
-            self.assertEqual(plans[0].revision, ['a' * 40])
-            self.assertEqual(plans[1].revision, ['b' * 40])
+            self.assertEqual(plans[1].output, saved)
+            self.assertEqual(plans[0].pending, ['b' * 40])
+            self.assertEqual(plans[1].pending, ['a' * 40])
             with mock.patch.object(batch, 'make_contract', return_value={'changed': True}):
                 plans = cli.execution_plan(self.options(root), 'macos-test', 'machine', rows, [(saved, value)])
             self.assertEqual(len(plans), 1)
             self.assertEqual(plans[0].revision, ['a' * 40, 'b' * 40])
+
+    def test_reverse_plan_interleaves_old_and_new_batches_without_rebuilding_completed_revisions(self):
+        value, _ = fixture()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            args = self.options(root)
+            old = save(root / 'batches' / 'old', value)
+            rows = [dict(sha=k * 40, state='complete' if k == 'c' else 'missing') for k in 'dacb']
+            with mock.patch.object(batch, 'make_contract', return_value=value['contract']):
+                plans = cli.execution_plan(args, 'macos-test', 'machine', rows, [(old, value)])
+                self.assertEqual([p.pending for p in plans], [[c * 40] for c in 'bad'])
+                self.assertEqual(plans[0].output, plans[2].output)
+                self.assertEqual(plans[1].output, old)
+                args.limit = 1
+                plans = cli.execution_plan(args, 'macos-test', 'machine', rows, [(old, value)])
+                self.assertEqual([p.pending for p in plans], [['b' * 40]])
+
+    def test_upload_pending_is_independent_of_collection_and_skips_already_uploaded_batches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidates = [dict(directory=root / 'done', uploaded=True), dict(directory=root / 'new', uploaded=False)]
+            with mock.patch.object(cli, 'upload_candidates', return_value=candidates), \
+                    mock.patch.object(cli.local, 'retain') as retain, \
+                    mock.patch.object(cli, 'machine_identity', side_effect=AssertionError('measurement')), \
+                    mock.patch.object(cli.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, stdout='')), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(cli.main(['upload', '--pending', '--root', str(root), '--no-publish', '-Y']), 0)
+                self.assertEqual([call.args[1] for call in retain.call_args_list], [root / 'new'])
+                candidates[1]['uploaded'] = True
+                self.assertEqual(cli.main(['upload', '--pending', '--root', str(root), '--no-publish', '-Y']), 0)
+                retain.assert_called_once()
 
     def test_concurrent_collection_is_rejected_and_lock_releases(self):
         with tempfile.TemporaryDirectory() as temporary:

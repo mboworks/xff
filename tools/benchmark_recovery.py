@@ -5,7 +5,7 @@
 
 import argparse
 import base64
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import io
 import json
 from pathlib import Path
@@ -15,12 +15,17 @@ import sys
 import tempfile
 import zipfile
 
+import benchmark_campaign as campaign
 import benchmark_history
 import benchmark_history_views
 import benchmark_preview_ci
+import benchmark_reconcile_ci as reconcile
 import benchmark_recovery_platforms as series
+import benchmark_viewer_coverage as viewer
 
 PLATFORMS = tuple(series.RUNNERS)
+SELECTIONS = {**{p: (p,) for p in PLATFORMS}, 'linux_native': ('linux', 'linux_arm64'),
+              'both': series.ORIGINAL, 'all': PLATFORMS}
 
 
 def report_available(api, run, artifact, platform):
@@ -59,29 +64,66 @@ def catalog(api):
     return value
 
 
-def inventory(api, since, number=None):
+def extended_checkpoints(api, runs, wanted):
+    """Use publication validation on retained reports before recommending another measurement."""
+    since = (datetime.now(timezone.utc) - timedelta(days=30)).date().isoformat()
+    historical = api.pages('actions/workflows/benchmark_extended_backfill.yml/runs?event=workflow_dispatch'
+                           f'&branch=main&status=completed&created=%3E%3D{since}', 'workflow_runs')
+    with tempfile.TemporaryDirectory(prefix='xff-recovery-extended-') as folder:
+        root = Path(folder)
+        for run in historical:
+            for item in reconcile.artifacts(api, run, 'benchmark-extended-backfill-report-'):
+                match = re.fullmatch(r'benchmark-extended-backfill-report-([a-z0-9_]+)-([0-9a-f]{40})-[1-9][0-9]*',
+                                     item['name'])
+                if match and (match[2], match[1]) in wanted:
+                    reconcile.retain_extended_artifact(api, root, run, item, match[1])
+        for run in runs:
+            if (run.get('event') != 'push' or run.get('status') != 'completed'
+                    or run['created_at'][:10] < since):
+                continue
+            names = {'benchmark-extended-report-' + platform for sha, platform in wanted if sha == run['head_sha']}
+            if names:
+                items = [item for item in reconcile.artifacts(api, run, 'benchmark-extended-report-')
+                         if item['name'] in names]
+                reconcile.retain_extended(api, root, run, items, strict_network=True,
+                                          warn=lambda message: print(message, file=sys.stderr))
+        checked = reconcile.benchmark_extended_campaign.checkpoints(root, reconcile.benchmark_extended_records)
+        return {(sha, platform) for platform, sha in checked}
+
+
+def inventory(api, since, number=None, *, platforms=PLATFORMS, snapshot=None, suite='core'):
     # An extended-only CI view is selectable even when the core report is missing.
-    entries = benchmark_history_views.original_catalog(catalog(api))
+    if snapshot is None:
+        entries = benchmark_history_views.original_catalog(catalog(api))
+    else:
+        entries = [entry for entry, complete in viewer.read(platforms, **snapshot) if suite in complete]
     covered = set()
     for entry in entries:
         if entry.get('source') != 'merged' or entry.get('local') or entry.get('extended'):
             continue
         platform = entry.get('platform_name', '').split(' / ')[0].lower()
         sha = entry.get('commit', '')
-        if platform in PLATFORMS and re.fullmatch(r'[0-9a-f]{40}', sha):
+        if platform in platforms and re.fullmatch(r'[0-9a-f]{40}', sha):
             covered.add((sha, platform))
     pulls = api.pages('pulls?state=closed&sort=updated&direction=desc')
-    target_shas = {pull.get('merge_commit_sha') for pull in pulls
-                   if pull.get('merged_at') and pull['merged_at'][:10] >= since
-                   and pull.get('base', {}).get('ref') == 'main'
-                   and (number is None or pull['number'] == number)}
+    targets = {pull.get('merge_commit_sha'): pull['merged_at'] for pull in pulls
+               if pull.get('merged_at') and pull['merged_at'][:10] >= since
+               and pull.get('base', {}).get('ref') == 'main'
+               and (number is None or pull['number'] == number)}
+    wanted = {(sha, platform) for sha, merged in targets.items() for platform in platforms
+              if series.available(platform, merged) and (sha, platform) not in covered}
     runs = api.pages('actions/workflows/benchmarks.yml/runs?branch=main', 'workflow_runs')
     by_commit = {}
     for run in runs:
         if run.get('event') == 'push':
             by_commit.setdefault(run['head_sha'], []).append(run)
     pending_backfills = set()
-    campaigns = api.pages('actions/workflows/benchmark_backfill.yml/runs?branch=main&status=completed', 'workflow_runs')
+    if suite == 'extended':
+        pending_backfills = extended_checkpoints(api, runs, wanted)
+        campaigns = []
+    else:
+        campaigns = api.pages('actions/workflows/benchmark_backfill.yml/runs?branch=main&status=completed',
+                              'workflow_runs')
     for run in campaigns:
         artifacts = api.pages(f"actions/runs/{run['id']}/artifacts", 'artifacts')
         available = {item['name']: item for item in artifacts if not item.get('expired')}
@@ -99,7 +141,7 @@ def inventory(api, since, number=None):
         jobs = manifest['jobs']
         for job in jobs:
             sha = job['revision']['sha']
-            if sha not in target_shas or (sha, job['platform']) in covered:
+            if (sha, job['platform']) not in wanted:
                 continue
             item = available.get('benchmark-backfill-' + job['id'])
             if not item:
@@ -107,17 +149,26 @@ def inventory(api, since, number=None):
             raw = api.request(f"actions/artifacts/{item['id']}/zip", raw=True)
             if len(raw) > 128 * 1024 * 1024:
                 raise ValueError('backfill artifact exceeds 128 MiB')
-            with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-                try:
-                    info = archive.getinfo('status.json')
-                    if info.file_size > 16 * 1024 * 1024:
-                        raise ValueError('backfill status exceeds 16 MiB')
-                    status = json.loads(archive.read(info))
-                    report = f"reports/{sha}/benchmark-report-{job['platform']}-{job['arch']}.json"
-                    if status.get(sha, {}).get('status') == 'complete' and report in archive.namelist():
-                        pending_backfills.add((sha, job['platform']))
-                except (KeyError, ValueError):
-                    continue
+            try:
+                with tempfile.TemporaryDirectory(prefix='xff-recovery-core-') as folder:
+                    directory = Path(folder)
+                    reconcile.extract(raw, directory)
+                    status = json.loads((directory / 'status.json').read_bytes())
+                    if set(status) != {sha} or status[sha]['status'] != 'complete':
+                        continue
+                    batch = json.loads((directory / 'batch.json').read_bytes())
+                    campaign.validate_plan(manifest)
+                    source = batch['contract']['collection']
+                    if (manifest['source_head'] != run['head_sha'] or source['head_sha'] != run['head_sha']
+                            or source['id'] != run['id'] or not 1 <= source['run_attempt'] <= run['run_attempt']):
+                        continue
+                    report = directory / 'reports' / sha / f"benchmark-report-{job['platform']}-{job['arch']}.json"
+                    if list((directory / 'reports').glob('*/*.json')) != [report]:
+                        continue
+                    campaign.validate_report(json.loads(report.read_bytes()), batch, job, manifest)
+                    pending_backfills.add((sha, job['platform']))
+            except (KeyError, TypeError, ValueError, FileNotFoundError, zipfile.BadZipFile) as error:
+                print(f"Rejected backfill {run['id']} {job['id']}: {error}", file=sys.stderr)
     rows = []
     for pull in pulls:
         if number is not None and pull['number'] != number:
@@ -128,14 +179,13 @@ def inventory(api, since, number=None):
             continue
         if not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{40}', sha):
             raise ValueError(f"PR {pull['number']} has no valid merge commit")
-        missing = [platform for platform in PLATFORMS
-                   if series.available(platform, merged) and (sha, platform) not in covered]
+        missing = [platform for platform in platforms if (sha, platform) in wanted]
         if not missing:
             continue
         source_runs = by_commit.get(sha, [])
         active = any(run['status'] != 'completed' for run in source_runs)
-        available = {platform for platform in PLATFORMS if (sha, platform) in pending_backfills}
-        for run in source_runs:
+        available = {platform for platform in missing if (sha, platform) in pending_backfills}
+        for run in source_runs if suite == 'core' else ():
             if run.get('status') != 'completed':
                 continue
             artifacts = api.pages(f"actions/runs/{run['id']}/artifacts", 'artifacts')
@@ -149,7 +199,7 @@ def inventory(api, since, number=None):
                  else 'needs backfill')
         rows.append({'pr': pull['number'], 'commit': sha, 'merged_at': merged,
                      'missing': missing, 'available_artifacts': sorted(available), 'state': state})
-    return sorted(rows, key=lambda row: (row['merged_at'], row['pr']))
+    return sorted(rows, key=lambda row: (row['merged_at'], row['pr']), reverse=True)
 
 
 def main():
@@ -157,6 +207,14 @@ def main():
     parser.add_argument('--repository', required=True, help='GitHub owner/repository')
     parser.add_argument('--since', default='2026-09-19', help='Inclusive merge date (YYYY-MM-DD)')
     parser.add_argument('--pr', type=int, help='Limit the inventory to one PR number')
+    parser.add_argument('--platform', choices=tuple(SELECTIONS), default='all',
+                        help='linux_native selects optimized x86-64 and ARM64 only')
+    parser.add_argument('--suite', choices=('core', 'extended'), default='core',
+                        help='Inspect one of the two grids in the merged 3D viewer')
+    parser.add_argument('--root', type=Path, default=Path.home() / 'xff-benchmarks',
+                        help='local storage for verified database downloads')
+    parser.add_argument('--history-root', type=Path, help='inspect saved viewer databases against live GitHub metadata')
+    parser.add_argument('--manifest-url', help='HTTPS location of the deployed database manifest')
     parser.add_argument('--dispatch-next', action='store_true',
                         help='Start a bounded backfill after checking for an active campaign')
     parser.add_argument('--batch-size', type=int, default=4, help='Maximum PRs per campaign (1 through 8)')
@@ -165,9 +223,34 @@ def main():
     if not 1 <= args.batch_size <= 8:
         parser.error('--batch-size must be between 1 and 8')
     api = benchmark_preview_ci.GitHub(args.repository)
-    rows = inventory(api, args.since, args.pr)
-    print(json.dumps({'since': args.since, 'missing': rows}, indent=2), flush=True)
+    if args.history_root and args.dispatch_next:
+        parser.error('a saved snapshot is for inspection only')
+    if args.suite == 'extended' and args.dispatch_next and (args.pr or args.since != '2026-09-19'):
+        parser.error('extended campaigns select the newest available gaps across the full retained history')
+    url = args.manifest_url
+    if not url and args.repository == 'mboworks/xff':
+        url = 'https://mboworks.github.io/xff/benchmarks/database-manifest.json'
+    snapshot = dict(history=args.history_root, url=url, cache=args.root / 'production')
+    if not url and not args.history_root:
+        if args.suite == 'extended':
+            parser.error('specify --manifest-url for another repository')
+        snapshot = None
+    rows = inventory(api, args.since, args.pr, platforms=SELECTIONS[args.platform], snapshot=snapshot,
+                     suite=args.suite)
+    print(json.dumps({'since': args.since, 'suite': args.suite, 'platforms': SELECTIONS[args.platform],
+                      'missing': rows}, indent=2), flush=True)
     if not args.dispatch_next:
+        return
+    if args.suite == 'extended':
+        if not any(row['state'] == 'needs backfill' for row in rows):
+            print('No extended gaps to check.')
+            return
+        runs = api.pages('actions/workflows/benchmark_extended_backfill.yml/runs?branch=main', 'workflow_runs')
+        if any(run['status'] != 'completed' for run in runs):
+            raise ValueError('an extended campaign is already active or queued')
+        subprocess.run(['gh', 'workflow', 'run', 'benchmark_extended_backfill.yml', '--repo', api.repository,
+                        '--ref', 'main', '-f', 'platform=' + args.platform, '-f', f'batch_size={args.batch_size}'],
+                       check=True)
         return
     candidates = [row for row in rows if row['state'] == 'needs backfill']
     if not candidates:
@@ -177,7 +260,7 @@ def main():
     if any(run['status'] != 'completed' for run in campaigns):
         raise ValueError('a backfill campaign is already active or queued; retry after it finishes')
     # A cross-product of different missing-platform sets would repeat successful
-    # configurations. Recover the oldest gap and batch only identical requests.
+    # configurations. Recover the newest gap and batch only identical requests.
     def requested(row):
         return tuple(platform for platform in PLATFORMS if platform in row['missing']
                      and platform not in row.get('available_artifacts', []))

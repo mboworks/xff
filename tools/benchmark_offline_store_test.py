@@ -21,6 +21,26 @@ class BenchmarkOfflineStoreTest(unittest.TestCase):
         self.root = Path(self.temporary.name)
         store.initialize(self.root)
 
+    def test_interrupted_completion_rolls_back_report_and_status_together(self):
+        status = self.root / 'status.json'
+        report = self.root / 'reports/head/report.json'
+        store.write(status, {'older': {'status': 'complete'}})
+        complete = {'older': {'status': 'complete'}, 'head': {'status': 'complete'}}
+        store_document = store._store
+
+        def interrupt(db, name, value):
+            store_document(db, name, value)
+            if name == 'status.json':
+                raise KeyboardInterrupt
+
+        with mock.patch.object(store, '_store', side_effect=interrupt), self.assertRaises(KeyboardInterrupt):
+            store.complete(report, {'sample': 1}, status, complete)
+        self.assertFalse(store.exists(report))
+        self.assertEqual(store.read(status), {'older': {'status': 'complete'}})
+        store.complete(report, {'sample': 2}, status, complete)
+        self.assertEqual(store.read(report), {'sample': 2})
+        self.assertEqual(store.read(status), complete)
+
     def test_raw_document_bytes_and_every_prior_version_survive_updates(self):
         path = self.root / 'reports/revision/report.json'
         original = b'{ "raw": [1.125, 2.25], "proof": "abc" }\n'

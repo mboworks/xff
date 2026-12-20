@@ -126,11 +126,13 @@ class BenchmarkCampaignTest(unittest.TestCase):
                 campaign.validate_report(changed, batch, job, selected)
 
     def test_planner_freezes_each_complete_revision_once_per_platform(self):
-        revisions = [plan()['jobs'][0]['revision'], dict(plan()['jobs'][0]['revision'], sha='e' * 40)]
+        revisions = [plan()['jobs'][0]['revision'], dict(plan()['jobs'][0]['revision'], sha='e' * 40,
+                                                               date='2026-12-21T00:00:00Z')]
         with mock.patch.object(campaign.backfill, 'revisions', return_value=revisions), \
                 mock.patch.object(campaign.backfill, 'git', side_effect=[DRIVER, 'c' * 40]):
             selected = campaign.make_plan(Path('/repo'), Path('/history'))
         self.assertEqual(len(selected['jobs']), 4)
+        self.assertEqual([job['revision']['sha'] for job in selected['jobs']], ['e' * 40] * 2 + [HEAD] * 2)
         self.assertEqual(len({job['id'] for job in selected['jobs']}), 4)
         self.assertEqual(selected['contract']['files'], campaign.FILE_COUNTS)
         self.assertEqual(selected['contract']['cpus'], [1, 3])

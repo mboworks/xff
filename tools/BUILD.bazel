@@ -1858,14 +1858,30 @@ py_library(
 )
 
 py_library(
+    name = "benchmark_viewer_coverage_lib",
+    srcs = ["benchmark_viewer_coverage.py"],
+    imports = ["."],
+    deps = [
+        ":benchmark_campaign_lib",
+        ":benchmark_database_storage_lib",
+        ":benchmark_discovery_lib",
+        ":benchmark_extended_lib",
+        ":benchmark_recovery_platforms_lib",
+    ],
+)
+
+py_library(
     name = "benchmark_recovery_lib",
     srcs = ["benchmark_recovery.py"],
     imports = ["."],
     deps = [
+        ":benchmark_campaign_lib",
         ":benchmark_history_lib",
         ":benchmark_history_views_lib",
         ":benchmark_preview_ci_lib",
+        ":benchmark_reconcile_ci_lib",
         ":benchmark_recovery_platforms_lib",
+        ":benchmark_viewer_coverage_lib",
     ],
 )
 
@@ -1873,10 +1889,13 @@ py_binary(
     name = "benchmark_recovery",
     srcs = ["benchmark_recovery.py"],
     deps = [
+        ":benchmark_campaign_lib",
         ":benchmark_history_lib",
         ":benchmark_history_views_lib",
         ":benchmark_preview_ci_lib",
+        ":benchmark_reconcile_ci_lib",
         ":benchmark_recovery_platforms_lib",
+        ":benchmark_viewer_coverage_lib",
     ],
 )
 

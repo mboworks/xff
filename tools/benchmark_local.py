@@ -79,6 +79,10 @@ def retain(root, directory):
         already_complete = {sha for sha, state in saved_status.items() if state.get('status') == 'complete'}
         if complete <= already_complete:
             return destination
+        # A previous partial upload may already be in the aggregate or in
+        # an unconsumed import. Send only the new reports and their status.
+        for sha in already_complete:
+            payloads.pop(sha + '/report.json', None)
     report = record['tool_comparisons']['contract']
     layouts = report.get('layouts', [])
     layout = (' + '.join(f"{item['name']}/v{item['revision']}" for item in layouts)

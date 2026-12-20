@@ -9,6 +9,7 @@ import copy
 from datetime import datetime
 import fcntl
 import hashlib
+import itertools
 import json
 import os
 from pathlib import Path
@@ -44,9 +45,9 @@ def machine_identity():
 
 @contextmanager
 def published_history(args):
-    """Read only local observation JSON from the Pages ref, never its site files."""
+    """Restore only the selected observations from the production series or a Pages checkout."""
     if args.history_root:
-        benchmark_database_storage.expand(args.history_root)
+        benchmark_database_storage.expand(args.history_root, ('local/',))
         yield args.history_root
         return
     if getattr(args, 'dataset_catalog', None) is not None and not args.no_fetch:
@@ -306,12 +307,18 @@ def batch_options(args, series, machine_id, revisions):
 
 def execution_plan(args, series, machine_id, rows, batches):
     """Resume compatible incomplete batches; freeze a new batch for uncovered revisions."""
-    missing = {row['sha'] for row in rows if row['state'] == 'missing'}
-    plans = []
+    # The frozen contract is chronological. The actual work follows first-parent
+    # order, even if clock skew or a resumed batch interleaves older commits.
+    order = [row['sha'] for row in reversed(rows) if row['state'] == 'missing']
+    if getattr(args, 'limit', None) is not None:
+        order = order[:args.limit]
+    missing = set(order)
+    owners = {}
     for directory, value in batches:
         revisions = value['contract']['revisions']
-        shas = {revision['sha'] for revision in revisions}
-        if not missing.intersection(shas) or value['contract']['series'] != series or not (directory / 'checkout').exists():
+        todo = missing.intersection(revision['sha'] for revision in revisions)
+        if (not todo or value['contract']['series'] != series
+                or not directory.resolve().is_relative_to(args.root.resolve())):
             continue
         options = batch_options(args, series, machine_id, revisions)
         options.output = directory
@@ -319,14 +326,19 @@ def execution_plan(args, series, machine_id, rows, batches):
         if candidate != value['contract']:
             continue
         options.expected_contract = candidate
-        plans.append(options)
-        missing.difference_update(shas)
+        owners.update(dict.fromkeys(todo, options))
+        missing.difference_update(todo)
     if missing:
         options = batch_options(args, series, machine_id, [row for row in rows if row['sha'] in missing])
         contract = batch.make_contract(options)
         options.output /= campaign.identity(contract)
         options.expected_contract = contract
-        plans.append(options)
+        owners.update(dict.fromkeys(missing, options))
+    plans = []
+    for options, pending in itertools.groupby(order, key=owners.__getitem__):
+        plan = copy.copy(options)
+        plan.pending = list(pending)
+        plans.append(plan)
     return plans
 
 
@@ -530,7 +542,8 @@ def upload_inventory(root):
 
 
 def upload(args):
-    if args.yes and not args.batch:
+    pending = getattr(args, 'pending', False)
+    if args.yes and not args.batch and not pending:
         raise ValueError('--yes requires an explicit --batch')
     subprocess.run(['git', '-C', str(args.repo), 'fetch', args.remote, args.pages_ref], check=True)
     with tempfile.TemporaryDirectory(prefix='xff-benchmark-upload-') as temporary:
@@ -538,9 +551,15 @@ def upload(args):
         subprocess.run(['git', '-C', str(args.repo), 'worktree', 'add', '--detach', str(checkout),
                         f'{args.remote}/{args.pages_ref}'], check=True)
         try:
-            interactive = not args.batch
+            interactive = not args.batch and not pending
             with upload_inventory(checkout / 'benchmarks'):
-                if interactive:
+                if pending:
+                    candidates = upload_candidates(args.root, checkout / 'benchmarks')
+                    directories = [item['directory'] for item in candidates if not item['uploaded']]
+                    if not directories:
+                        print('No new completed observations to upload.')
+                        return 0
+                elif interactive:
                     directories = choose_upload(upload_candidates(args.root, checkout / 'benchmarks'))
                     if directories is None:
                         return 0
@@ -624,6 +643,7 @@ def parser_for_cli():
                          help='explicit prebuilt native accounting binary for direct script use')
         sub.add_argument('--full', action='store_true', help='show every revision instead of compact history ranges')
         if command == 'backfill':
+            sub.add_argument('--limit', type=int, help='measure at most this many missing revisions, newest first')
             sub.add_argument('-Y', '--yes', action='store_true', help='answer the execution confirmation with yes')
     upload_parser = commands.add_parser('upload', help='validate and upload completed local observations',
                                         description=('Import completed observations into a temporary coverage-pages '
@@ -634,7 +654,10 @@ def parser_for_cli():
                                help='source checkout whose remote receives the upload')
     upload_parser.add_argument('--root', type=Path, default=Path.home() / 'xff-benchmarks',
                                help='local batch storage')
-    upload_parser.add_argument('--batch', action='append',
+    selection = upload_parser.add_mutually_exclusive_group()
+    selection.add_argument('--pending', action='store_true',
+                           help='upload only completed local changes since the last upload, without measuring')
+    selection.add_argument('--batch', action='append',
                                help='select without the interactive batch picker; directory/path or unique identity prefix; repeatable')
     upload_parser.add_argument('--remote', default='origin', help='Git remote containing the Pages branch')
     upload_parser.add_argument('--pages-ref', default='coverage-pages', help='branch retaining benchmark data')
@@ -655,7 +678,11 @@ def main(argv=None):
         return 0
     try:
         if args.command == 'upload':
+            args.root = args.root.expanduser().resolve()
             return upload(args)
+        if getattr(args, 'limit', None) is not None and args.limit < 1:
+            raise ValueError('--limit must be positive')
+        args.root = args.root.expanduser().resolve()
         if not args.no_fetch:
             subprocess.run(['git', '-C', str(args.repo), 'fetch', 'origin', 'main'], check=True)
         revisions = available_revisions(args.repo, args.main_ref)
@@ -716,7 +743,8 @@ def main(argv=None):
                 return 0
             plans = execution_plan(args, series, identity, rows, batches)
         for plan in plans:
-            print(f'Batch: {plan.output} ({len(plan.revision)} revisions)')
+            pending = plan.pending if hasattr(plan, 'pending') else plan.revision
+            print(f'Batch: {plan.output} ({len(pending)} missing, newest first, starting at {pending[0][:12]})')
         if not args.yes:
             try:
                 answer = input('Build and measure the missing revisions? [y/N] ')
@@ -735,6 +763,13 @@ def main(argv=None):
         print(f'Measurements saved in {args.root / offline.NAME}. '
               'Upload/publication is a separate step; see docs/benchmark-backfill.md.')
         return result
+    except KeyboardInterrupt:
+        if args.command == 'backfill':
+            print('Backfill interrupted. Completed revisions are saved. Resume with backfill '
+                  'or run upload --pending with the same --root.', file=sys.stderr)
+        else:
+            print('Interrupted.', file=sys.stderr)
+        return 130
     except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         parser.error(str(error))
 

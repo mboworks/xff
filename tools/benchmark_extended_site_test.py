@@ -157,6 +157,19 @@ class BenchmarkExtendedSiteTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'campaign is incomplete'):
             site.import_campaign(campaign, self.fixture.root, self.root, 'synthetic-original', 'linux', 'x86_64')
 
+        latest = self.fixture.revisions[-1]
+        marker = campaign / 'verified' / (latest['sha'] + '.json')
+        marker.parent.mkdir()
+        marker.write_text(json.dumps(latest))
+        pending = self.fixture.root / 'partial'
+        outputs = site.import_campaign(campaign, self.fixture.root, pending, 'synthetic-original', 'linux',
+                                       'x86_64', completed_only=True)
+        self.assertEqual(len(outputs), 1)
+        marker.write_text('{}')
+        with self.assertRaisesRegex(ValueError, 'verified revision changed'):
+            site.import_campaign(campaign, self.fixture.root, pending, 'synthetic-original', 'linux',
+                                 'x86_64', completed_only=True)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -12,9 +12,10 @@ on:
         default: 10
       # Fixed platform choices only select the runner matrix.
       platform:
-        description: Select both original platforms, all release series or one platform
+        description: linux_native selects x86-64 and ARM64 without macOS or portable builds
         type: choice
-        options: [both, all, linux, macos, linux_portable, linux_arm64]
+        options:
+          [both, all, linux, macos, linux_portable, linux_arm64, linux_native]
         default: both
 
 permissions:
@@ -82,6 +83,8 @@ jobs:
           platforms=()
           if [[ "${PLATFORM}" == all ]]; then
             platforms+=(--platform=linux --platform=macos --platform=linux_portable --platform=linux_arm64)
+          elif [[ "${PLATFORM}" == linux_native ]]; then
+            platforms+=(--platform=linux --platform=linux_arm64)
           elif [[ "${PLATFORM}" != both ]]; then
             platforms+=(--platform="${PLATFORM}")
           fi

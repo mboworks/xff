@@ -43,10 +43,61 @@ class FakeGitHub:
 
 
 class BenchmarkRecoveryTest(unittest.TestCase):
+    def test_viewer_coordinates_require_unique_points_and_positive_timings_independently(self):
+        expected = recovery.viewer.coordinates()
+        self.assertEqual({name: len(rows) for name, rows in expected.items()}, {'core': 468, 'extended': 260})
+        rows = [dict(task=t, reference=r, dataset=d, files=f, cpus=c, xff_seconds=2, reference_seconds=1,
+                     xff_over_reference=2) for points in expected.values() for t, r, d, f, c in points]
+        self.assertEqual(recovery.viewer.complete(rows, expected), {'core', 'extended'})
+        self.assertEqual(recovery.viewer.complete(rows[468:], expected), {'extended'})
+        self.assertEqual(recovery.viewer.complete(rows[:-1] + [rows[-2]], expected), {'core'})
+        rows[0]['xff_seconds'] = float('nan')
+        self.assertEqual(recovery.viewer.complete(rows, expected), {'extended'})
+        rows[-1]['xff_over_reference'] = 0.5
+        self.assertEqual(recovery.viewer.complete(rows, expected), set())
+
+    def test_linux_selection_preserves_other_grid_and_excludes_macos_and_portable(self):
+        api = FakeGitHub()
+        api.pulls[0]['merged_at'] = '2026-12-20T18:00:00Z'
+        linux = dict(source='merged', commit=SHA, platform_name='linux / x86_64')
+        arm = dict(linux, platform_name='linux_arm64 / aarch64')
+        with mock.patch.object(recovery.viewer, 'read', return_value=[(linux, {'extended'}), (arm, {'core'})]), \
+                mock.patch.object(recovery, 'extended_checkpoints', return_value={(SHA, 'linux_arm64')}):
+            options = dict(platforms=recovery.SELECTIONS['linux_native'], snapshot={})
+            rows = recovery.inventory(api, '2026-09-19', **options)
+            self.assertEqual(rows[0]['missing'], ['linux'])
+            rows = recovery.inventory(api, '2026-09-19', **options, suite='extended')
+            self.assertEqual(rows[0]['missing'], ['linux_arm64'])
+            self.assertEqual(rows[0]['state'], 'awaiting publication')
+
+    def test_linux_only_extended_dispatch_honors_platform_and_active_guard(self):
+        api = FakeGitHub()
+        with mock.patch.object(recovery.benchmark_preview_ci, 'GitHub', return_value=api), \
+                mock.patch.object(recovery, 'inventory', return_value=[{'state': 'needs backfill'}]), \
+                mock.patch.object(api, 'pages', return_value=[]) as runs, \
+                mock.patch.object(recovery.subprocess, 'run') as run, \
+                mock.patch('sys.argv', ['benchmark_recovery', '--repository', 'mboworks/xff', '--suite', 'extended',
+                                        '--platform', 'linux_native', '--dispatch-next']):
+            recovery.main()
+            run.assert_called_once_with(['gh', 'workflow', 'run', 'benchmark_extended_backfill.yml', '--repo',
+                                         'owner/repo', '--ref', 'main', '-f', 'platform=linux_native',
+                                         '-f', 'batch_size=4'], check=True)
+            runs.return_value = [{'status': 'queued'}]
+            with self.assertRaisesRegex(ValueError, 'already active'):
+                recovery.main()
+            run.assert_called_once()
+
     def test_pr_missing_one_platform_is_reported(self):
         api = FakeGitHub()
         api.entries = [{'source': 'merged', 'commit': SHA, 'platform_name': 'linux / x86_64'}]
         self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['missing'], ['macos'])
+
+    def test_newest_first_includes_missing_and_partial_merges_without_using_pr_number_order(self):
+        api = FakeGitHub()
+        api.pulls.append(dict(api.pulls[0], number=5, merged_at='2026-10-02T12:00:00Z', merge_commit_sha=OTHER))
+        api.entries = [{'source': 'merged', 'commit': OTHER, 'platform_name': 'linux / x86_64'}]
+        rows = recovery.inventory(api, '2026-09-19')
+        self.assertEqual([(r['pr'], r['missing']) for r in rows], [(5, ['macos']), (7, ['linux', 'macos'])])
 
     def test_merged_release_series_start_independently_and_keep_their_own_credit(self):
         api = FakeGitHub()
@@ -105,22 +156,33 @@ class BenchmarkRecoveryTest(unittest.TestCase):
 
     def test_retained_completed_campaign_is_not_dispatched_again(self):
         api = FakeGitHub()
-        api.campaigns = [{'id': 2}]
+        api.campaigns = [{'id': 2, 'head_sha': OTHER, 'run_attempt': 2}]
         jobs = [{'id': platform + '-' + SHA, 'revision': {'sha': SHA}, 'platform': platform, 'arch': 'arch'}
                 for platform in recovery.PLATFORMS]
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, 'w') as output:
-            output.writestr('campaign.json', json.dumps({'jobs': jobs}))
+            output.writestr('campaign.json', json.dumps({'jobs': jobs, 'source_head': OTHER}))
         api.archives['actions/artifacts/3/zip'] = archive.getvalue()
         api.artifacts['actions/runs/2/artifacts'] = [{'id': 3, 'name': 'benchmark-backfill-plan'}]
         for index, job in enumerate(jobs, 4):
             api.artifacts['actions/runs/2/artifacts'].append({'id': index, 'name': 'benchmark-backfill-' + job['id']})
             artifact = io.BytesIO()
             with zipfile.ZipFile(artifact, 'w') as output:
+                source = dict(id=2, run_attempt=1, head_sha=OTHER)
+                output.writestr('batch.json', json.dumps({'contract': {'collection': source}}))
                 output.writestr('status.json', json.dumps({SHA: {'status': 'complete'}}))
                 output.writestr(f"reports/{SHA}/benchmark-report-{job['platform']}-arch.json", '{}')
             api.archives[f'actions/artifacts/{index}/zip'] = artifact.getvalue()
-        self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['state'], 'awaiting publication')
+        # A filename and complete status alone do not qualify the empty reports.
+        self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['state'], 'needs backfill')
+        with mock.patch.object(recovery.campaign, 'validate_plan'), \
+                mock.patch.object(recovery.campaign, 'validate_report') as validate:
+            self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['state'], 'awaiting publication')
+            self.assertEqual(validate.call_count, 2)
+            validate.side_effect = [None, ValueError('incomplete grid')]
+            row = recovery.inventory(api, '2026-09-19')[0]
+            self.assertEqual(row['state'], 'needs backfill')
+            self.assertEqual(row['available_artifacts'], ['linux'])
 
     def test_dispatch_refuses_active_campaign(self):
         api = FakeGitHub()

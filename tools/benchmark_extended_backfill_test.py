@@ -137,7 +137,8 @@ class BenchmarkExtendedBackfillTest(unittest.TestCase):
     def test_workflow_preserves_report_root_and_attempt_specific_build_bytes(self):
         workflow = repository_file('.github/workflows/benchmark_extended_backfill.yml').read_text()
         self.assertIn('max-parallel: 8', workflow)
-        self.assertIn('options: [both, all, linux, macos, linux_portable, linux_arm64]', workflow)
+        self.assertIn('options: [both, all, linux, macos, linux_portable, linux_arm64, linux_native]', workflow)
+        self.assertIn('platforms+=(--platform=linux --platform=linux_arm64)', workflow)
         self.assertIn('platforms+=(--platform=linux --platform=macos --platform=linux_portable --platform=linux_arm64)',
                       workflow)
         self.assertIn('if [[ "${{ matrix.platform }}" == linux_arm64 ]]', workflow)

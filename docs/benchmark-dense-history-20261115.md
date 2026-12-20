@@ -97,6 +97,11 @@ gh workflow run benchmark_extended_backfill.yml --repo mboworks/xff --ref main \
   -f batch_size=10 -f platform=all
 ```
 
+Use `platform=linux_native` to cover only the optimized Linux x86-64 and
+ARM64 series. This selection excludes macOS and portable x86-64 jobs.
+The [viewer recovery commands](benchmark-backfill.md#recover-only-missing-3d-measurements)
+can inspect both grids without submitting work.
+
 The workflow default `platform=both` preserves the original Linux and macOS
 selection. Use `linux`, `macos`, `linux_portable` or `linux_arm64` to recover one
 series. A batch requests 1 to 100 missing revisions and defaults to ten.
@@ -249,3 +254,19 @@ Next performance checks must reproduce the hotspots against current main, separa
 decoding from index construction/traversal, and qualify a real compound archive/content workflow.
 The PR #1130 profile identifies concrete investigation targets; it does not prove current-main
 performance or justify promising a particular speedup.
+
+## Interrupted local extended collections
+
+The historical run above keeps its original frozen order. New local campaigns
+use an oldest-to-newest revision manifest and start at the newest revision,
+the fixed anchor. The driver still rotates participants and shuffles cells.
+It verifies the fixture, launcher, tools and endpoint binaries after each
+revision and records a verification marker in the local SQLite database.
+
+To stage whole verified revisions while an interrupted campaign still has gaps,
+use `benchmark_extended_site.py import --completed-only` with the original
+campaign, build root, destination root, series, platform and machine. This
+stages immutable SQLite imports for the publisher. It does not start a build
+or push to GitHub. An unfinished grid stays local. Without this option the
+importer continues to require a complete campaign. Earlier completed campaigns
+remain importable without per-revision markers.

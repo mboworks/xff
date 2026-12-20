@@ -129,8 +129,8 @@ def main():
     write(contract_path, policy)
     status_path = root / 'build-status.json'
     status = json.loads(status_path.read_text()) if status_path.exists() else {}
-    # Endpoints first permit functional qualification while the remaining builds run.
-    order = [revisions[-1], *revisions[:-1]]
+    # The frozen revision list runs from oldest to newest, ending at the anchor.
+    order = list(reversed(revisions))
     for index, revision in enumerate(order, 1):
         sha = revision['sha']
         directory = root / 'binaries' / sha

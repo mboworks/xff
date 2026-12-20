@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import platform
 import subprocess
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -217,16 +218,35 @@ def restore_database_observations(args, root, observations):
     (root / database.MANIFEST).write_text(json.dumps(manifest))
     database.read_manifest(root)
     for series in selected:
-        target = root.joinpath(*database.relative(series['file']).parts)
-        url = urllib.parse.urljoin(manifest_url, series['file'])
-        if urllib.parse.urlsplit(url).scheme != 'https':
-            raise ValueError('benchmark database requires HTTPS')
-        with urllib.request.urlopen(url, timeout=120) as response:
-            if urllib.parse.urlsplit(response.geturl()).scheme != 'https':
-                raise ValueError('benchmark database redirected away from HTTPS')
-            data = response.read(series['compressed_bytes'] + 1)
-        if len(data) != series['compressed_bytes']:
-            raise ValueError('benchmark database download size differs from manifest')
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
+        download_series(root, series, manifest_url, args.root / 'production')
     database.expand(root, tuple(sorted(wanted)))
+
+
+def download_series(root, series, manifest_url, cache):
+    """Reuse verified, immutable transports across restarts. Never cache partial downloads."""
+    target = root.joinpath(*database.relative(series['file']).parts)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    checksum = series.get('compressed_sha256')
+    if not isinstance(checksum, str) or len(checksum) != 64 or any(c not in '0123456789abcdef' for c in checksum):
+        raise ValueError('invalid published transport identity')
+    cache.mkdir(parents=True, exist_ok=True)
+    saved = cache / (checksum + '.sqlite.zst')
+    if saved.is_file():
+        data = saved.read_bytes()
+        if len(data) == series['compressed_bytes'] and database.digest(data) == checksum:
+            target.write_bytes(data)
+            return
+    url = urllib.parse.urljoin(manifest_url, series['file'])
+    if urllib.parse.urlsplit(url).scheme != 'https':
+        raise ValueError('benchmark database requires HTTPS')
+    with urllib.request.urlopen(url, timeout=120) as response:
+        if urllib.parse.urlsplit(response.geturl()).scheme != 'https':
+            raise ValueError('benchmark database redirected away from HTTPS')
+        data = response.read(series['compressed_bytes'] + 1)
+    if len(data) != series['compressed_bytes'] or database.digest(data) != checksum:
+        raise ValueError('benchmark database transport differs from manifest')
+    with tempfile.TemporaryDirectory(dir=cache) as directory:
+        partial = Path(directory) / 'download'
+        partial.write_bytes(data)
+        partial.replace(saved)
+    target.write_bytes(data)

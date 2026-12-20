@@ -1,18 +1,26 @@
 # Missing merged PR benchmark inventory
 
-This snapshot covers the 281 PRs merged directly into `main` from September 19 through
-December 20, 2026 at 22:34 UTC, ending at #1194. The published SQLite catalog also contains
+This snapshot covers the 282 PRs merged directly into `main` from September 19 through
+December 20, 2026 at 23:18 UTC, ending at #1195. The published SQLite catalog also contains
 #923 and #930, which merged into development branches and fall outside this inventory.
 
 ## Current coverage at the snapshot
 
-- 235 PRs have core results on the two original platforms. Both platforms
+- 236 PRs have core results on the two original platforms. Both platforms
   lack published core results for the same 45 historical merges. Neither
   backfill workflow had an active or queued campaign at the snapshot.
+- The [#1195 main run](https://github.com/mboworks/xff/actions/runs/50691550549)
+  was measuring. The recovery planner deferred this merge on all four series.
 - The [#1194 main run](https://github.com/mboworks/xff/actions/runs/50682689804)
-  was still measuring on macOS. The inventory marked it as active on all four
-  series until publication and excluded it from backfill. The rollout of
-  first-parent views is independent of measurements of #1194 itself.
+  succeeded. The [publisher](https://github.com/mboworks/xff/actions/runs/50690704558)
+  deployed four merged and four first-parent selections. The live slider moved
+  from #1192 through #1193 to #1194 on all four CI series. Each #1194 report
+  had 468 core comparisons and 260 extended comparisons. All 2,912 matched
+  the raw samples. The eight measured binaries matched the retained artifacts.
+  All 118 first-parent grids matched the paired timings.
+- The new snapshot contains 883 selections. Across seven SQLite databases,
+  all 875 prior selections, 458,520 original rows, 4,080 source documents and
+  4,784 source associations survived the update.
 - The [#1193 main run](https://github.com/mboworks/xff/actions/runs/50665094103)
   succeeded. A truncated GitHub commit response initially left the original Linux
   series at 468 comparisons. The other three series had 728 each. A local retry
@@ -91,34 +99,42 @@ suite. For example, #1164 has all 260 extended comparisons on each platform and 
 Local measurements, PR previews and artifacts awaiting publication do not count as published CI.
 
 The following counts use each series' introduction as its lower bound. The
-active column separates #1194 from older merges missing both suites.
+pending column contains only #1195, which was still measuring.
 
-| CI series             | Core only | Core and extended | Extended only | Neither | Active |
-| :-------------------- | --------: | ----------------: | ------------: | ------: | -----: |
-| Linux x86-64          |       186 |                49 |             1 |      44 |      1 |
-| macOS arm64           |       187 |                48 |             1 |      44 |      1 |
-| Linux portable x86-64 |         0 |                 9 |             0 |       0 |      1 |
-| Linux ARM64           |         0 |                 6 |             0 |       0 |      1 |
+| CI series             | Core only | Core and extended | Extended only | Neither | Pending |
+| :-------------------- | --------: | ----------------: | ------------: | ------: | ------: |
+| Linux x86-64          |       186 |                50 |             1 |      44 |       1 |
+| macOS arm64           |       187 |                49 |             1 |      44 |       1 |
+| Linux portable x86-64 |         0 |                10 |             0 |       0 |       1 |
+| Linux ARM64           |         0 |                 7 |             0 |       0 |       1 |
 
-The dense `extended-production-v2` grid has 50 published Linux x86-64 entries and 49
-macOS arm64 entries through #1193. Within #1141-1193, #1143 and #1144 lack both extended
+The dense `extended-production-v2` grid has 51 published Linux x86-64 entries and 50
+macOS arm64 entries through #1194. Within #1141-1194, #1143 and #1144 lack both extended
 grids. Linux also lacks #1171. macOS lacks #1172 and #1176. The portable Linux
 x86-64 and Linux ARM64 series have separate histories. Both suites are present for
-all nine portable versions (#1185-1193) and all six ARM64 versions (#1188-1193).
+all ten portable versions (#1185-1194) and all seven ARM64 versions (#1188-1194).
 
 ### Extended checkpoints and recovery, December 20
 
-The four-platform planner validated all 114 published checkpoints against a
-copy of the seven live SQLite databases. These include 50 Linux x86-64, 49
-macOS arm64, nine Linux portable x86-64 and six Linux ARM64 observations.
-Simulating a missing #1193 observation for each newer Linux series independently
-selected only that platform. A separate replay used synthetic workflow metadata
-around the four retained #1193 reports. It preserved all 1,040 measurements and
-1,040 controls. Replanning the same revision selected no additional jobs.
-Neither replay dispatched measurements. On the real #1193 retained releases, the
-recovery code matched all lean and full hashes. In disposable copies a one-byte
-change to any of the 16 head or parent executables failed verification before
-timing. These checks used existing artifacts. No new hosted ARM64 job ran.
+On top of the merged #1195 code, the backfill changes validated 114 published
+checkpoints in a local copy of the seven SQLite databases. The replay then
+recovered the four retained #1194 observations before selecting work.
+All 1,040 measurements and 1,040 controls matched the original reports.
+The resulting 118 checkpoints include 51 Linux x86-64, 50 macOS arm64,
+ten Linux portable x86-64 and seven Linux ARM64 observations. A second
+import added nothing. With #1195 active, the first eight historical revisions
+still required exactly 13 platform jobs.
+
+Removing the #1194 checkpoint for each newer Linux series independently
+selected just that platform. The ARM64 retry used `ubuntu-24.04-arm` and
+the portable x86-64 retry used `ubuntu-24.04`. A separate replay used
+synthetic workflow metadata around the four retained #1194 reports.
+It preserved all 1,040 measurements and 1,040 controls. Replanning the
+same revision selected no additional jobs. On the real #1194 retained
+releases, the recovery code matched all lean and full hashes. In disposable
+copies a one-byte change to any of the 16 head or parent executables
+failed verification before timing. No new hosted measurements ran for
+these checks.
 
 Before publication, the planner had selected both #1193 jobs while the main run
 was still measuring. Passing active main SHAs to the planner deferred both jobs
@@ -146,9 +162,9 @@ three missing platforms listed above, followed by both platforms for #1140, #114
 
 Each row lacks both published core reports. Historical workflow conclusions record what was observed.
 A successful workflow alone cannot establish that a usable report was published or retained.
-At 22:34 UTC the recovery planner matched every PR and merge SHA below.
+At 23:00 UTC the recovery planner matched every PR and merge SHA below.
 All 45 historical gaps lacked usable retained core reports on both platforms.
-In merge order the next four candidates were #916, #928, #936 and #935.
+The four newest core gaps were #1164, #1136, #1132 and #1130.
 Recheck retention and the live catalog before scheduling additional measurements.
 
 | PR                                                 | Merged (UTC) | Merge commit   | Observed state                                                                                                                               |
@@ -239,9 +255,17 @@ Refresh the read-only planner before choosing another campaign.
 
     bazel run //tools:benchmark_recovery -- --repository mboworks/xff
 
+The [Linux-only plan](benchmark-backfill.md#recover-only-missing-3d-measurements)
+found 45 missing core and 230 missing extended x86-64 reports at this snapshot.
+These counts overlap. ARM64 had no historical gaps from #1188 onward.
+Of 231 affected x86-64 merges, 44 lack both grids, #1164 lacks only core
+and 186 lack only extended. The earlier dry run deferred #1195 and found
+the usable retained reports for #1194 before publication.
+The first core gap was #1164. The first extended gap was #1171.
+
 The planner checks active main runs and retained artifacts. Check active backfill workflows
 separately. With `--dispatch-next --batch-size 4`, it refuses a concurrent campaign and selects
-up to four of the oldest gaps with identical missing platforms after excluding retained results.
+up to four of the newest gaps with identical missing platforms after excluding retained results.
 Check the [published viewer](https://mboworks.github.io/xff/benchmarks/) again after publication.
 
 For the December inventory, compare the planner with the deployed `database-manifest.json`.

@@ -41,6 +41,9 @@ def make_plan(repo, history_root, references=None, platforms=None):
             require(series.available(platform, revision['date']), 'historical revision predates this series')
             jobs.append({'id': platform + '-' + revision['sha'], 'platform': platform,
                          'os': runner, 'arch': arch, 'revision': revision})
+    # Keep the newest missing revisions at the front of the matrix, including
+    # manually selected campaigns. Ties retain deterministic platform order.
+    jobs.sort(key=lambda job: datetime.fromisoformat(job['revision']['date']), reverse=True)
     plan = {'schema': 1, 'source_head': backfill.git(repo, 'rev-parse', 'HEAD'),
             'history_head': backfill.git(history_root, 'rev-parse', 'HEAD'),
             'created_at': backfill.now(), 'jobs': jobs,
