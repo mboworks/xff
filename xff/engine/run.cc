@@ -6488,10 +6488,10 @@ RunResult RunFindCore(
         EvalContext eval_context{
             .visit = visit,
             .emit = emit,
-            .emit_file = std::cref(emit_file),
+            .emit_file = emit_file,
             .dry_run = safety.dry_run,
             .archive_mutations = safety.ArchiveMutations(),
-            .emit_ls_row = std::cref(emit_ls_row),
+            .emit_ls_row = emit_ls_row,
             .ls_color = entry_color,
             .ls_size_units = human,
             // The entry's OWN filesystem, so a predicate that reads a member reads it out of the
@@ -6654,10 +6654,10 @@ RunResult RunFindCore(
       EvalContext eval_context{
           .visit = visit,
           .emit = emit,
-          .emit_file = std::cref(emit_file),
+          .emit_file = emit_file,
           .dry_run = safety.dry_run,
           .archive_mutations = safety.ArchiveMutations(),
-          .emit_ls_row = std::cref(emit_ls_row),
+          .emit_ls_row = emit_ls_row,
           .ls_color = entry_color,
           .ls_size_units = human,
           .fs = visit.fs.has_value() ? *visit.fs : walk_fs,
