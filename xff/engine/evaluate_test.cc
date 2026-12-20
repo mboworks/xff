@@ -129,6 +129,9 @@ struct EvaluateTest : ::testing::TestWithParam<Evaluator> {
         .exec_batches = provide_exec_batches_ ? mbo::types::OptionalRef{exec_batches_}
                                               : mbo::types::OptionalRef<decltype(exec_batches_)>{},
     };
+    if (!provide_confirm_) {
+      context.confirm.reset();
+    }
     if (GetParam() == Evaluator::kProgram) {
       const auto program = ExpressionProgram::Prepare(expression);
       EXPECT_THAT(program, IsOk());
@@ -183,8 +186,9 @@ struct EvaluateTest : ::testing::TestWithParam<Evaluator> {
 
   std::string emitted_;
   std::map<std::string, std::string> file_emitted_;  // -fprint/-fprintf/... output, keyed by filename
-  bool confirm_reply_ = false;                       // scripted reply for the -ok confirmer
-  std::string last_prompt_;                          // captures the prompt -ok passed to confirm()
+  bool provide_confirm_ = true;
+  bool confirm_reply_ = false;  // scripted reply for the -ok confirmer
+  std::string last_prompt_;     // captures the prompt -ok passed to confirm()
   vfs::LocalFs fs_;
   // A fixed reference instant for age-test (-mtime/-mmin) cases; the entry's
   // mtime is set relative to this so the assertions are clock-independent.
@@ -1807,6 +1811,16 @@ TEST_P(EvaluateTest, LsRendersEveryTypeAndSpecialPermissionState) {
     EXPECT_THAT(Match({"-ls"}, visit), IsTrue());
     EXPECT_THAT(emitted_, HasSubstr(absl::StrCat(" ", permissions, " ")));
   }
+}
+
+TEST_P(EvaluateTest, MissingConfirmationDeclinesOkAndOkdir) {
+  vfs::Metadata md;
+  const Visit visit = MakeVisit("/x.txt", "x.txt", vfs::FileType::kRegular, md);
+  provide_confirm_ = false;
+  confirm_reply_ = true;
+  EXPECT_THAT(Match({"-ok", "/bin/sh", "-c", "exit 0", ";"}, visit), IsFalse());
+  EXPECT_THAT(Match({"-okdir", "/bin/sh", "-c", "exit 0", ";"}, visit), IsFalse());
+  EXPECT_THAT(last_prompt_, IsEmpty());
 }
 
 TEST_P(EvaluateTest, OkPromptsWithSubstitutionAndRunsOnlyWhenConfirmed) {
