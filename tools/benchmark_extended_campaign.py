@@ -168,8 +168,11 @@ def checkpoints(history, observations):
             continue
         observations.require(bool(record.get('publication_source')), 'CI checkpoint lacks trusted provenance')
         observations.validate(record, record['publication_source'])
-        if record['machine'] == PLATFORMS[record['platform']][1]:
-            recovered.add((record['platform'], record['revision']['sha']))
+        # Portable x86-64 and ARM64 share the store but have independent histories.
+        # Validate their observations above without crediting an unrelated runner.
+        platform = record['platform']
+        if platform in PLATFORMS and record['machine'] == PLATFORMS[platform][1]:
+            recovered.add((platform, record['revision']['sha']))
     return recovered
 
 

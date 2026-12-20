@@ -86,6 +86,32 @@ class BenchmarkExtendedCampaignTest(unittest.TestCase):
             mutate(changed)
             self.assertEqual(campaign.completed([changed]), set())
 
+    def test_shared_store_validates_all_series_but_only_credits_matching_runners(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            observations = mock.Mock(read=campaign.records.read)
+            checks = []
+            for platform, machine, sha in (
+                ('linux', 'x86_64', 'e' * 40),
+                ('macos', 'arm64', 'd' * 40),
+                ('linux_portable', 'x86_64', 'd' * 40),
+                ('linux_arm64', 'aarch64', 'c' * 40),
+            ):
+                record = {'origin': 'ci', 'platform': platform, 'machine': machine,
+                          'revision': {'sha': sha}, 'contract': {'recipe': suite.DENSE_RECIPE},
+                          'publication_source': {'platform': platform}}
+                path = root / 'extended' / 'observations' / platform / 'report.json'
+                path.parent.mkdir(parents=True)
+                path.write_text(json.dumps(record))
+                checks.append(mock.call(record, record['publication_source']))
+
+            recovered = campaign.checkpoints(root, observations)
+            observations.validate.assert_has_calls(checks, any_order=True)
+            self.assertEqual(recovered, {('linux', 'e' * 40), ('macos', 'd' * 40)})
+            jobs = campaign.select_jobs(self.revisions, recovered, ['linux', 'macos'], 3)
+            self.assertEqual([(job['platform'], job['revision']['sha']) for job in jobs], [
+                ('macos', 'e' * 40), ('linux', 'd' * 40), ('linux', 'c' * 40), ('macos', 'c' * 40)])
+
     def plan(self, catalog, **kwargs):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
