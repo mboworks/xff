@@ -14,9 +14,10 @@ import subprocess
 import benchmark_extended as suite
 import benchmark_records as records
 import benchmark_database_storage
+import benchmark_recovery_platforms as series
 
-# Historical toolchains need ICU 70 and libxml2.so.2 from the 24.04 runtime preparer.
-PLATFORMS = {'linux': ('ubuntu-24.04', 'x86_64'), 'macos': ('macos-latest', 'arm64')}
+PLATFORMS = series.RUNNERS
+MAX_JOBS = 200
 SHA = re.compile('[0-9a-f]{40}')
 WORKFLOW = 'Extended benchmark backfill'
 WORKFLOW_PATH = '.github/workflows/benchmark_extended_backfill.yml'
@@ -70,9 +71,13 @@ def select_jobs(revisions, done, platforms, limit):
             'unknown or duplicate platform selection')
     jobs, selected = [], 0
     for revision in revisions:
-        missing = [platform for platform in platforms if (platform, revision['sha']) not in done]
+        missing = [platform for platform in platforms if series.available(platform, revision['date'])
+                   and (platform, revision['sha']) not in done]
         if not missing:
             continue
+        # Keep each revision together. The next batch resumes at this gap.
+        if len(jobs) + len(missing) > MAX_JOBS:
+            break
         for platform in missing:
             runner, arch = PLATFORMS[platform]
             jobs.append({'id': platform + '-' + revision['sha'], 'platform': platform,
@@ -104,7 +109,7 @@ def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, 
             all(isinstance(sha, str) and SHA.fullmatch(sha) for sha in active_main), 'invalid active main revisions')
     active = set(active_main)
     available = [r for r in candidates if r['sha'] not in active]
-    selected_platforms = platforms or list(PLATFORMS)
+    selected_platforms = list(series.ORIGINAL) if platforms is None else platforms
     plan = {'schema': 1, 'kind': 'extended-ci-backfill', 'repository': repository,
             'source_head': revisions[0]['sha'], 'oldest': candidates[-1]['sha'],
             'created_at': datetime.now(timezone.utc).isoformat(), 'direction': 'newest-first',
@@ -133,7 +138,7 @@ def validate_plan(plan):
     require(type(plan['batch_revisions']) is int and 1 <= plan['batch_revisions'] <= 100, 'invalid campaign batch size')
     platforms = plan['platforms']
     require(platforms and len(platforms) == len(set(platforms)) and set(platforms) <= set(PLATFORMS), 'invalid platforms')
-    require(len(plan['jobs']) <= 200, 'too many platform jobs')
+    require(len(plan['jobs']) <= MAX_JOBS, 'too many platform jobs')
     seen = set()
     for job in plan['jobs']:
         revision, platform = job['revision'], job['platform']
@@ -148,6 +153,7 @@ def validate_plan(plan):
         require(SHA.fullmatch(revision['sha']) is not None and SHA.fullmatch(revision['parent'] or '') is not None,
                 'invalid historical revision or first parent')
         require(datetime.fromisoformat(revision['date']).tzinfo is not None, 'historical date needs a timezone')
+        require(series.available(platform, revision['date']), 'historical revision predates this series')
         require(job['id'] == platform + '-' + revision['sha'] and job['id'] not in seen, 'duplicate or invalid job')
         seen.add(job['id'])
     require(len({job['revision']['sha'] for job in plan['jobs']}) <= plan['batch_revisions'], 'batch exceeds revision limit')

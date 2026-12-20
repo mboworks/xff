@@ -248,6 +248,14 @@ class BenchmarkReconcileCiTest(unittest.TestCase):
         reconcile.run_artifacts(self.api, self.root, source)
         self.assertEqual(self.api.requests, ['actions/runs/12/artifacts'])
 
+    def test_backfill_artifacts_route_each_release_series_independently(self):
+        inventory = [dict(name=f'benchmark-extended-backfill-report-{name}-{"e" * 40}-1', id=index)
+                     for index, name in enumerate(['linux_arm64', 'linux_portable', 'unknown'])]
+        with mock.patch.object(reconcile, 'run_artifacts', return_value=inventory), \
+                mock.patch.object(reconcile, 'retain_extended_artifact', return_value=True) as retain:
+            self.assertTrue(reconcile.retain_extended_backfill(self.api, self.root, self.api.source))
+            self.assertEqual([call.args[-1] for call in retain.call_args_list], ['linux_arm64', 'linux_portable'])
+
     def historical(self):
         self.fixture.contract['recipe'] = records.suite.DENSE_RECIPE
         value = self.fixture.record(origin='ci', comparison='parent')

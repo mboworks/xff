@@ -12,9 +12,9 @@ on:
         default: 10
       # Fixed platform choices only select the runner matrix.
       platform:
-        description: Platforms to recover
+        description: Select both original platforms, all release series or one platform
         type: choice
-        options: [both, linux, macos]
+        options: [both, all, linux, macos, linux_portable, linux_arm64]
         default: both
 
 permissions:
@@ -80,7 +80,9 @@ jobs:
         run: |
           set -euo pipefail
           platforms=()
-          if [[ "${PLATFORM}" != both ]]; then
+          if [[ "${PLATFORM}" == all ]]; then
+            platforms+=(--platform=linux --platform=macos --platform=linux_portable --platform=linux_arm64)
+          elif [[ "${PLATFORM}" != both ]]; then
             platforms+=(--platform="${PLATFORM}")
           fi
           matrix="$(python3 tools/benchmark_extended_campaign.py --repo=. \
@@ -137,7 +139,10 @@ jobs:
           namespace: default
       - name: Install historical runtime and reference tools
         run: |
-          if [[ "${RUNNER_OS}" == Linux ]]; then
+          if [[ "${{ matrix.platform }}" == linux_arm64 ]]; then
+            sudo apt-get update
+            sudo apt-get install -y findutils ripgrep fzf tar
+          elif [[ "${RUNNER_OS}" == Linux ]]; then
             bash tools/prepare_benchmark_runtime.sh "${RUNNER_TEMP}/historical-runtime"
           else
             brew install findutils ripgrep gnu-tar

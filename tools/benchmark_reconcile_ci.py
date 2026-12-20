@@ -233,8 +233,10 @@ def retain_extended_backfill(api, root, run, strict_network=False, *, warn=warni
     retained = False
     inventory = run_artifacts(api, root, run)
     for item in inventory:
-        match = re.fullmatch(r'benchmark-extended-backfill-report-(linux|macos)-[0-9a-f]{40}-[1-9][0-9]*', item['name'])
-        if not match or item.get('expired') or (item.get('expires_at') and
+        match = re.fullmatch(r'benchmark-extended-backfill-report-([a-z0-9_]+)-[0-9a-f]{40}-[1-9][0-9]*', item['name'])
+        if not match or match.group(1) not in benchmark_extended_campaign.PLATFORMS:
+            continue
+        if item.get('expired') or (item.get('expires_at') and
                 datetime.fromisoformat(item['expires_at']) <= datetime.now(timezone.utc)):
             continue
         try:

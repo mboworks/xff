@@ -48,6 +48,18 @@ class BenchmarkRecoveryTest(unittest.TestCase):
         api.entries = [{'source': 'merged', 'commit': SHA, 'platform_name': 'linux / x86_64'}]
         self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['missing'], ['macos'])
 
+    def test_merged_release_series_start_independently_and_keep_their_own_credit(self):
+        api = FakeGitHub()
+        api.entries = [{'source': 'merged', 'commit': SHA, 'platform_name': p}
+                       for p in ('linux / x86_64', 'macos / arm64')]
+        api.pulls[0]['merged_at'] = '2026-12-19T14:23:31Z'
+        self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['missing'], ['linux_portable'])
+        api.pulls[0]['merged_at'] = '2026-12-19T23:42:09Z'
+        api.entries.append(dict(api.entries[0], platform_name='linux_portable / x86_64'))
+        self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['missing'], ['linux_arm64'])
+        api.entries.append(dict(api.entries[0], platform_name='linux_arm64 / aarch64'))
+        self.assertEqual(recovery.inventory(api, '2026-09-19'), [])
+
     def test_extended_views_do_not_hide_missing_core_history(self):
         api = FakeGitHub()
         api.entries = [{'source': 'merged', 'commit': SHA, 'platform_name': 'linux / x86_64', 'extended': True},

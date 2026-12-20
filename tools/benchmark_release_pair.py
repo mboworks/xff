@@ -109,7 +109,7 @@ def prepare(repo, parent, root, platform, repository):
         if role == 'base' and platform != 'macos' and not (checkout / 'tools/build_release.sh').is_file():
             profile = 'legacy'
         raw = None
-        if role == 'base' and (checkout / 'tools/benchmark_release_pair.py').is_file():
+        if repository and role == 'base' and (checkout / 'tools/benchmark_release_pair.py').is_file():
             try:
                 raw = retained(repository, sha, platform)
             except subprocess.CalledProcessError:

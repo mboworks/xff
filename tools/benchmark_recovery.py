@@ -18,8 +18,9 @@ import zipfile
 import benchmark_history
 import benchmark_history_views
 import benchmark_preview_ci
+import benchmark_recovery_platforms as series
 
-PLATFORMS = ('linux', 'macos')
+PLATFORMS = tuple(series.RUNNERS)
 
 
 def report_available(api, run, artifact, platform):
@@ -127,7 +128,8 @@ def inventory(api, since, number=None):
             continue
         if not isinstance(sha, str) or not re.fullmatch(r'[0-9a-f]{40}', sha):
             raise ValueError(f"PR {pull['number']} has no valid merge commit")
-        missing = [platform for platform in PLATFORMS if (sha, platform) not in covered]
+        missing = [platform for platform in PLATFORMS
+                   if series.available(platform, merged) and (sha, platform) not in covered]
         if not missing:
             continue
         source_runs = by_commit.get(sha, [])
@@ -138,8 +140,9 @@ def inventory(api, since, number=None):
                 continue
             artifacts = api.pages(f"actions/runs/{run['id']}/artifacts", 'artifacts')
             for artifact in artifacts:
-                match = re.fullmatch(r'benchmark-report-(linux|macos)-[A-Za-z0-9_.-]+', artifact['name'])
-                if (match and not artifact.get('expired') and artifact['created_at'] >= run['run_started_at']
+                match = re.fullmatch(r'benchmark-report-([a-z0-9_]+)-[A-Za-z0-9_.-]+', artifact['name'])
+                if (match and match.group(1) in missing and not artifact.get('expired')
+                        and artifact['created_at'] >= run['run_started_at']
                         and report_available(api, run, artifact, match.group(1))):
                     available.add(match.group(1))
         state = ('measuring' if active else 'awaiting publication' if set(missing) <= available

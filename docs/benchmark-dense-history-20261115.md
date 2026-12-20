@@ -85,18 +85,30 @@ still collects core benchmarks; historical extended CI scheduling uses the separ
 
 It walks main's first-parent merges newest first, back to the oldest retained CI commit
 (currently PR #868, `c092e8245ff843ab2f622cc39a0f226ff95d9f61`). Missing commits between
-catalog entries are included. Linux/macOS completion is independent. The default batch is
-ten missing revisions, validated between 1 and 100; each revision requires at most two jobs,
-with at most eight active jobs. A 100-revision batch therefore has at most 200 matrix jobs.
+catalog entries are included. Each release series earns its own checkpoint. Linux
+portable x86-64 starts with #1185 and Linux ARM64 with #1188. Earlier revisions
+have only the original Linux x86-64 and macOS arm64 series.
 
-After the workflow is merged onto main, start or resume it with:
+Use the following command to recover missing extended results across all four
+release configurations.
 
 ```sh
 gh workflow run benchmark_extended_backfill.yml --repo mboworks/xff --ref main \
-  -f batch_size=10 -f platform=both
+  -f batch_size=10 -f platform=all
 ```
 
-Repeat that command for the next missing batch, or select `platform=linux`/`platform=macos`.
+The workflow default `platform=both` preserves the original Linux and macOS
+selection. Use `linux`, `macos`, `linux_portable` or `linux_arm64` to recover one
+series. A batch requests 1 to 100 missing revisions and defaults to ten.
+At most eight jobs run concurrently. The planner stops before a revision
+would exceed 200 jobs, leaving that entire revision for the next batch.
+
+The separate core workflow accepts the same four individual names through
+its comma-separated `platforms` input. An empty input keeps the original
+two platforms. The core recovery inventory applies the same release dates
+and targets unavailable platforms only. The regular PR preview stays on
+Linux x86-64 and macOS arm64.
+
 Queued batches plan after their predecessor finishes. Planning first recovers valid retained
 artifacts from completed continuous/backfill runs, including failed workflows and successful
 earlier attempts; it does not wait for their Pages publication. Published catalog entries and
@@ -131,7 +143,15 @@ Invalid/missing/expired reports remain missing and are eligible for retry. An em
 without starting measurement jobs. Retry failed jobs or start a new batch; successful partner
 platforms are preserved. No automatic whole-history dispatch is performed by merging this code.
 
-Each job builds the exact historical full-production head and actual first parent with ThinLTO,
+From #1185 onward both workflows use the continuous release builder. The
+core workload measures the staged lean executable. The extended workload
+uses the full executable for both endpoints. The first Linux release pair
+uses the actual legacy first parent. ARM64 runs natively on `ubuntu-24.04-arm`
+with the reference tools installed from Ubuntu. Only x86-64 runners use the
+historical amd64 runtime preparer. Earlier measurements keep their original
+`clang_release` build and existing plans remain readable.
+
+Each extended job builds the exact historical full-production head and actual first parent with ThinLTO,
 copies each configured executable immediately after its build, records link/configuration
 evidence, uploads/downloads the original bytes and shuts down build servers before timing.
 The current trusted driver collects the complete 260-cell head grid and identical-parent

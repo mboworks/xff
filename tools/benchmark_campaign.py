@@ -15,10 +15,10 @@ import tempfile
 import benchmark_backfill as backfill
 import benchmark_compare as compare
 import benchmark_records
+import benchmark_recovery_platforms as series
+import benchmark_release_pair as pair
 
-# Ubuntu 24.04 meets production glibc requirements; the workflow installs ICU 70
-# for historical LLVM 22/23 without changing those revisions' toolchains.
-PLATFORMS = {'linux': ('ubuntu-24.04', 'x86_64'), 'macos': ('macos-latest', 'arm64')}
+PLATFORMS = series.RUNNERS
 FILE_COUNTS = [*compare.DEFAULT_FILE_COUNTS, 20000, 50000, 100000]
 
 
@@ -35,9 +35,10 @@ def make_plan(repo, history_root, references=None, platforms=None):
     tools = {'xff': {'path': 'xff'}, 'find': {}, 'rg': {}, 'fzf': {}}
     jobs = []
     for platform, (runner, arch) in PLATFORMS.items():
-        if platforms and platform not in platforms:
+        if platform not in (platforms or series.ORIGINAL):
             continue
         for revision in backfill.revisions(repo, references or [], None if references else history_root, platform):
+            require(series.available(platform, revision['date']), 'historical revision predates this series')
             jobs.append({'id': platform + '-' + revision['sha'], 'platform': platform,
                          'os': runner, 'arch': arch, 'revision': revision})
     plan = {'schema': 1, 'source_head': backfill.git(repo, 'rev-parse', 'HEAD'),
@@ -75,12 +76,16 @@ def validate_plan(plan):
         require(re.fullmatch('[0-9a-f]{40}', sha), 'invalid historical revision')
         require(datetime.fromisoformat(job['revision']['date']).tzinfo is not None,
                 'historical commit date requires a timezone')
-        runners = {'ubuntu-latest', 'ubuntu-22.04', 'ubuntu-24.04'} if platform == 'linux' else {'macos-latest'}
-        require(platform in PLATFORMS and job['os'] in runners and job['arch'] == PLATFORMS[platform][1],
+        require(platform in PLATFORMS and series.available(platform, job['revision']['date']),
+                'invalid campaign platform or date')
+        runners = {PLATFORMS[platform][0]}
+        if platform == 'linux':
+            runners.update(('ubuntu-latest', 'ubuntu-22.04'))
+        require(job['os'] in runners and job['arch'] == PLATFORMS[platform][1],
                 'invalid campaign platform')
         require(job['id'] == platform + '-' + sha and job['id'] not in ids, 'duplicate or invalid campaign job')
         ids.add(job['id'])
-    requested = plan.get('platforms', list(PLATFORMS))
+    requested = plan.get('platforms', list(series.ORIGINAL))
     require(isinstance(requested, list) and requested and set(requested) <= set(PLATFORMS),
             'invalid requested campaign platforms')
     require({job['platform'] for job in plan['jobs']} == set(requested), 'all requested CI platforms are required')
@@ -92,7 +97,8 @@ def run_job(plan, job_id, repo, output, disk_cache, fixture_parent, resource_lau
     require(backfill.driver_identity() == plan['contract']['driver'], 'campaign driver files changed')
     job = next((job for job in plan['jobs'] if job['id'] == job_id), None)
     require(job is not None, 'unknown campaign job')
-    require(backfill.host_platform() == job['platform'], 'campaign job is on the wrong platform')
+    system = 'macos' if job['platform'] == 'macos' else 'linux'
+    require(backfill.host_platform() == system, 'campaign job is on the wrong platform')
     require(backfill.platform.machine().lower() == job['arch'], 'campaign architecture changed')
     contract = plan['contract']
     args = argparse.Namespace(
@@ -101,7 +107,8 @@ def run_job(plan, job_id, repo, output, disk_cache, fixture_parent, resource_lau
         files=contract['files'], cpus=contract['cpus'], depth=contract['depth'],
         repetitions=contract['repetitions'], keep=contract['retained'],
         command_timeout=contract.get('command_timeout_seconds', 60),
-        require_cpu_affinity=job['platform'] == 'linux', require_memory=job['platform'] == 'linux',
+        require_cpu_affinity=system == 'linux', require_memory=system == 'linux',
+        campaign_platform=job['platform'],
         fixture_parent=fixture_parent, disk_cache=disk_cache, resource_launcher=resource_launcher)
     collection = {'id': int(os.environ['GITHUB_RUN_ID']), 'run_attempt': int(os.environ['GITHUB_RUN_ATTEMPT']),
                   'head_sha': os.environ['GITHUB_SHA']}
@@ -124,6 +131,17 @@ def validate_report(record, batch, job, plan):
                        ('files', 'cpus', 'depth', 'repetitions', 'retained', 'driver')}}.items():
         require(contract[key] == value, 'batch contract mismatch: ' + key)
     require(contract['environment']['machine'].lower() == job['arch'], 'campaign architecture changed')
+    if job['platform'] not in series.ORIGINAL or 'profile' in contract.get('build', {}):
+        profile = pair.PROFILES[job['platform']]
+        _, config, target = pair.records.RELEASES[profile]
+        manifest = record['build']
+        require(contract.get('build', {}).get('profile') == manifest.get('profile') == profile
+                and contract['build']['config'] == config and manifest['target'] == target
+                and '//xff/cli:xff' in manifest['command'] and pair.records.production_command(manifest)
+                and manifest['source']['revision'] == job['revision']['sha'] and manifest['source']['clean'] is True
+                and manifest['sha256'] == manifest['lean_sha256']
+                and record['tool_comparisons']['contract']['release_profile'] == target,
+                'incorrect historical release profile')
     validate_measurements(record, batch, job['revision'], expected['tasks'])
 
 
@@ -163,7 +181,7 @@ def validate_measurements(record, batch, revision, tasks):
         require(report['tools'][name] == environment['tools'][name]
                 and report['tools'][name]['status'] == 'available', 'reference tool changed or missing: ' + name)
     masks = actual['affinity_by_cpu_count']
-    if contract['platform'] == 'linux':
+    if contract['platform'] != 'macos':
         ids = allocation['cpu_ids']
         kind = 'physical-cores' if contract['purpose'] == 'local-addition' else 'logical-cpus'
         require(allocation['kind'] == kind and allocation['required'] and ids is not None
@@ -265,7 +283,7 @@ def main():
         plan.add_argument('--' + name, type=Path, required=True)
     plan.add_argument('--revision', action='append', default=[], help='Measure this revision instead of site history')
     plan.add_argument('--platform', choices=tuple(PLATFORMS), action='append', default=[],
-                      help='Measure only selected platforms (default: both)')
+                      help='Measure only selected platforms (default: linux and macos)')
     run = modes.add_parser('run')
     for name in ('plan', 'repo', 'output', 'fixture-parent'):
         run.add_argument('--' + name, type=Path, required=True)

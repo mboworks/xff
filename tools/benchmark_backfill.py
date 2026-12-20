@@ -12,6 +12,8 @@ import html
 import json
 
 import benchmark_records
+import benchmark_recovery_platforms as series
+import benchmark_release_pair as pair
 import benchmark_offline_store as offline
 import os
 from pathlib import Path
@@ -114,10 +116,7 @@ def revisions(repo, references, history_root=None, history_platform='macos'):
     if history_root:
         for path in benchmark_records.run_paths(history_root):
             record = benchmark_records.read(path)
-            report = record.get('tool_comparisons')
-            identity = report.get('contract', {}).get('platform', '').lower() if report else ''
-            prefixes = ('macos', 'darwin') if history_platform == 'macos' else ('linux',)
-            if report and (record.get('platform') == history_platform or identity.startswith(prefixes)):
+            if record.get('tool_comparisons') and benchmark_records.platform_key(record) == history_platform:
                 references.append(record['head'])
     if not references:
         raise ValueError('select revisions with --revision, --revisions-file or --history-root')
@@ -161,10 +160,15 @@ def check_environment(expected):
 
 
 def make_contract(args, *, campaign=None, collection=None):
-    if not re.fullmatch('[a-z0-9][a-z0-9-]*', args.series):
+    platform_name = getattr(args, 'campaign_platform', None)
+    if platform_name is not None:
+        if (not campaign or args.purpose != 'ci-replacement' or platform_name not in series.RUNNERS
+                or args.series != 'github-ci-' + platform_name):
+            raise ValueError('invalid historical release series')
+    elif not re.fullmatch('[a-z0-9][a-z0-9-]*', args.series):
         raise ValueError('series must contain lowercase letters, digits and hyphens')
     counts = args.files or [*compare.DEFAULT_FILE_COUNTS, 20000, 50000, 100000]
-    system = host_platform()
+    system = platform_name or host_platform()
     cpus = args.cpus
     if cpus is None:
         if args.purpose == 'local-addition':
@@ -213,6 +217,9 @@ def make_contract(args, *, campaign=None, collection=None):
         contract['layouts'] = list(args.layouts)
     if campaign is not None:
         contract.update(campaign=campaign, collection=collection)
+        if platform_name and series.has_release_pair(selected[0]['date']):
+            profile = pair.PROFILES[system]
+            contract['build'].update(profile=profile, config=pair.records.RELEASES[profile][1], startup_flags=[])
     if getattr(args, 'machine_id', None):
         contract['machine_id'] = args.machine_id
     if getattr(args, 'source_dataset', None):
@@ -287,6 +294,30 @@ def build(repo, output, revision, contract, disk_cache):
         subprocess.run(['git', 'clone', '--shared', '--no-checkout', str(repo), str(checkout)], check=True)
     subprocess.run(['git', '-C', str(checkout), 'checkout', '--detach', revision['sha']], check=True)
     source = checkout_identity(checkout, revision['sha'])
+    if 'profile' in contract['build']:
+        # Use exactly the stripped lean executable staged by continuous CI.
+        # Its sibling's full binary and ThinLTO proof remain independently verified.
+        profile = contract['build']['profile']
+        if profile != pair.PROFILES[contract['platform']]:
+            raise ValueError('incorrect historical release profile')
+        release = folder / 'release'
+        release.mkdir(exist_ok=True)
+        try:
+            pair.freeze(checkout, release, source, profile)
+        finally:
+            if (release / 'build.log').exists():
+                (release / 'build.log').replace(folder / 'build.log')
+        manifest = pair.verify(release, source, profile)
+        shutil.copy2(release / 'xff', binary)
+        # The pair manifest's bytes, unstripped hash and link evidence describe
+        # xff_full. Keep those separate from the lean executable's own identity.
+        saved = dict(revision=revision['sha'], source=source, profile=profile, target=manifest['target'],
+                     command=manifest['command'], configuration=manifest['configuration'], artifact='xff',
+                     bytes=binary.stat().st_size, sha256=manifest['lean_sha256'],
+                     lean_sha256=manifest['lean_sha256'], full_sha256=manifest['sha256'])
+        verify_binary(binary, saved, revision['sha'])
+        write_json(identity, saved)
+        return binary, saved
     bazel = [contract['build']['bazel'], *contract['build'].get('startup_flags', [])]
     options = ['--config=clang_release']
     if disk_cache:
@@ -390,7 +421,7 @@ def run(args, batch):
         verify_binary(binary, build_record, sha)
         folder = output / 'reports' / sha
         folder.mkdir(parents=True, exist_ok=True)
-        basename = 'benchmark-report-' + ('macos' if sys.platform == 'darwin' else 'linux') + '-' + platform.machine().lower()
+        basename = 'benchmark-report-' + contract['platform'] + '-' + platform.machine().lower()
         path = folder / (basename + '.json')
         if offline.exists(path):
             record = benchmark_records.read(path)
@@ -419,6 +450,8 @@ def run(args, batch):
                 verify_binary(binary, build_record, sha)
                 report['contract'].update(runner_class=contract['series'], batch=batch['identity'],
                                           build_identity=json.dumps(build_record['configuration'], sort_keys=True))
+                if 'profile' in build_record:
+                    report['contract']['release_profile'] = build_record['target']
                 record = {'schema': 1, 'kind': 'backfill', 'head': sha, 'series': contract['series'],
                           'batch': batch['identity'], 'revision': revision, 'build': build_record,
                           'platform': contract['platform'], 'purpose': contract['purpose'],
