@@ -148,6 +148,47 @@ class BenchmarkRecoveryTest(unittest.TestCase):
         with mock.patch.object(recovery.benchmark_history, 'retain', side_effect=ValueError('incomplete report')):
             self.assertEqual(recovery.inventory(api, '2026-09-19')[0]['state'], 'needs backfill')
 
+    def test_failed_job_retry_preserves_successful_core_reports_under_the_original_attempt(self):
+        api = FakeGitHub()
+        first = dict(id=42, run_attempt=1, head_sha=SHA, event='push', status='completed',
+                     run_started_at='2026-10-01T12:00:00Z')
+        api.runs = [dict(first, run_attempt=2, run_started_at='2026-10-01T14:00:00Z')]
+        api.archives['actions/runs/42/attempts/1'] = first
+        api.artifacts['actions/runs/42/artifacts'] = [
+            dict(name='benchmark-report-linux-x86_64', created_at='2026-10-01T13:00:00Z'),
+            dict(name='benchmark-report-macos-arm64', created_at='2026-10-01T15:00:00Z')]
+        with mock.patch.object(recovery, 'report_available', return_value=True) as report:
+            row, = recovery.inventory(api, '2026-09-19')
+        self.assertEqual(row['state'], 'awaiting publication')
+        self.assertEqual([(call.args[1]['run_attempt'], call.args[3]) for call in report.call_args_list],
+                         [(1, 'linux'), (2, 'macos')])
+
+    def test_interrupted_extended_batch_skips_logs_and_preserves_other_jobs(self):
+        api = FakeGitHub()
+        run = dict(id=42, run_attempt=1)
+        items = [dict(name=f'benchmark-extended-backfill-report-{platform}-{SHA}-1', id=index)
+                 for index, platform in enumerate(('linux', 'linux_arm64', 'macos'), 1)]
+        output = io.BytesIO()
+        with zipfile.ZipFile(output, 'w') as archive:
+            archive.writestr('runtime/runtime-receipt.json', '{}')
+        api.archives['actions/artifacts/1/zip'] = output.getvalue()
+        wanted = {(SHA, 'linux'), (SHA, 'linux_arm64')}
+        original = recovery.reconcile.retain_extended_artifact
+        visited = []
+
+        def retain(api, root, source, item, platform):
+            visited.append(platform)
+            if platform == 'linux':
+                return original(api, root, source, item, platform)
+            return True
+
+        with mock.patch.object(recovery.reconcile, 'retain_extended_artifact', side_effect=retain), \
+                mock.patch.object(api, 'pages', side_effect=[[run], items]), \
+                mock.patch.object(recovery.reconcile.benchmark_extended_campaign, 'checkpoints',
+                                  return_value={('linux_arm64', SHA)}):
+            self.assertEqual(recovery.extended_checkpoints(api, [], wanted), {(SHA, 'linux_arm64')})
+        self.assertEqual(visited, ['linux', 'linux_arm64'])
+
     def test_api_observation_timeout_never_becomes_a_request_to_repeat_measurements(self):
         api = FakeGitHub()
         with mock.patch.object(api, 'request', side_effect=subprocess.TimeoutExpired('gh', 120)), \

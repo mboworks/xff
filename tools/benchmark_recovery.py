@@ -72,11 +72,8 @@ def extended_checkpoints(api, runs, wanted):
     with tempfile.TemporaryDirectory(prefix='xff-recovery-extended-') as folder:
         root = Path(folder)
         for run in historical:
-            for item in reconcile.artifacts(api, run, 'benchmark-extended-backfill-report-'):
-                match = re.fullmatch(r'benchmark-extended-backfill-report-([a-z0-9_]+)-([0-9a-f]{40})-[1-9][0-9]*',
-                                     item['name'])
-                if match and (match[2], match[1]) in wanted:
-                    reconcile.retain_extended_artifact(api, root, run, item, match[1])
+            reconcile.retain_extended_backfill(api, root, run, strict_network=True, wanted=wanted,
+                                               warn=lambda message: print(message, file=sys.stderr))
         for run in runs:
             if (run.get('event') != 'push' or run.get('status') != 'completed'
                     or run['created_at'][:10] < since):
@@ -188,13 +185,13 @@ def inventory(api, since, number=None, *, platforms=PLATFORMS, snapshot=None, su
         for run in source_runs if suite == 'core' else ():
             if run.get('status') != 'completed':
                 continue
-            artifacts = api.pages(f"actions/runs/{run['id']}/artifacts", 'artifacts')
-            for artifact in artifacts:
-                match = re.fullmatch(r'benchmark-report-([a-z0-9_]+)-[A-Za-z0-9_.-]+', artifact['name'])
-                if (match and match.group(1) in missing and not artifact.get('expired')
-                        and artifact['created_at'] >= run['run_started_at']
-                        and report_available(api, run, artifact, match.group(1))):
-                    available.add(match.group(1))
+            artifacts = reconcile.artifacts(api, run, 'benchmark-report-')
+            for source, items in reconcile.core_attempts(api, run, artifacts):
+                for item in reconcile.latest_artifacts(items):
+                    match = re.fullmatch(r'benchmark-report-([a-z0-9_]+)-[A-Za-z0-9_.-]+', item['name'])
+                    if (match and match[1] in missing and match[1] not in available
+                            and report_available(api, source, item, match[1])):
+                        available.add(match[1])
         state = ('measuring' if active else 'awaiting publication' if set(missing) <= available
                  else 'needs backfill')
         rows.append({'pr': pull['number'], 'commit': sha, 'merged_at': merged,

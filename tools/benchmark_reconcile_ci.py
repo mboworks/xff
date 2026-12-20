@@ -89,9 +89,16 @@ def retain_measurement(api, root, run, inventory=None, *, warn=warning):
                [item for item in inventory if item['name'].startswith('benchmark-report-')])
     if not entries:
         return retain_measurement_attempt(api, root, run, entries, warn=warn)
+    retained = False
+    for source, items in core_attempts(api, run, entries):
+        retained = retain_measurement_attempt(api, root, source, items, warn=warn) or retained
+    return retained
+
+
+def core_attempts(api, run, entries):
+    """Group surviving reports by their original workflow attempt, including failed-job retries."""
     start = datetime.fromisoformat(run['run_started_at'])
     earlier = [item for item in entries if datetime.fromisoformat(item['created_at']) < start]
-    retained = False
     if earlier and run['run_attempt'] > 1:
         attempt = run['run_attempt'] - 1
         previous = api.request(f"actions/runs/{run['id']}/attempts/{attempt}")
@@ -99,9 +106,10 @@ def retain_measurement(api, root, run, inventory=None, *, warn=warning):
                 or previous['head_sha'] != run['head_sha']
                 or datetime.fromisoformat(previous['run_started_at']) >= start):
             raise ValueError('invalid earlier core workflow attempt metadata')
-        retained = retain_measurement(api, root, previous, earlier, warn=warn)
+        yield from core_attempts(api, previous, earlier)
     current = [item for item in entries if datetime.fromisoformat(item['created_at']) >= start]
-    return (retain_measurement_attempt(api, root, run, current, warn=warn) if current else False) or retained
+    if current:
+        yield run, current
 
 
 def retain_measurement_attempt(api, root, run, inventory, *, warn=warning):
@@ -228,13 +236,15 @@ def retain_extended_artifact(api, root, run, item, platform):
     return True
 
 
-def retain_extended_backfill(api, root, run, strict_network=False, *, warn=warning):
+def retain_extended_backfill(api, root, run, strict_network=False, *, warn=warning, wanted=None):
     """Keep every valid revision/platform/attempt from a partially failed batch."""
     retained = False
     inventory = run_artifacts(api, root, run)
     for item in inventory:
-        match = re.fullmatch(r'benchmark-extended-backfill-report-([a-z0-9_]+)-[0-9a-f]{40}-[1-9][0-9]*', item['name'])
+        match = re.fullmatch(r'benchmark-extended-backfill-report-([a-z0-9_]+)-([0-9a-f]{40})-[1-9][0-9]*', item['name'])
         if not match or match.group(1) not in benchmark_extended_campaign.PLATFORMS:
+            continue
+        if wanted is not None and (match[2], match[1]) not in wanted:
             continue
         if item.get('expired') or (item.get('expires_at') and
                 datetime.fromisoformat(item['expires_at']) <= datetime.now(timezone.utc)):
