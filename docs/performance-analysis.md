@@ -5231,6 +5231,13 @@ The remaining EP03/O15 operand families and wider pipeline work remain open.
 See the [qualification report](benchmarks/bounded-stdout-buffer-20261109.md) for the
 4 KiB buffer, production comparisons on both hosts, adverse results and retained evidence.
 
+### Pending directory and archive descents
+
+The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of
+tracking only children that still need a descent. In the 100,000-file repeat with
+three workers, listings took 0.72% less time on Linux and 1.28% less on macOS.
+Both hosts still took longer than GNU find on the deep tree.
+
 ### Direct line-scanner span reads
 
 The [scanner qualification](benchmarks/direct-line-scan-spans-20261109.md) compares
