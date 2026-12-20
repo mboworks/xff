@@ -12,6 +12,20 @@ export function renderOverview(host, summary) {
     host.append(paragraph);
     return paragraph;
   };
+  if (summary?.parent) {
+    heading.textContent = "Same-job comparison";
+    text(
+      `${summary.parent}. The chart compares the five extended workloads with the first parent measured alongside this merge. Above zero means the merge took less time.`,
+    );
+    text(
+      `Across ${summary.cells} cells, elapsed time changed by ${((summary.ratio - 1) * 100).toFixed(2)}% using the geometric mean of merge-to-parent ratios.`,
+    );
+    if (summary.identical)
+      text(
+        "Both executables have the same SHA-256. Differences here show measurement variability.",
+      );
+    return;
+  }
   if (summary?.allocator) {
     const { all, large } = summary.allocator;
     const change = (ratio) => ((ratio - 1) * 100).toFixed(2) + "%";

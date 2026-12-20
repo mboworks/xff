@@ -462,6 +462,41 @@ class BenchmarkDatabaseTest(unittest.TestCase):
             restored = json.loads((self.fixture.root / "download" / observation["report"]).read_text())
             self.assertEqual(discovery.datasets.identity(restored), observation["report_identity"])
 
+    def test_parent_source_reuses_the_selected_ci_observation_and_preserves_merged_history(self):
+        self.fixture.contract["recipe"] = suite.DENSE_RECIPE
+        record = self.fixture.record(origin="ci", comparison="parent")
+        path = records.retain(self.root, record, self.fixture.source())
+        site.publish(self.root)
+        expected = storage.digest(path.read_bytes())
+        first = database.publish(self.root, self.renderer)
+        ci = [row for row in first["catalog"] if not row.get("local")]
+        self.assertCountEqual([row["source"] for row in ci], ["parent", "merged"])
+        merged, parent = sorted(ci, key=lambda row: row["source"])
+        self.assertEqual(parent["database"], merged["database"])
+        self.assertEqual(parent["platform"], merged["platform"])
+        self.assertEqual(parent["commit"], merged["commit"])
+        self.assertNotEqual(parent["record_id"], merged["record_id"])
+        series = next(item for item in first["series"] if item["id"] == parent["database"])
+        sql = self.fixture.root / "paired.sqlite"
+        storage.unpack(self.root, series, sql)
+        with closing(sqlite3.connect(sql)) as db:
+            for entry in ci:
+                values = db.execute("SELECT catalog,model,documents FROM reports WHERE id=?",
+                                    (entry["record_id"],)).fetchone()
+                item, model, documents = map(json.loads, values)
+                self.assertEqual(documents, [expected])
+                self.assertEqual(len(model["rows"]), len(self.fixture.cases))
+                if entry == parent:
+                    self.assertEqual(item["parent_sha256"], record["contract"]["anchor"]["binary_sha256"])
+                    self.assertIn(record["contract"]["anchor"]["sha"][:12], item["comparison_role"])
+                    self.assertEqual(model["normalization"], {})
+                    self.assertEqual({row["reference"] for row in model["rows"]}, {"xff-parent"})
+                    self.assertEqual({row["xff_over_reference"] for row in model["rows"]}, {2})
+                else:
+                    self.assertEqual({row["xff_over_reference"] for row in model["rows"]}, {0.5})
+        updated = database.publish(self.root, self.renderer, pulls=[])
+        self.assertEqual(first["catalog"], updated["catalog"])
+
     def test_complete_ci_checkpoint_survives_database_publication(self):
         self.fixture.contract["recipe"] = suite.DENSE_RECIPE
         record = self.fixture.record(origin="ci", comparison="parent")
