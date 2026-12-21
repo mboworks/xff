@@ -112,6 +112,9 @@ class BenchmarkLocalTest(unittest.TestCase):
             (incoming / 'status.json').write_text(json.dumps(status))
             second = local.retain(root / 'site', incoming)
             self.assertNotEqual(first, second)
+            delta = local.storage.read_manifest(second)['offline_import']
+            self.assertEqual([name.split('/')[-2] for name in delta if name.endswith('/report.json')],
+                             [revision['sha']])
             local.storage.expand(root / 'site')
             destination = root / 'site/local' / batch['contract']['series'] / batch['identity']
             completed = local.benchmark_records.read(destination / 'status.json')

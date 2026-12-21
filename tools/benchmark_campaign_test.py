@@ -20,7 +20,7 @@ DRIVER = 'b' * 40
 def plan():
     jobs = [{'id': platform + '-' + HEAD, 'platform': platform, 'os': runner, 'arch': arch,
              'revision': {'sha': HEAD, 'date': '2026-09-01T12:00:00+00:00', 'subject': 'Historical merge'}}
-            for platform, (runner, arch) in campaign.PLATFORMS.items()]
+            for platform, (runner, arch) in campaign.PLATFORMS.items() if platform in ('linux', 'macos')]
     result = {'schema': 1, 'source_head': DRIVER, 'history_head': 'c' * 40,
               'created_at': '2026-10-01T12:00:00Z', 'jobs': jobs,
               'contract': {'files': campaign.FILE_COUNTS, 'cpus': [1, 3], 'depth': 40,
@@ -40,7 +40,7 @@ def source():
 def job_data(selected, job):
     expected = selected['contract']
     sha = job['revision']['sha']
-    linux = job['platform'] == 'linux'
+    linux = job['platform'] != 'macos'
     tools = {name: {'status': 'available', 'path': '/' + name, 'sha256': name, 'version': '1'}
              for name in ('find', 'rg', 'fzf')}
     allocation = {'kind': 'logical-cpus' if linux else 'workers',
@@ -65,7 +65,7 @@ def job_data(selected, job):
                     tasks.append({'files': files, 'input_files': files, 'cpus': cpus, 'dataset': shape, 'name': name,
                                   'shape': f'{cpus}cpu/{files}/{shape}', 'expected_count': files, 'skips': {},
                                   'participants': {tool: {'pipeline': [[tool]], 'samples': [dict(sample) for _ in range(9)]}
-                                                   for tool in ('xff', 'rg')}})
+                                                   for tool in expected['tasks'][name]}})
     report = {'schema': 1, 'tools': {**tools, 'xff': {'sha256': 'd' * 64}}, 'tasks': tasks,
               'contract': {'file_counts': expected['files'], 'cpu_counts': [1, 3], 'depth': 40,
                            'repetitions': 9, 'retained': 7, 'batch': batch['identity'],
@@ -126,16 +126,42 @@ class BenchmarkCampaignTest(unittest.TestCase):
                 campaign.validate_report(changed, batch, job, selected)
 
     def test_planner_freezes_each_complete_revision_once_per_platform(self):
-        revisions = [plan()['jobs'][0]['revision'], dict(plan()['jobs'][0]['revision'], sha='e' * 40)]
+        revisions = [plan()['jobs'][0]['revision'], dict(plan()['jobs'][0]['revision'], sha='e' * 40,
+                                                               date='2026-12-21T00:00:00Z')]
         with mock.patch.object(campaign.backfill, 'revisions', return_value=revisions), \
                 mock.patch.object(campaign.backfill, 'git', side_effect=[DRIVER, 'c' * 40]):
             selected = campaign.make_plan(Path('/repo'), Path('/history'))
         self.assertEqual(len(selected['jobs']), 4)
+        self.assertEqual([job['revision']['sha'] for job in selected['jobs']], ['e' * 40] * 2 + [HEAD] * 2)
         self.assertEqual(len({job['id'] for job in selected['jobs']}), 4)
         self.assertEqual(selected['contract']['files'], campaign.FILE_COUNTS)
         self.assertEqual(selected['contract']['cpus'], [1, 3])
         self.assertIn('content-needle', selected['contract']['tasks'])
         campaign.validate_plan(selected)
+
+    def test_portable_and_arm64_require_the_matching_staged_lean_release(self):
+        revision = dict(plan()['jobs'][0]['revision'], date='2026-12-20T00:00:00Z')
+        with mock.patch.object(campaign.backfill, 'revisions', return_value=[revision]), \
+                mock.patch.object(campaign.backfill, 'git', side_effect=[DRIVER, 'c' * 40]):
+            selected = campaign.make_plan(Path('/repo'), Path('/history'), [HEAD], ['linux_arm64', 'linux_portable'])
+        self.assertEqual([(j['os'], j['arch']) for j in selected['jobs']],
+                         [('ubuntu-24.04', 'x86_64'), ('ubuntu-24.04-arm', 'aarch64')])
+        for job in selected['jobs']:
+            profile = campaign.pair.PROFILES[job['platform']]
+            _, config, target = campaign.pair.records.RELEASES[profile]
+            batch, value = job_data(selected, job)
+            batch['contract']['build'] = dict(profile=profile, config=config)
+            batch['contract']['command_timeout_seconds'] = selected['contract']['command_timeout_seconds']
+            value['tool_comparisons']['contract']['command_timeout_seconds'] = batch['contract']['command_timeout_seconds']
+            batch['identity'] = value['batch'] = campaign.identity(batch['contract'])
+            value['tool_comparisons']['contract'].update(batch=batch['identity'], release_profile=target)
+            value['build'].update(profile=profile, target=target, lean_sha256=value['build']['sha256'],
+                                  source=dict(revision=HEAD, clean=True),
+                                  command=['--config=' + config, '--config=xff_full', '//xff/cli:xff', '//xff/cli:xff_full'])
+            campaign.validate_report(value, batch, job, selected)
+            value['build']['profile'] = 'optimized'
+            with self.assertRaisesRegex(ValueError, 'release profile'):
+                campaign.validate_report(value, batch, job, selected)
 
     def test_planner_uses_explicit_revisions_instead_of_published_history(self):
         revision = plan()['jobs'][0]['revision']

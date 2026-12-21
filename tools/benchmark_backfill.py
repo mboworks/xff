@@ -12,6 +12,8 @@ import html
 import json
 
 import benchmark_records
+import benchmark_recovery_platforms as series
+import benchmark_release_pair as pair
 import benchmark_offline_store as offline
 import os
 from pathlib import Path
@@ -114,10 +116,7 @@ def revisions(repo, references, history_root=None, history_platform='macos'):
     if history_root:
         for path in benchmark_records.run_paths(history_root):
             record = benchmark_records.read(path)
-            report = record.get('tool_comparisons')
-            identity = report.get('contract', {}).get('platform', '').lower() if report else ''
-            prefixes = ('macos', 'darwin') if history_platform == 'macos' else ('linux',)
-            if report and (record.get('platform') == history_platform or identity.startswith(prefixes)):
+            if record.get('tool_comparisons') and benchmark_records.platform_key(record) == history_platform:
                 references.append(record['head'])
     if not references:
         raise ValueError('select revisions with --revision, --revisions-file or --history-root')
@@ -161,10 +160,15 @@ def check_environment(expected):
 
 
 def make_contract(args, *, campaign=None, collection=None):
-    if not re.fullmatch('[a-z0-9][a-z0-9-]*', args.series):
+    platform_name = getattr(args, 'campaign_platform', None)
+    if platform_name is not None:
+        if (not campaign or args.purpose != 'ci-replacement' or platform_name not in series.RUNNERS
+                or args.series != 'github-ci-' + platform_name):
+            raise ValueError('invalid historical release series')
+    elif not re.fullmatch('[a-z0-9][a-z0-9-]*', args.series):
         raise ValueError('series must contain lowercase letters, digits and hyphens')
     counts = args.files or [*compare.DEFAULT_FILE_COUNTS, 20000, 50000, 100000]
-    system = host_platform()
+    system = platform_name or host_platform()
     cpus = args.cpus
     if cpus is None:
         if args.purpose == 'local-addition':
@@ -213,6 +217,9 @@ def make_contract(args, *, campaign=None, collection=None):
         contract['layouts'] = list(args.layouts)
     if campaign is not None:
         contract.update(campaign=campaign, collection=collection)
+        if platform_name and series.has_release_pair(selected[0]['date']):
+            profile = pair.PROFILES[system]
+            contract['build'].update(profile=profile, config=pair.records.RELEASES[profile][1], startup_flags=[])
     if getattr(args, 'machine_id', None):
         contract['machine_id'] = args.machine_id
     if getattr(args, 'source_dataset', None):
@@ -287,6 +294,30 @@ def build(repo, output, revision, contract, disk_cache):
         subprocess.run(['git', 'clone', '--shared', '--no-checkout', str(repo), str(checkout)], check=True)
     subprocess.run(['git', '-C', str(checkout), 'checkout', '--detach', revision['sha']], check=True)
     source = checkout_identity(checkout, revision['sha'])
+    if 'profile' in contract['build']:
+        # Use exactly the stripped lean executable staged by continuous CI.
+        # Its sibling's full binary and ThinLTO proof remain independently verified.
+        profile = contract['build']['profile']
+        if profile != pair.PROFILES[contract['platform']]:
+            raise ValueError('incorrect historical release profile')
+        release = folder / 'release'
+        release.mkdir(exist_ok=True)
+        try:
+            pair.freeze(checkout, release, source, profile)
+        finally:
+            if (release / 'build.log').exists():
+                (release / 'build.log').replace(folder / 'build.log')
+        manifest = pair.verify(release, source, profile)
+        shutil.copy2(release / 'xff', binary)
+        # The pair manifest's bytes, unstripped hash and link evidence describe
+        # xff_full. Keep those separate from the lean executable's own identity.
+        saved = dict(revision=revision['sha'], source=source, profile=profile, target=manifest['target'],
+                     command=manifest['command'], configuration=manifest['configuration'], artifact='xff',
+                     bytes=binary.stat().st_size, sha256=manifest['lean_sha256'],
+                     lean_sha256=manifest['lean_sha256'], full_sha256=manifest['sha256'])
+        verify_binary(binary, saved, revision['sha'])
+        write_json(identity, saved)
+        return binary, saved
     bazel = [contract['build']['bazel'], *contract['build'].get('startup_flags', [])]
     options = ['--config=clang_release']
     if disk_cache:
@@ -359,40 +390,49 @@ def build_failure(output, sha, error):
             'log': log.relative_to(output).as_posix()}
 
 
-def run(args, batch):
+def build_revisions(args, batch, revisions_to_run, status):
     contract, output = batch['contract'], args.output
-    total = len(contract['revisions'])
+    total = len(revisions_to_run)
     status_path = output / 'status.json'
-    status = offline.read(status_path) if offline.exists(status_path) else {}
-    binaries = {}
-    # Finish compilation before measuring so it does not compete with or alternate between measurements.
-    for index, revision in enumerate(contract['revisions'], 1):
+    for index, revision in enumerate(revisions_to_run, 1):
         sha = revision['sha']
         check_environment(contract['environment'])
         reused = (output / 'binaries' / sha / 'build.json').exists()
         log_progress(f'{"Reuse saved build" if reused else "Build"}: {sha}; '
                      f'log: {output / "binaries" / sha / "build.log"}', index, total)
         try:
-            binaries[sha] = build(args.repo.resolve(), output, revision, contract, args.disk_cache)
-            binary, identity = binaries[sha]
+            binary, identity = build(args.repo.resolve(), output, revision, contract, args.disk_cache)
             log_progress(f'Build verified: {sha}; binary: {binary}; SHA-256: {identity["sha256"]}', index, total)
         except subprocess.CalledProcessError as error:
             status[sha] = build_failure(output, sha, error)
             log_progress(f'Build failed: {sha}: {status[sha]["error"]}; log: {status[sha]["log"]}', index, total)
             write_json(status_path, status)
             render_index(output, batch, status)
-    for index, revision in enumerate(contract['revisions'], 1):
-        sha = revision['sha']
-        if sha not in binaries:
             continue
+        yield index, revision, binary, identity
+
+
+def run(args, batch):
+    contract, output = batch['contract'], args.output
+    selected = getattr(args, 'pending', None)
+    by_sha = {revision['sha']: revision for revision in contract['revisions']}
+    revisions_to_run = contract['revisions'] if selected is None else [by_sha[sha] for sha in selected]
+    total = len(revisions_to_run)
+    status_path = output / 'status.json'
+    status = offline.read(status_path) if offline.exists(status_path) else {}
+    builds = build_revisions(args, batch, revisions_to_run, status)
+    # Automatic backfill checkpoints the newest revision before building the next.
+    # Explicit batches keep their frozen build phase separate from measurement.
+    for index, revision, binary, build_record in (list(builds) if selected is None else builds):
+        sha = revision['sha']
         check_environment(contract['environment'])
-        binary, build_record = binaries[sha]
         verify_binary(binary, build_record, sha)
         folder = output / 'reports' / sha
         folder.mkdir(parents=True, exist_ok=True)
-        basename = 'benchmark-report-' + ('macos' if sys.platform == 'darwin' else 'linux') + '-' + platform.machine().lower()
+        basename = 'benchmark-report-' + contract['platform'] + '-' + platform.machine().lower()
         path = folder / (basename + '.json')
-        if offline.exists(path):
+        reused = offline.exists(path)
+        if reused:
             record = benchmark_records.read(path)
             if (record['batch'] != batch['identity'] or record['head'] != sha
                     or record['tool_comparisons']['tools']['xff']['sha256'] != build_record['sha256']):
@@ -419,6 +459,8 @@ def run(args, batch):
                 verify_binary(binary, build_record, sha)
                 report['contract'].update(runner_class=contract['series'], batch=batch['identity'],
                                           build_identity=json.dumps(build_record['configuration'], sort_keys=True))
+                if 'profile' in build_record:
+                    report['contract']['release_profile'] = build_record['target']
                 record = {'schema': 1, 'kind': 'backfill', 'head': sha, 'series': contract['series'],
                           'batch': batch['identity'], 'revision': revision, 'build': build_record,
                           'platform': contract['platform'], 'purpose': contract['purpose'],
@@ -426,7 +468,6 @@ def run(args, batch):
                           'started_at': started, 'completed_at': now(), 'tool_comparisons': report}
                 record['binary_verification'] = retained_identity(record=record, binary=binary,
                                                                  reference='binaries/' + sha + '/xff')
-                write_json(path, record)
             except (ValueError, subprocess.SubprocessError) as error:
                 check_environment(contract['environment'])  # Host/tool drift stops the whole series.
                 log_progress(f'Measurement failed: {sha}: {error}', index, total)
@@ -435,15 +476,22 @@ def run(args, batch):
                 render_index(output, batch, status)
                 continue
         page = path.with_suffix('.html')
-        if offline.location(path) is None:
-            page.write_text(compare.render_document(record['tool_comparisons']))
         status[sha] = {'status': 'complete', 'report': page.relative_to(output).as_posix()}
-        write_json(status_path, status)
+        if offline.location(path) is not None:
+            if reused:
+                write_json(status_path, status)
+            else:
+                offline.complete(path, record, status_path, status)
+        else:
+            if not reused:
+                write_json(path, record)
+            page.write_text(compare.render_document(record['tool_comparisons']))
+            write_json(status_path, status)
         render_index(output, batch, status)
         stored = offline.location(path)
         saved = f'{stored[0]} [{stored[1]}]' if stored is not None else str(page)
         log_progress(f'Complete: {saved}', index, total)
-    failures = [item['sha'] for item in contract['revisions']
+    failures = [item['sha'] for item in revisions_to_run
                 if status.get(item['sha'], {}).get('status') != 'complete']
     if failures:
         log_progress(f'{len(failures)} revisions incomplete; repeat the identical backfill command to retry them',

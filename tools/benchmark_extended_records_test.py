@@ -6,10 +6,30 @@ import copy
 import gzip
 import json
 import unittest
+from unittest import mock
 
 import benchmark_extended as suite
 import benchmark_extended_records as records
 from benchmark_extended_test_support import ExtendedFixture
+
+
+class ExtendedOracleTest(unittest.TestCase):
+    def test_alternating_ci_fixtures_keep_independent_complete_grids(self):
+        records.oracle.cache_clear()
+        self.addCleanup(records.oracle.cache_clear)
+        roots = ('/linux/fixture', '/macos/fixture')
+        # Simulate all real dense keys without generating millions of files in a unit test.
+        with mock.patch.object(suite, 'expected', side_effect=lambda case, root: [str(root).encode()]) as expected:
+            def grid(root):
+                return [records.oracle(c.name, c.shape, c.files, root) for c in suite.cases(suite.DENSE_RECIPE)]
+
+            linux, macos = map(grid, roots)
+            self.assertNotEqual(linux, macos)
+            unique = {(c.name, c.shape, c.files) for c in suite.cases(suite.DENSE_RECIPE)}
+            self.assertEqual(expected.call_count, len(roots) * len(unique))
+            self.assertEqual(grid(roots[0]), linux)
+            self.assertEqual(grid(roots[1]), macos)
+            self.assertEqual(expected.call_count, len(roots) * len(unique))
 
 
 class BenchmarkExtendedRecordsTest(unittest.TestCase):

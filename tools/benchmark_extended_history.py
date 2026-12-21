@@ -235,10 +235,7 @@ def main():
                 'python': sys.version, 'drivers': {Path(module).name: digest(module) for module in
                                                  (__file__, suite.__file__, process_resources.__file__)},
                 'build_contract_sha256': hashlib.sha256(offline.read_bytes(builds / 'build-contract.json')).hexdigest(),
-                'order': ('oldest and anchor first; seed 20261107 shuffles remaining revisions; '
-                          'seed 20261108 shuffles cells; participant start rotates each round'
-                          if args.recipe == suite.DENSE_RECIPE else
-                          'seed 20261107 shuffles revisions and cells; participant start rotates each round'),
+                'order': 'newest first; seed 20261108 shuffles cells; participant start rotates each round',
                 'output_retention': 'all outputs checked; successful output hash/count retained; failing output gzip retained'}
     # cpu MHz fluctuates: record it as context, never as a resume identity field.
     contract['cpuinfo'] = '\n'.join(line for line in contract['cpuinfo'].splitlines() if not line.startswith('cpu MHz'))
@@ -247,14 +244,7 @@ def main():
         suite.prepare(fixture, cases)
     manifest = suite.verify(fixture, cases)
     freeze(root / 'fixtures.json', manifest)
-    order = list(revisions)
-    random.Random(20261107).shuffle(order)
-    if args.recipe == suite.DENSE_RECIPE:
-        # Obtain complete old/current surfaces first, then continue the declared
-        # history. No endpoint cells need collecting again in a separate run.
-        endpoints = {revisions[0]['sha'], anchor['sha']}
-        order = [revisions[0], *([anchor] if anchor['sha'] != revisions[0]['sha'] else []),
-                 *[revision for revision in order if revision['sha'] not in endpoints]]
+    order = list(reversed(revisions))
     ordered_cases = list(cases)
     random.Random(20261108).shuffle(ordered_cases)
     progress = {'total': len(order) * len(cases), 'completed': 0, 'new_cells': 0, 'state': 'running'}
@@ -278,23 +268,29 @@ def main():
             write(root / 'progress.json', progress)
             print(f'CELL {progress["completed"]}/{progress["total"]} PR #{revision["pr"]} {case.key} '
                   f'{progress["session_seconds"]:.1f}s session', flush=True)
-            if args.limit and progress['new_cells'] >= args.limit:
+            if args.limit and progress['new_cells'] >= args.limit and case != ordered_cases[-1]:
                 print('Requested cell limit reached; resume with the same contract.', flush=True)
                 return
         for record in (revision, anchor):
             if digest(record['binary']) != record['binary_sha256']:
                 write(root / 'invalid.json', {'reason': 'binary changed while collecting', 'revision': record['sha']})
                 raise ValueError('binary changed while collecting')
-    try:
-        suite.verify(fixture, cases)
-        for tool in tools.values():
-            if digest(tool['path']) != tool['sha256']:
-                raise ValueError('reference executable changed while collecting')
-        if process_resources.launcher_identity(launcher['path']) != launcher:
-            raise ValueError('resource launcher changed while collecting')
-    except BaseException as error:
-        write(root / 'invalid.json', {'reason': repr(error)})
-        raise
+        # Only fully verified surfaces can leave a campaign interrupted later.
+        try:
+            if suite.verify(fixture, cases) != manifest:
+                raise ValueError('fixture changed while collecting')
+            for tool in tools.values():
+                if digest(tool['path']) != tool['sha256']:
+                    raise ValueError('reference executable changed while collecting')
+            if process_resources.launcher_identity(launcher['path']) != launcher:
+                raise ValueError('resource launcher changed while collecting')
+        except Exception as error:
+            write(root / 'invalid.json', {'reason': repr(error)})
+            raise
+        freeze(root / 'verified' / (revision['sha'] + '.json'), revision)
+        if args.limit and progress['new_cells'] >= args.limit and progress['completed'] < progress['total']:
+            print('Requested cell limit reached; resume with the same contract.', flush=True)
+            return
     progress.update(state='complete', utc=datetime.now(timezone.utc).isoformat())
     write(root / 'progress.json', progress)
     print('MEASUREMENT PHASE COMPLETE', flush=True)

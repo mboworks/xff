@@ -95,16 +95,35 @@ def write_bytes(path, value):
         temporary.replace(path)
         return
     database, name = found
+    with closing(sqlite3.connect(database)) as db, db:
+        _store(db, name, value)
+
+
+def _store(db, name, value):
     sha = hashlib.sha256(value).hexdigest()
     payload = storage.compress(value)
-    with closing(sqlite3.connect(database)) as db, db:
-        db.execute('INSERT OR IGNORE INTO documents VALUES(?,?,?)', (sha, len(value), payload))
-        db.execute('INSERT OR IGNORE INTO paths VALUES(?,?,?)', ('offline-collection', name, sha))
-        db.execute('INSERT OR REPLACE INTO files VALUES(?,?)', (name, sha))
+    db.execute('INSERT OR IGNORE INTO documents VALUES(?,?,?)', (sha, len(value), payload))
+    db.execute('INSERT OR IGNORE INTO paths VALUES(?,?,?)', ('offline-collection', name, sha))
+    db.execute('INSERT OR REPLACE INTO files VALUES(?,?)', (name, sha))
+
+
+def encoded(value):
+    return (json.dumps(value, indent=2, allow_nan=False) + '\n').encode()
 
 
 def write(path, value):
-    write_bytes(path, (json.dumps(value, indent=2, allow_nan=False) + '\n').encode())
+    write_bytes(path, encoded(value))
+
+
+def complete(report_path, report, status_path, status):
+    """An interruption must expose either the previous batch or the whole new revision."""
+    database, report_name = location(report_path)
+    status_database, status_name = location(status_path)
+    if status_database != database:
+        raise ValueError('report and status must share a checkpoint database')
+    with closing(sqlite3.connect(database)) as db, db:
+        _store(db, report_name, encoded(report))
+        _store(db, status_name, encoded(status))
 
 
 def append(path, value):

@@ -72,6 +72,27 @@ class BenchmarkExtendedCampaignTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 campaign.select_jobs(revisions, set(), ['linux'], count)
 
+    def test_platform_introduction_bounds_and_one_missing_counterpart(self):
+        for r, date in zip(self.revisions, ['2026-12-20T00:00:00Z', '2026-12-19T23:42:08Z',
+                                           '2026-12-19T14:23:30Z', '2026-12-19T14:23:29Z']):
+            r['date'] = date
+        self.assertEqual(self.plan([], oldest='b' * 40)['platforms'], ['linux', 'macos'])
+        completed = [complete_entry('linux_arm64', 'd' * 40), complete_entry('linux', 'e' * 40)]
+        plan = self.plan(completed, oldest='b' * 40, platforms=['linux_arm64', 'linux_portable'])
+        self.assertEqual([(j['platform'], j['revision']['sha']) for j in plan['jobs']],
+                         [('linux_arm64', 'e' * 40), ('linux_portable', 'e' * 40),
+                          ('linux_portable', 'd' * 40), ('linux_portable', 'c' * 40)])
+        plan['jobs'][0]['revision']['date'] = '2026-12-19T23:42:07Z'
+        plan['identity'] = campaign.identity({k: v for k, v in plan.items() if k != 'identity'})
+        with self.assertRaisesRegex(ValueError, 'predates'):
+            campaign.validate_plan(plan)
+
+    def test_four_series_never_split_a_revision_at_the_matrix_limit(self):
+        revisions = [dict(revision('b'), sha=f'{i:040x}', date='2026-12-20T00:00:00Z') for i in range(100)]
+        jobs = campaign.select_jobs(revisions, {('macos', revisions[0]['sha'])}, list(campaign.PLATFORMS), 100)
+        self.assertEqual(len(jobs), 199)
+        self.assertEqual({j['revision']['sha'] for j in jobs}, {r['sha'] for r in revisions[:50]})
+
     def test_only_complete_dense_ci_can_satisfy_the_history(self):
         entry = complete_entry('linux', 'e' * 40)
         self.assertEqual(campaign.completed([entry]), {('linux', 'e' * 40)})
@@ -107,7 +128,8 @@ class BenchmarkExtendedCampaignTest(unittest.TestCase):
 
             recovered = campaign.checkpoints(root, observations)
             observations.validate.assert_has_calls(checks, any_order=True)
-            self.assertEqual(recovered, {('linux', 'e' * 40), ('macos', 'd' * 40)})
+            self.assertEqual(recovered, {('linux', 'e' * 40), ('macos', 'd' * 40),
+                                         ('linux_portable', 'd' * 40), ('linux_arm64', 'c' * 40)})
             jobs = campaign.select_jobs(self.revisions, recovered, ['linux', 'macos'], 3)
             self.assertEqual([(job['platform'], job['revision']['sha']) for job in jobs], [
                 ('macos', 'e' * 40), ('linux', 'd' * 40), ('linux', 'c' * 40), ('macos', 'c' * 40)])
@@ -118,6 +140,30 @@ class BenchmarkExtendedCampaignTest(unittest.TestCase):
             (root / 'catalog.json').write_text(json.dumps(catalog))
             with mock.patch.object(campaign, 'mainline', return_value=self.revisions):
                 return campaign.make_plan(root, root, 'owner/repo', **kwargs)
+
+    def test_active_main_does_not_consume_batch_or_become_a_checkpoint(self):
+        active = 'e' * 40
+        catalog = [complete_entry('macos', active)]
+        args = dict(oldest='b' * 40, limit=1)
+        deferred = self.plan(catalog, active_main=[active], **args)
+        self.assertEqual(deferred['source_head'], active)
+        self.assertEqual(deferred['oldest'], 'b' * 40)
+        self.assertEqual([j['revision']['sha'] for j in deferred['jobs']], ['d' * 40] * 2)
+        retry = self.plan(catalog, **args)
+        self.assertEqual([(j['platform'], j['revision']['sha']) for j in retry['jobs']], [('linux', active)])
+        ready = self.plan(catalog, recovered={('linux', active)}, **args)
+        self.assertEqual(ready['jobs'], deferred['jobs'])
+
+    def test_all_active_keeps_the_boundary_and_invalid_input_fails_closed(self):
+        active = 'e' * 40
+        catalog = [complete_entry('linux', active)]
+        plan = self.plan(catalog, active_main=[active])
+        self.assertEqual(plan['oldest'], active)
+        self.assertEqual(plan['jobs'], [])
+        campaign.validate_plan(plan)
+        for invalid in (active, [active[:12]], [None], {}, None):
+            with self.assertRaisesRegex(ValueError, 'invalid active main'):
+                self.plan(catalog, active_main=invalid)
 
     def test_collection_boundary_covers_missing_merges_between_retained_versions(self):
         catalog = [{'platform': 'linux / x86_64', 'commit': 'c' * 40, 'source': 'merged'},

@@ -26,7 +26,7 @@ def retain(root, directory):
             and contract['replacement_target'] is None, 'expected an additional local series')
     require(re.fullmatch('[a-z0-9][a-z0-9-]*', contract['series'])
             and not contract['series'].startswith('github-ci-'), 'invalid local series name')
-    require(contract['platform'] in campaign.PLATFORMS, 'unsupported local platform')
+    require(contract['platform'] in ('linux', 'macos'), 'unsupported local platform')
     for key in ('files', 'cpus'):
         values = contract[key]
         require(values and all(type(value) is int and value > 0 for value in values)
@@ -79,6 +79,10 @@ def retain(root, directory):
         already_complete = {sha for sha, state in saved_status.items() if state.get('status') == 'complete'}
         if complete <= already_complete:
             return destination
+        # A previous partial upload may already be in the aggregate or in
+        # an unconsumed import. Send only the new reports and their status.
+        for sha in already_complete:
+            payloads.pop(sha + '/report.json', None)
     report = record['tool_comparisons']['contract']
     layouts = report.get('layouts', [])
     layout = (' + '.join(f"{item['name']}/v{item['revision']}" for item in layouts)

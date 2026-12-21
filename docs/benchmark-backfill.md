@@ -44,6 +44,40 @@ Upload stages validated measurements as compressed SQLite imports, which the pub
 into the matching per-series aggregate. It preserves original document hashes and raw timing
 samples. See [offline collection, preview and verified publication](benchmark-series-databases.md#offline-sqlite-collection-and-import).
 
+## Recover only missing 3D measurements
+
+Use the hosted planner for GitHub's CI series. It checks the merged reports in
+the deployed SQLite databases against GitHub's list of PRs merged into main.
+It considers the core and extended grids independently, including PRs missing
+both grids. It ignores preview reports, local measurements and separate parent
+views. A core grid contains 468 comparisons. A dense extended grid contains 260. Each expected combination of task, reference, layout, size and workers
+must appear once with valid timings. The planner also checks retained artifacts
+before requesting any new measurements.
+
+To inspect optimized Linux x86-64 and Linux ARM64 without scheduling macOS,
+run both read-only commands.
+
+```sh
+bazel run //tools:benchmark_recovery -- --repository mboworks/xff --platform linux_native --suite core
+bazel run //tools:benchmark_recovery -- --repository mboworks/xff --platform linux_native --suite extended
+```
+
+Add `--dispatch-next --batch-size 4` to one command to schedule its next
+batch after this workflow version has landed on main. Each command checks for
+another active campaign of the same kind. Repeat after that campaign finishes.
+The core planner groups only identical missing platforms. The extended workflow
+refreshes retained checkpoints and selects its own newest gaps when it starts.
+A successful job in a partially failed run can satisfy a single platform.
+A queued or running main benchmark is deferred. Publication can lag collection.
+
+Select `--platform linux_portable` to include only portable x86-64, `macos` for
+hosted macOS, or `all` for all four series. The GitHub ARM64 series begins at
+#1188 and portable x86-64 at #1185. Use `--history-root=PATH` for a read-only
+check of a saved database snapshot against live GitHub metadata. The default
+production manifest is for `mboworks/xff`. A different deployment can supply
+`--manifest-url`. The planner caches verified compressed downloads by content
+hash under `--root/production` and rechecks their size and digest before reuse.
+
 ## Automatic local backfill
 
 Use the local benchmark command to discover this machine's existing measurements and fill gaps:
@@ -121,8 +155,27 @@ Missing files, incomplete samples, failed runs and incompatible settings remain 
 reason shown per revision. Driver or reference-tool updates do not erase valid historical
 observations; their recorded identities remain available for comparison eligibility and normalization.
 
-Every main revision is considered, including older gaps rather than only commits after the newest
-measurement. Existing batches remain immutable. An interrupted batch with the exact current
+Automatic collection visits missing main revisions newest first, including gaps
+inside a partially completed batch. Use `--limit=4` to bound a session to four
+missing revisions. Each revision finishes building and measuring before the
+next build starts. Ctrl-C stops collection. SQLite commits a complete report
+and its status together. An interrupted revision remains eligible on the next
+invocation. Repeating the command checks production and local results again.
+Use the same storage root for a later upload, even from a fresh shell.
+
+```sh
+bazel run //tools:benchmark -- backfill --limit=4
+bazel run //tools:benchmark -- upload --pending
+```
+
+The second command stages only completed local updates. It does no builds or
+measurements. It asks before pushing unless given `-Y`. A repeat with no
+changes creates no commit or publication. If a push succeeded but publication
+failed, retry the specific `upload --batch=ID` to trigger publication again.
+A Mac's local series and drogon's Linux x86-64 series keep their own measurements.
+Only the appropriate GitHub runners can supply the corresponding CI series.
+
+Existing batches remain immutable. An interrupted batch with the exact current
 environment and driver resumes; otherwise a new batch contains only still-missing revisions.
 Completed reports from any batch are reused without rerunning them. New batches live under
 `~/xff-benchmarks/batches/IDENTITY/`; use `--root` to change local storage. Two invocations of this
@@ -214,7 +267,7 @@ Native Bazel build output is shown as it arrives and retained in each revision's
 The revision progress lines distinguish a new build from reuse and show the log path, saved
 executable path and SHA-256. The measurement announcement repeats that executable identity.
 
-All selected binaries are built before measurement begins. An isolated shared Git clone under the
+The explicit standalone batch driver builds all binaries before measurement begins. An isolated shared Git clone under the
 output directory checks out each exact revision and uses its own `clang_release` configuration,
 Bazel version and dependency pins. Binaries and build logs are retained outside the checkout.
 Compilation does not overlap measurements. Historical build changes remain visible in each

@@ -22,17 +22,22 @@ import benchmark_matrix as matrix
 import benchmark_normalization
 
 
-def import_campaign(campaign, builds_root, root, series, platform, machine):
+def import_campaign(campaign, builds_root, root, series, platform, machine, *, completed_only=False):
     records.require(not offline.exists(campaign / 'invalid.json'), 'campaign integrity check failed')
     progress = records.read(campaign / 'progress.json')
-    records.require(progress['state'] == 'complete' and progress['completed'] == progress['total'],
-                    'campaign is incomplete')
+    finished = progress['state'] == 'complete' and progress['completed'] == progress['total']
+    records.require(finished or completed_only, 'campaign is incomplete')
     contract = records.read(campaign / 'contract.json')
     records.require(progress['total'] == len(contract['cases']) * len(contract['revisions']), 'campaign grid changed')
     anchor = contract['anchor']
     anchor_build = records.build_proof(builds_root / 'binaries' / anchor['sha'], anchor)
     result = []
-    for revision in contract['revisions']:
+    for revision in reversed(contract['revisions']):
+        if not finished:
+            marker = campaign / 'verified' / (revision['sha'] + '.json')
+            if not offline.exists(marker):
+                continue
+            records.require(records.read(marker) == revision, 'verified revision changed')
         rows = [records.read(campaign / 'cells' / revision['sha'] / suite.Case(**case).key / 'complete.json')
                 for case in contract['cases']]
         builds = {anchor['sha']: anchor_build,
@@ -196,6 +201,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_subparsers(dest='mode', required=True)
     importer = modes.add_parser('import')
+    importer.add_argument('--completed-only', action='store_true',
+                          help='stage verified whole revisions from an interrupted campaign')
     for name in ('campaign', 'build-root', 'root'):
         importer.add_argument('--' + name, type=Path, required=True)
     for name in ('series', 'platform', 'machine'):
@@ -205,7 +212,8 @@ def main():
     renderer.add_argument('--repository', default='mboworks/xff')
     args = parser.parse_args()
     if args.mode == 'import':
-        import_campaign(args.campaign, args.build_root, args.root, args.series, args.platform, args.machine)
+        import_campaign(args.campaign, args.build_root, args.root, args.series, args.platform, args.machine,
+                        completed_only=args.completed_only)
     else:
         print(f'Published {publish(args.root, args.repository)} extended views')
 

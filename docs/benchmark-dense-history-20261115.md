@@ -85,28 +85,78 @@ still collects core benchmarks; historical extended CI scheduling uses the separ
 
 It walks main's first-parent merges newest first, back to the oldest retained CI commit
 (currently PR #868, `c092e8245ff843ab2f622cc39a0f226ff95d9f61`). Missing commits between
-catalog entries are included. Linux/macOS completion is independent. The default batch is
-ten missing revisions, validated between 1 and 100; each revision requires at most two jobs,
-with at most eight active jobs. A 100-revision batch therefore has at most 200 matrix jobs.
+catalog entries are included. Each release series earns its own checkpoint. Linux
+portable x86-64 starts with #1185 and Linux ARM64 with #1188. Earlier revisions
+have only the original Linux x86-64 and macOS arm64 series.
 
-After the workflow is merged onto main, start or resume it with:
+Use the following command to recover missing extended results across all four
+release configurations.
 
 ```sh
 gh workflow run benchmark_extended_backfill.yml --repo mboworks/xff --ref main \
-  -f batch_size=10 -f platform=both
+  -f batch_size=10 -f platform=all
 ```
 
-Repeat that command for the next missing batch, or select `platform=linux`/`platform=macos`.
+Use `platform=linux_native` to cover only the optimized Linux x86-64 and
+ARM64 series. This selection excludes macOS and portable x86-64 jobs.
+The [viewer recovery commands](benchmark-backfill.md#recover-only-missing-3d-measurements)
+can inspect both grids without submitting work.
+
+The workflow default `platform=both` preserves the original Linux and macOS
+selection. Use `linux`, `macos`, `linux_portable` or `linux_arm64` to recover one
+series. A batch requests 1 to 100 missing revisions and defaults to ten.
+At most eight jobs run concurrently. The planner stops before a revision
+would exceed 200 jobs, leaving that entire revision for the next batch.
+
+The separate core workflow accepts the same four individual names through
+its comma-separated `platforms` input. An empty input keeps the original
+two platforms. The core recovery inventory applies the same release dates
+and targets unavailable platforms only. The regular PR preview stays on
+Linux x86-64 and macOS arm64.
+
 Queued batches plan after their predecessor finishes. Planning first recovers valid retained
 artifacts from completed continuous/backfill runs, including failed workflows and successful
 earlier attempts; it does not wait for their Pages publication. Published catalog entries and
 validated raw checkpoints both satisfy completion. Transport failures during checkpoint
 recovery fail planning instead of silently scheduling expensive duplicate measurements.
+The GitHub reader retries truncated JSON responses up to three times for read-only
+requests. The publisher keeps valid reports from the same run and counts individual
+artifact failures in the reconciliation summary. A successful publish can still leave
+a platform missing. Check the summary and the next reconciliation before scheduling
+a replacement.
+
+Planning takes one snapshot of recent main benchmark runs. It defers revisions with
+queued or running main measurements for this batch and fills the requested batch size
+from older gaps. A deferred revision earns no checkpoint. The next batch checks
+it again, recovers successful reports and retries any missing platforms. A run that
+finishes after the snapshot may therefore wait one batch for recovery.
+
+Validating two dense fixture roots needs 260 distinct expected outputs. The validator
+caches counts, hashes and byte lengths for up to 1,024 keys. The fixture path remains
+part of each key because several commands print absolute paths. Both worker counts
+use the same expected output. All report, binary and sample checks still run.
+
+A [local validation replay](benchmarks/extended-checkpoint-cache-20261220.json)
+used the same 116 CI reports in observation ID order. Two fresh interpreters
+performed 60,320 checks each. Increasing the cache from 256 to 1,024 entries
+reduced misses from 7,410 to 260 and process CPU time from 229 to 32 seconds.
+Elapsed time fell from 281 to 32 seconds. Other builds overlapped the first
+run. Peak process memory was 686 MiB and 838 MiB respectively. This measures
+report validation alone. Publication also rebuilds and verifies the site.
+
 Invalid/missing/expired reports remain missing and are eligible for retry. An empty plan exits
 without starting measurement jobs. Retry failed jobs or start a new batch; successful partner
 platforms are preserved. No automatic whole-history dispatch is performed by merging this code.
 
-Each job builds the exact historical full-production head and actual first parent with ThinLTO,
+From #1185 onward both workflows use the continuous release builder. The
+core workload measures the staged lean executable. The extended workload
+uses the full executable for both endpoints. The first Linux release pair
+uses the actual legacy first parent. ARM64 runs natively on `ubuntu-24.04-arm`
+with the reference tools installed from Ubuntu. Only x86-64 runners use the
+historical amd64 runtime preparer. Earlier measurements keep their original
+`clang_release` build and existing plans remain readable.
+
+Each extended job builds the exact historical full-production head and actual first parent with ThinLTO,
 copies each configured executable immediately after its build, records link/configuration
 evidence, uploads/downloads the original bytes and shuts down build servers before timing.
 The current trusted driver collects the complete 260-cell head grid and identical-parent
@@ -204,3 +254,19 @@ Next performance checks must reproduce the hotspots against current main, separa
 decoding from index construction/traversal, and qualify a real compound archive/content workflow.
 The PR #1130 profile identifies concrete investigation targets; it does not prove current-main
 performance or justify promising a particular speedup.
+
+## Interrupted local extended collections
+
+The historical run above keeps its original frozen order. New local campaigns
+use an oldest-to-newest revision manifest and start at the newest revision,
+the fixed anchor. The driver still rotates participants and shuffles cells.
+It verifies the fixture, launcher, tools and endpoint binaries after each
+revision and records a verification marker in the local SQLite database.
+
+To stage whole verified revisions while an interrupted campaign still has gaps,
+use `benchmark_extended_site.py import --completed-only` with the original
+campaign, build root, destination root, series, platform and machine. This
+stages immutable SQLite imports for the publisher. It does not start a build
+or push to GitHub. An unfinished grid stays local. Without this option the
+importer continues to require a complete campaign. Earlier completed campaigns
+remain importable without per-revision markers.

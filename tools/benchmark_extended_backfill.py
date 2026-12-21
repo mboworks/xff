@@ -13,6 +13,8 @@ import benchmark_extended_build as build
 import benchmark_extended_campaign as campaign
 import benchmark_extended_ci as ci
 import benchmark_extended_records as records
+import benchmark_recovery_platforms as series
+import benchmark_release_pair as pair
 
 
 def freeze(repo, root, plan, job_id, disk_cache, jobs=3):
@@ -32,13 +34,19 @@ def freeze(repo, root, plan, job_id, disk_cache, jobs=3):
                                          '--starlark:expr=target.files_to_run.executable.path'], cwd=repo, text=True).strip()
     records.require(bool(executable) and len(executable.splitlines()) == 1, 'ambiguous resource launcher')
     shutil.copy2(repo / executable, root / 'resource-launcher')
+    staged = series.has_release_pair(selected['date'])
     checkouts = []
     try:
         for role, sha in (('head', selected['sha']), ('base', selected['parent'])):
             checkout = root.parent / ('historical-' + role)
             subprocess.run(['git', '-C', str(repo), 'worktree', 'add', '--detach', str(checkout), sha], check=True)
             checkouts.append(checkout)
-            ci.build_endpoint(checkout, root, role, disk_cache, jobs)
+            if not staged:
+                ci.build_endpoint(checkout, root, role, disk_cache, jobs)
+        if staged:
+            # Use the continuous release builder for both endpoints. Backfills
+            # build from the frozen checkouts without requesting remote artifacts.
+            pair.prepare(*checkouts, root, job['platform'], repository=None)
         (root / 'campaign.json').write_text(json.dumps(plan, indent=2) + '\n')
     finally:
         # No compiler server competes with the timed collection. Leave checkouts
@@ -54,6 +62,16 @@ def collect(build_root, root, plan, job_id, repository, source_head, run_id, att
     head, base = records.read(build_root / 'revisions.json')
     records.require((head['sha'], base['sha']) == (job['revision']['sha'], job['revision']['parent']),
                     'retained builds do not match historical job')
+    if series.has_release_pair(job['revision']['date']):
+        for revision in (head, base):
+            directory = build_root / 'binaries' / revision['sha']
+            manifest = records.read(directory / 'build.json')
+            profile = pair.PROFILES[job['platform']]
+            if revision == base and job['platform'] != 'macos' and head['sha'] == series.FIRST_PAIR:
+                profile = 'legacy'
+            records.require(manifest['source']['revision'] == revision['sha'] and manifest['source']['clean'] is True,
+                            'historical release source changed')
+            pair.verify(directory, manifest['source'], profile)
     collection = {'run_id': run_id, 'run_attempt': attempt, 'repository': repository,
                   'head_sha': head['sha'], 'workflow_head_sha': source_head,
                   'campaign_identity': plan['identity'], 'campaign_job': job_id, 'campaign_attempt': plan_attempt,

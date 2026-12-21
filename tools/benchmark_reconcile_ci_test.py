@@ -68,6 +68,27 @@ class BenchmarkReconcileCiTest(unittest.TestCase):
         self.api = FakeAPI(self.fixture, self.record)
         self.root = self.fixture.root / 'site'
 
+    def test_recover_extended_defers_only_active_main_benchmarks(self):
+        def run(letter, status, event='push', branch='main'):
+            return dict(event=event, head_branch=branch, head_sha=letter * 40, status=status)
+
+        completed = dict(run('a', 'completed'), conclusion='failure')
+        rerun = run('a', 'queued')
+        active = run('b', 'in_progress')
+        historical = run('c', 'completed', 'workflow_dispatch')
+        api = mock.Mock()
+        api.pages.side_effect = [
+            [rerun, active, completed, run('d', 'in_progress', 'pull_request'), run('e', 'queued', branch='other')],
+            [run('f', 'in_progress', 'workflow_dispatch'), historical],
+        ]
+        with mock.patch.object(reconcile, 'retain_extended') as continuous, \
+             mock.patch.object(reconcile, 'retain_extended_backfill') as backfill:
+            self.assertEqual(reconcile.recover_extended(api, self.root), {'a' * 40, 'b' * 40})
+        continuous.assert_called_once_with(api, self.root, completed, strict_network=True)
+        backfill.assert_called_once_with(api, self.root, historical, strict_network=True)
+        self.assertEqual(api.pages.call_count, 2)
+        self.assertNotIn('status=completed', api.pages.call_args_list[0].args[0])
+
     def test_arm64_core_and_extended_artifacts_keep_their_series(self):
         run = dict(self.api.source, run_started_at='2026-11-07T00:00:00Z')
         core = dict(self.api.items[0], name='benchmark-report-linux_arm64-aarch64', id=102)
@@ -112,6 +133,28 @@ class BenchmarkReconcileCiTest(unittest.TestCase):
                        created_at='2026-11-08T01:00:00Z')
         with self.assertRaisesRegex(ValueError, 'earlier core workflow attempt'):
             reconcile.retain_measurement(self.api, self.root, latest, [earlier])
+
+    def test_partial_publication_counts_a_failed_platform_and_retries_its_artifact(self):
+        run = dict(self.api.source, event='push', head_branch='main')
+        failure = subprocess.CalledProcessError(1, ['gh', 'api'], stderr=b'unexpected end of JSON input')
+
+        def pages(path, key=None):
+            if path.startswith('actions/workflows/benchmarks.yml/runs?'):
+                return [run]
+            if path == 'actions/runs/12/artifacts':
+                return self.api.items
+            return []
+
+        with mock.patch.object(self.api, 'pages', side_effect=pages), \
+                mock.patch.object(reconcile, 'retain_measurement', return_value=True), \
+                mock.patch.object(reconcile, 'retain_extended_artifact', side_effect=failure), \
+                mock.patch('sys.stdout', new_callable=io.StringIO) as log:
+            reconcile.reconcile(self.api, self.root)
+        self.assertIn('Retained benchmarks.yml run 12/', log.getvalue())
+        self.assertIn('extended run 12 benchmark-extended-report-linux', log.getvalue())
+        self.assertIn('Reconciliation finished with 1 warning', log.getvalue())
+        self.assertTrue(reconcile.retain_extended(self.api, self.root, run))
+        self.assertFalse(reconcile.retain_extended(self.api, self.root, run))
 
     def test_failed_workflow_keeps_valid_extended_head_even_when_core_retention_fails(self):
         with mock.patch.object(reconcile, 'retain_measurement', side_effect=ValueError('no core agreement')):
@@ -205,6 +248,14 @@ class BenchmarkReconcileCiTest(unittest.TestCase):
         reconcile.run_artifacts(self.api, self.root, source)
         self.assertEqual(self.api.requests, ['actions/runs/12/artifacts'])
 
+    def test_backfill_artifacts_route_each_release_series_independently(self):
+        inventory = [dict(name=f'benchmark-extended-backfill-report-{name}-{"e" * 40}-1', id=index)
+                     for index, name in enumerate(['linux_arm64', 'linux_portable', 'unknown'])]
+        with mock.patch.object(reconcile, 'run_artifacts', return_value=inventory), \
+                mock.patch.object(reconcile, 'retain_extended_artifact', return_value=True) as retain:
+            self.assertTrue(reconcile.retain_extended_backfill(self.api, self.root, self.api.source))
+            self.assertEqual([call.args[-1] for call in retain.call_args_list], ['linux_arm64', 'linux_portable'])
+
     def historical(self):
         self.fixture.contract['recipe'] = records.suite.DENSE_RECIPE
         value = self.fixture.record(origin='ci', comparison='parent')
@@ -267,6 +318,15 @@ class BenchmarkReconcileCiTest(unittest.TestCase):
                 self.assertFalse(list(self.root.glob('extended/observations/*/report.json')))
                 value, plan = self.historical()
                 self.api.commit['parents'][0]['sha'] = value['contract']['anchor']['sha']
+
+    def test_incomplete_api_json_blocks_planning_without_marking_the_artifact_invalid(self):
+        failure = reconcile.benchmark_preview_ci.InvalidReadResponse('incomplete commit metadata')
+        with mock.patch.object(reconcile, 'retain_extended_artifact', side_effect=failure):
+            with self.assertRaises(type(failure)):
+                reconcile.retain_extended(self.api, self.root, self.api.source, strict_network=True)
+            self.historical()
+            with self.assertRaises(type(failure)):
+                reconcile.retain_extended_backfill(self.api, self.root, self.api.source, strict_network=True)
 
     def test_recovery_transport_failure_aborts_planning_instead_of_repeating_measurements(self):
         self.historical()

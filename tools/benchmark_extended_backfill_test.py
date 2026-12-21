@@ -91,6 +91,24 @@ class BenchmarkExtendedBackfillTest(unittest.TestCase):
         shutdowns = [call for call in run.call_args_list if call.args[0][-1] == 'shutdown']
         self.assertEqual(len(shutdowns), 3)
 
+    def test_native_arm64_build_uses_staged_release_pair_without_remote_lookup(self):
+        self.revisions[0]['date'] = '2026-12-20T00:00:00Z'
+        helper = self.root / 'helper'
+        helper.write_bytes(b'synthetic executable')
+        with mock.patch.object(campaign, 'mainline', return_value=self.revisions), \
+                mock.patch.object(backfill.build, 'git', return_value=self.plan['source_head']), \
+                mock.patch.object(backfill.platform, 'machine', return_value='aarch64'), \
+                mock.patch.object(backfill.subprocess, 'run'), \
+                mock.patch.object(backfill.subprocess, 'check_output', return_value=str(helper)), \
+                mock.patch.object(backfill.ci, 'build_endpoint') as legacy, \
+                mock.patch.object(backfill.pair, 'prepare') as prepare:
+            plan = campaign.make_plan(self.root, self.root, 'owner/repo', oldest=self.revisions[0]['sha'],
+                                      platforms=['linux_arm64'])
+            backfill.freeze(self.root, self.root / 'build', plan, plan['jobs'][0]['id'], self.root / 'cache')
+            prepare.assert_called_once_with(self.root / 'historical-head', self.root / 'historical-base',
+                                            self.root / 'build', 'linux_arm64', repository=None)
+            legacy.assert_not_called()
+
     def test_build_failure_preserves_checkout_and_stops_servers(self):
         artifact = self.root / 'helper'
         artifact.write_bytes(b'synthetic executable')
@@ -119,8 +137,17 @@ class BenchmarkExtendedBackfillTest(unittest.TestCase):
     def test_workflow_preserves_report_root_and_attempt_specific_build_bytes(self):
         workflow = repository_file('.github/workflows/benchmark_extended_backfill.yml').read_text()
         self.assertIn('max-parallel: 8', workflow)
+        self.assertIn('options: [both, all, linux, macos, linux_portable, linux_arm64, linux_native]',
+                      ' '.join(workflow.split()))
+        self.assertIn('platforms+=(--platform=linux --platform=linux_arm64)', workflow)
+        self.assertIn('platforms+=(--platform=linux --platform=macos --platform=linux_portable --platform=linux_arm64)',
+                      workflow)
+        self.assertIn('if [[ "${{ matrix.platform }}" == linux_arm64 ]]', workflow)
         self.assertIn("if: needs.plan.outputs.count != '0'", workflow)
-        self.assertIn('--extended-only', workflow)
+        self.assertIn('--extended-only --active-main=active-main.json', workflow)
+        self.assertIn('--active-main=active-main.json --batch-size=', workflow)
+        self.assertIn('Deferring active main benchmark', workflow)
+        self.assertNotIn('All selected platform histories are complete', workflow)
         self.assertIn('benchmark-extended-backfill-plan-${{ needs.plan.outputs.attempt }}', workflow)
         self.assertIn('benchmark-extended-backfill-build-${{ matrix.id }}-${{ github.run_attempt }}', workflow)
         self.assertIn('uses: ./.github/actions/benchmark-retained-download', workflow)

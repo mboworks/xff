@@ -1038,6 +1038,8 @@ py_library(
         ":benchmark_backfill_lib",
         ":benchmark_compare_lib",
         ":benchmark_records_lib",
+        ":benchmark_recovery_platforms_lib",
+        ":benchmark_release_pair_lib",
     ],
 )
 
@@ -1048,6 +1050,8 @@ py_binary(
         ":benchmark_backfill_lib",
         ":benchmark_compare_lib",
         ":benchmark_records_lib",
+        ":benchmark_recovery_platforms_lib",
+        ":benchmark_release_pair_lib",
     ],
 )
 
@@ -1191,6 +1195,8 @@ py_library(
         ":benchmark_offline_store_lib",
         ":benchmark_provenance_lib",
         ":benchmark_records_lib",
+        ":benchmark_recovery_platforms_lib",
+        ":benchmark_release_pair_lib",
         ":benchmark_shards_lib",
         ":process_resources_lib",
     ],
@@ -1207,6 +1213,8 @@ py_binary(
         ":benchmark_offline_store_lib",
         ":benchmark_provenance_lib",
         ":benchmark_records_lib",
+        ":benchmark_recovery_platforms_lib",
+        ":benchmark_release_pair_lib",
         ":benchmark_shards_lib",
         ":process_resources_lib",
     ],
@@ -1261,6 +1269,8 @@ py_library(
         ":benchmark_extended_campaign_lib",
         ":benchmark_extended_ci_lib",
         ":benchmark_extended_records_lib",
+        ":benchmark_recovery_platforms_lib",
+        ":benchmark_release_pair_lib",
     ],
 )
 
@@ -1272,6 +1282,8 @@ py_binary(
         ":benchmark_extended_campaign_lib",
         ":benchmark_extended_ci_lib",
         ":benchmark_extended_records_lib",
+        ":benchmark_recovery_platforms_lib",
+        ":benchmark_release_pair_lib",
     ],
 )
 
@@ -1297,6 +1309,7 @@ py_library(
         ":benchmark_database_storage_lib",
         ":benchmark_extended_lib",
         ":benchmark_records_lib",
+        ":benchmark_recovery_platforms_lib",
     ],
 )
 
@@ -1308,6 +1321,7 @@ py_binary(
         ":benchmark_extended_lib",
         ":benchmark_extended_records_lib",
         ":benchmark_records_lib",
+        ":benchmark_recovery_platforms_lib",
     ],
 )
 
@@ -1838,13 +1852,36 @@ py_test(
 )
 
 py_library(
+    name = "benchmark_recovery_platforms_lib",
+    srcs = ["benchmark_recovery_platforms.py"],
+    imports = ["."],
+)
+
+py_library(
+    name = "benchmark_viewer_coverage_lib",
+    srcs = ["benchmark_viewer_coverage.py"],
+    imports = ["."],
+    deps = [
+        ":benchmark_campaign_lib",
+        ":benchmark_database_storage_lib",
+        ":benchmark_discovery_lib",
+        ":benchmark_extended_lib",
+        ":benchmark_recovery_platforms_lib",
+    ],
+)
+
+py_library(
     name = "benchmark_recovery_lib",
     srcs = ["benchmark_recovery.py"],
     imports = ["."],
     deps = [
+        ":benchmark_campaign_lib",
         ":benchmark_history_lib",
         ":benchmark_history_views_lib",
         ":benchmark_preview_ci_lib",
+        ":benchmark_reconcile_ci_lib",
+        ":benchmark_recovery_platforms_lib",
+        ":benchmark_viewer_coverage_lib",
     ],
 )
 
@@ -1852,9 +1889,13 @@ py_binary(
     name = "benchmark_recovery",
     srcs = ["benchmark_recovery.py"],
     deps = [
+        ":benchmark_campaign_lib",
         ":benchmark_history_lib",
         ":benchmark_history_views_lib",
         ":benchmark_preview_ci_lib",
+        ":benchmark_reconcile_ci_lib",
+        ":benchmark_recovery_platforms_lib",
+        ":benchmark_viewer_coverage_lib",
     ],
 )
 

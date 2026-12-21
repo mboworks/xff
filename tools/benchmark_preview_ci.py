@@ -17,6 +17,10 @@ import benchmark_overview
 import benchmark_preview
 
 
+class InvalidReadResponse(ValueError):
+    """An API read failed before any downloaded artifact could be validated."""
+
+
 class GitHub:
     def __init__(self, repository):
         if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
@@ -32,17 +36,23 @@ class GitHub:
             try:
                 result = subprocess.run(command, input=json.dumps(body).encode() if body is not None else None,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=120)
-                break
+                return result.stdout if raw else json.loads(result.stdout)
+            except (json.JSONDecodeError, UnicodeDecodeError) as error:
+                # A truncated response can also arrive with a successful exit status.
+                if not read_only:
+                    raise
+                if attempt == 3:
+                    raise InvalidReadResponse(f'GitHub returned invalid JSON for {path}') from error
             except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as error:
                 message = error.stderr or b''
                 if message:
                     print(message.decode(errors='replace'), file=sys.stderr, end='')
                 transient = (isinstance(error, subprocess.TimeoutExpired)
+                             or message.strip() in (b'unexpected end of JSON input', b'gh: unexpected end of JSON input')
                              or re.search(rb'HTTP (?:500|502|503|504)', message))
                 if not read_only or not transient or attempt == 3:
                     raise
-                time.sleep(2 ** attempt)
-        return result.stdout if raw else json.loads(result.stdout)
+            time.sleep(2 ** attempt)
 
     def pages(self, path, key=None):
         rows = []

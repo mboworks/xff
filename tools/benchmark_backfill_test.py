@@ -105,16 +105,40 @@ class BenchmarkBackfillTest(unittest.TestCase):
     def test_history_selection_uses_only_the_requested_platform(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            for platform in ('macos', 'linux'):
+            for platform in ('macos', 'linux', 'linux_portable', 'linux_arm64'):
                 folder = root / 'runs/1/1' / platform
                 folder.mkdir(parents=True)
                 (folder / 'report.json').write_text(json.dumps({
-                    'head': platform, 'platform': platform, 'tool_comparisons': {'contract': {}}}))
-            for platform in ('macos', 'linux'):
+                    'head': platform, 'platform': platform, 'tool_comparisons': {
+                        'contract': {'platform': 'macOS' if platform == 'macos' else 'Linux'}}}))
+            for platform in ('macos', 'linux', 'linux_portable', 'linux_arm64'):
                 with self.subTest(platform=platform), mock.patch.object(
                         backfill, 'git', side_effect=['a' * 40, '2026-10-01T00:00:00+00:00', 'subject']) as git:
                     self.assertEqual(len(backfill.revisions(root, [], root, platform)), 1)
                     self.assertEqual(git.call_args_list[0].args[-1], platform + '^{commit}')
+
+    def test_release_campaign_freezes_native_profile_without_relaxing_local_labels(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            args = self.args(root)
+            args.series = 'github-ci-linux_arm64'
+            with self.assertRaisesRegex(ValueError, 'series'):
+                backfill.make_contract(args)
+            args.purpose = 'ci-replacement'
+            args.campaign_platform = 'linux_arm64'
+            revision = dict(sha='a' * 40, date='2026-12-20T01:00:00Z')
+            with mock.patch.object(backfill, 'revisions', return_value=[revision]), \
+                    mock.patch.object(backfill, 'environment', return_value={'machine': 'aarch64'}), \
+                    mock.patch.object(backfill, 'driver_identity', return_value={'driver': 'same'}), \
+                    mock.patch.object(backfill, 'allocation_policy', return_value={'required': True}), \
+                    mock.patch.object(backfill.compare, 'fixture_storage', return_value={'parent': '/tmp'}), \
+                    mock.patch.object(backfill.shutil, 'which', return_value='/usr/bin/true'), \
+                    mock.patch.object(backfill.subprocess, 'check_output', return_value='bazel 9'):
+                contract = backfill.make_contract(args, campaign='campaign-digest')
+            self.assertEqual(contract['platform'], 'linux_arm64')
+            self.assertEqual(contract['replacement_target'], args.series)
+            self.assertEqual(contract['build']['profile'], 'arm64')
+            self.assertEqual(contract['build']['config'], 'linux_arm64_portable')
 
     def test_plan_is_immutable_and_changed_host_or_grid_refuses_resume(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -227,6 +251,40 @@ class BenchmarkBackfillTest(unittest.TestCase):
                 [sys.executable, '-c', 'import json,os; print(json.dumps(sorted(os.sched_getaffinity(0))))'], text=True))
             self.assertEqual(actual, cores)
         self.assertEqual(os.sched_getaffinity(0), original)
+
+    def test_automatic_collection_interruption_keeps_newest_revision_and_resumes_only_the_gap(self):
+        with tempfile.TemporaryDirectory() as directory:
+            args, batch = self.args(Path(directory)), self.batch()
+            backfill.offline.initialize(args.output)
+            first, second = [rev['sha'] for rev in reversed(batch['contract']['revisions'])]
+            args.pending = [first, second]
+            calls = []
+
+            def build(repo, output, revision, contract, cache):
+                calls.append(revision['sha'])
+                return Path('/binary'), {'sha256': 'binary', 'configuration': {'compiler': 'revision'}}
+
+            def measure(*unused, **kwargs):
+                calls.append('measure')
+                if len(calls) == 4:
+                    raise KeyboardInterrupt
+                return self.report()
+
+            with mock.patch.object(backfill, 'build', side_effect=build), \
+                    mock.patch.object(backfill, 'verify_binary'), \
+                    mock.patch.object(backfill, 'retained_identity', return_value={}), \
+                    mock.patch.object(backfill, 'check_environment'), \
+                    mock.patch.object(backfill.compare, 'collect_scales', side_effect=measure), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(KeyboardInterrupt):
+                    backfill.run(args, batch)
+                self.assertEqual(calls, [first, 'measure', second, 'measure'])
+                self.assertEqual(list(backfill.offline.read(args.output / 'status.json')), [first])
+                self.assertEqual(len(backfill.offline.glob(args.output, 'reports/*/*.json')), 1)
+                args.pending = [second]
+                self.assertEqual(backfill.run(args, batch), 0)
+                self.assertEqual(calls[4:], [second, 'measure'])
+                self.assertEqual(len(backfill.offline.glob(args.output, 'reports/*/*.json')), 2)
 
     def test_build_phase_precedes_all_measurements_and_completed_reports_are_reused(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -417,6 +475,31 @@ class BenchmarkBackfillTest(unittest.TestCase):
                 binary_again, saved_again = backfill.build(root, root, revision, contract, None)
                 self.assertEqual((binary_again, saved_again), (binary, saved))
                 self.assertEqual(build_logged.call_count, 1)
+
+    def test_core_backfill_copies_lean_bytes_and_keeps_full_binary_evidence_separate(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            revision = {'sha': 'a' * 40}
+            source = dict(clean=True, revision=revision['sha'], tree='d' * 40)
+            contract = dict(platform='linux_arm64', build=dict(profile='arm64'))
+            def stage(checkout, folder, identity, profile):
+                self.assertEqual((identity, profile), (source, 'arm64'))
+                (folder / 'xff').write_bytes(b'lean')
+                (folder / 'xff_full').write_bytes(b'full release pair sibling')
+            def verify(folder, identity, profile):
+                return dict(lean_sha256=backfill.compare.digest(folder / 'xff'), target='linux-arm64-portable',
+                            sha256=backfill.compare.digest(folder / 'xff_full'), bytes=25,
+                            command=['bazel', 'build'], configuration={}, unstripped_sha256='b' * 64)
+            with mock.patch.object(backfill.subprocess, 'run'), \
+                    mock.patch.object(backfill, 'checkout_identity', return_value=source), \
+                    mock.patch.object(backfill.pair, 'freeze', side_effect=stage), \
+                    mock.patch.object(backfill.pair, 'verify', side_effect=verify):
+                binary, saved = backfill.build(root, root / 'output', revision, contract, None)
+            self.assertEqual(binary.read_bytes(), b'lean')
+            self.assertEqual(saved['bytes'], 4)
+            self.assertEqual(saved['sha256'], backfill.compare.digest(binary))
+            self.assertNotEqual(saved['sha256'], saved['full_sha256'])
+            self.assertNotIn('unstripped_sha256', saved)
 
     def test_native_build_output_is_visible_and_logged_on_failure(self):
         output, log = io.StringIO(), io.StringIO()

@@ -12,7 +12,7 @@ on:
         type: string
       # Select the measurement platforms without changing the driver.
       platforms:
-        description: Comma-separated platforms, linux or macos (empty selects both)
+        description: Comma-separated linux, macos, linux_portable or linux_arm64 (empty selects linux and macos)
         required: false
         type: string
 
@@ -119,7 +119,10 @@ jobs:
           namespace: default
       - name: Install reference tools for this revision
         run: |
-          if [[ "${RUNNER_OS}" == Linux ]]; then
+          if [[ "${{ matrix.platform }}" == linux_arm64 ]]; then
+            sudo apt-get update
+            sudo apt-get install -y findutils ripgrep fzf tar
+          elif [[ "${RUNNER_OS}" == Linux ]]; then
             bash tools/prepare_benchmark_runtime.sh "${RUNNER_TEMP}/historical-runtime"
           else
             brew install findutils ripgrep fzf

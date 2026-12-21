@@ -14,9 +14,10 @@ import subprocess
 import benchmark_extended as suite
 import benchmark_records as records
 import benchmark_database_storage
+import benchmark_recovery_platforms as series
 
-# Historical toolchains need ICU 70 and libxml2.so.2 from the 24.04 runtime preparer.
-PLATFORMS = {'linux': ('ubuntu-24.04', 'x86_64'), 'macos': ('macos-latest', 'arm64')}
+PLATFORMS = series.RUNNERS
+MAX_JOBS = 200
 SHA = re.compile('[0-9a-f]{40}')
 WORKFLOW = 'Extended benchmark backfill'
 WORKFLOW_PATH = '.github/workflows/benchmark_extended_backfill.yml'
@@ -70,9 +71,13 @@ def select_jobs(revisions, done, platforms, limit):
             'unknown or duplicate platform selection')
     jobs, selected = [], 0
     for revision in revisions:
-        missing = [platform for platform in platforms if (platform, revision['sha']) not in done]
+        missing = [platform for platform in platforms if series.available(platform, revision['date'])
+                   and (platform, revision['sha']) not in done]
         if not missing:
             continue
+        # Keep each revision together. The next batch resumes at this gap.
+        if len(jobs) + len(missing) > MAX_JOBS:
+            break
         for platform in missing:
             runner, arch = PLATFORMS[platform]
             jobs.append({'id': platform + '-' + revision['sha'], 'platform': platform,
@@ -83,7 +88,7 @@ def select_jobs(revisions, done, platforms, limit):
     return jobs
 
 
-def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, recovered=None):
+def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, recovered=None, active_main=()):
     catalog = records.read(history / 'catalog.json')
     revisions = mainline(repo)
     positions = {revision['sha']: index for index, revision in enumerate(revisions)}
@@ -98,7 +103,13 @@ def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, 
         require(oldest in positions, 'oldest revision is not on the selected main first-parent history')
         stop = positions[oldest]
     candidates = revisions[:stop + 1]
-    selected_platforms = platforms or list(PLATFORMS)
+    # An active run is neither a retained result nor a failed configuration.
+    # Keep the history boundary intact and defer this SHA only for the current plan.
+    require(isinstance(active_main, (list, tuple)) and
+            all(isinstance(sha, str) and SHA.fullmatch(sha) for sha in active_main), 'invalid active main revisions')
+    active = set(active_main)
+    available = [r for r in candidates if r['sha'] not in active]
+    selected_platforms = list(series.ORIGINAL) if platforms is None else platforms
     plan = {'schema': 1, 'kind': 'extended-ci-backfill', 'repository': repository,
             'source_head': revisions[0]['sha'], 'oldest': candidates[-1]['sha'],
             'created_at': datetime.now(timezone.utc).isoformat(), 'direction': 'newest-first',
@@ -106,7 +117,7 @@ def make_plan(repo, history, repository, limit=10, platforms=None, oldest=None, 
             'history_catalog_sha256': identity(catalog),
             'contract': {'recipe': suite.DENSE_RECIPE, 'cases': [asdict(case) for case in suite.cases(suite.DENSE_RECIPE)],
                          'repetitions': 9, 'keep': 7, 'warmup_rounds': 1},
-            'jobs': select_jobs(candidates, completed(catalog) | set(recovered or ()), selected_platforms, limit)}
+            'jobs': select_jobs(available, completed(catalog) | set(recovered or ()), selected_platforms, limit)}
     plan['identity'] = identity(plan)
     validate_plan(plan)
     return plan
@@ -127,7 +138,7 @@ def validate_plan(plan):
     require(type(plan['batch_revisions']) is int and 1 <= plan['batch_revisions'] <= 100, 'invalid campaign batch size')
     platforms = plan['platforms']
     require(platforms and len(platforms) == len(set(platforms)) and set(platforms) <= set(PLATFORMS), 'invalid platforms')
-    require(len(plan['jobs']) <= 200, 'too many platform jobs')
+    require(len(plan['jobs']) <= MAX_JOBS, 'too many platform jobs')
     seen = set()
     for job in plan['jobs']:
         revision, platform = job['revision'], job['platform']
@@ -142,6 +153,7 @@ def validate_plan(plan):
         require(SHA.fullmatch(revision['sha']) is not None and SHA.fullmatch(revision['parent'] or '') is not None,
                 'invalid historical revision or first parent')
         require(datetime.fromisoformat(revision['date']).tzinfo is not None, 'historical date needs a timezone')
+        require(series.available(platform, revision['date']), 'historical revision predates this series')
         require(job['id'] == platform + '-' + revision['sha'] and job['id'] not in seen, 'duplicate or invalid job')
         seen.add(job['id'])
     require(len({job['revision']['sha'] for job in plan['jobs']}) <= plan['batch_revisions'], 'batch exceeds revision limit')
@@ -184,13 +196,16 @@ def main():
     parser.add_argument('--batch-size', type=int, default=10)
     parser.add_argument('--platform', choices=tuple(PLATFORMS), action='append')
     parser.add_argument('--oldest')
+    parser.add_argument('--active-main', type=Path, help='Defer active main benchmark SHAs for this batch')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     # Recover before planning, without waiting for a Pages publication. Import here
     # to keep the pure planner independent of the observation validator.
     import benchmark_extended_records as observations
     recovered = checkpoints(args.history_root, observations)
-    plan = make_plan(args.repo, args.history_root, args.repository, args.batch_size, args.platform, args.oldest, recovered)
+    active = json.loads(args.active_main.read_text()) if args.active_main else ()
+    plan = make_plan(args.repo, args.history_root, args.repository, args.batch_size, args.platform, args.oldest,
+                     recovered, active)
     args.output.write_text(json.dumps(plan, indent=2) + '\n')
     print(json.dumps({'include': plan['jobs']}))
 
