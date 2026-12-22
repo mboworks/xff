@@ -171,7 +171,7 @@ execution actions in the same expression. `-j 1` makes each part synchronous.
 For `--compare` this includes collecting both inventories on the caller, left
 then right, even when the first walk reports errors. With more than one job
 the two walks may overlap. The [comparison measurements](benchmarks/serial-comparison-20261222.md)
-cover both one-CPU and unrestricted runs.
+use matched one-CPU and four-CPU limits and explain the cost of enforcing one job.
 `-j all` (`--jobs=all`) uses every detected core (`hardware_concurrency()`) for
 each limit, regardless of the active mode's default.
 

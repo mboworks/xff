@@ -1,104 +1,89 @@
 # Single-worker tree comparisons
 
-**The revision was faster in every Linux case pinned to one CPU. It was
-slower in several cases with `-j1` and multiple CPUs available.** CPU affinity
-limits where threads can run. The `-j1` flag controls how xff schedules work. The older
-code started a second walk even with `-j1`, so it could use two CPUs.
+With **one CPU and one job**, #1201 reduced elapsed time by 4.7% to 9.1% on
+the five trees containing many small files. With **four CPUs and four jobs**,
+three of those trees showed a clear improvement and two were inconclusive.
+The large-file case was inconclusive at both CPU counts.
 
-The same Linux tree with 96,000 directories per side shows both effects.
-Both rows run `--compare=summary -j1` against the same two binaries. The revised
-binary includes both optimizations. Main refers to `5503e206bb1e`, before the
-dependency update in #1204.
+## Why enforcing one job can increase elapsed time
 
-| CPUs available to the process | Main (ms) | Revised (ms) | Paired change |
-| :---------------------------- | --------: | -----------: | ------------: |
-| 1 (pinned)                    |     746.2 |        719.8 |         -3.8% |
-| 10 (unrestricted)             |     388.5 |        720.6 |        +85.8% |
+Previously, `-j1` started the left walk on another thread while the caller
+walked the right tree. Both threads could run simultaneously whenever a second
+CPU was available. The fix runs both walks in sequence on the caller at one job.
+It changes how xff schedules work. It leaves the process CPU affinity alone.
 
-The revised walk takes about 720 ms in both cases. Main gets faster when the
-scheduler can run the two walks concurrently. Use `-j2` or higher to allow
-that overlap in the revised version. This change affects tree comparison.
-The ordinary search benchmarks keep their existing `-j1` settings and history.
+A diagnostic run on the same 96,000-directory tree gave both versions the
+same four-CPU mask and requested `-j1` from both. Main used **1.96 CPUs** and
+finished in **386 ms**. The revision used **1.00 CPU** and took **707 ms**.
+This is the expected cost of enforcing one job when main could use two CPUs.
+CPU consumption actually fell from 0.75 to 0.71 CPU seconds. CPU utilization
+here is the median of (user + system CPU time) divided by elapsed time.
 
-The revised implementation visits both roots on the calling thread at one job.
-It avoids hashing and sorting strictly increasing paths. If ordering breaks,
-it indexes the prefix before accepting any further entries, preserving the
-first occurrence. Caller-only batches compare file pairs in order without
-claiming work through an atomic counter.
+That diagnostic explains the behavior a user may see with `-j1` on a multicore
+host. It is excluded from both performance tables. Use `-j2` or higher to allow
+the two walks to overlap.
 
-## Linux with CPU affinity restricted to one logical CPU and `-j1`
+## Matched CPU limits
 
-Median elapsed times in milliseconds for Linux x86-64 with both versions pinned
-to CPU 4. Changes are medians of paired percentages, so they can differ from
-the ratio of the two time columns. Negative means faster. Intervals are 95%
-percentile bootstrap estimates over 10,000 resamples of the paired changes.
+Both binaries received the same CPU mask, job count, flags and inputs in each
+pair. Times are medians in milliseconds. Change is the median of the paired
+elapsed-time ratios minus one, so it can differ from the ratio of the two
+medians. Negative means faster. Intervals are 95% percentile bootstrap estimates
+from 10,000 resamples of the 16 paired changes per row.
 
-| Tree               |  Main | Revised | Change |        Interval |
-| :----------------- | ----: | ------: | -----: | --------------: |
-| Disjoint           | 107.6 |    97.1 |  -9.5% | -10.1% to -8.5% |
-| Disjoint, unsorted | 106.9 |   101.4 |  -4.8% |  -5.1% to -4.3% |
-| Equal              | 240.2 |   228.9 |  -4.7% |  -4.9% to -4.4% |
-| Sparse             | 289.0 |   276.5 |  -4.2% |  -4.4% to -3.9% |
-| Large              | 746.2 |   719.8 |  -3.8% |  -4.3% to -3.5% |
+### One CPU and `-j1`
 
-On the large tree the initial serial change alone took 734.0 ms. The revised
-version improved on it in all 12 rounds. Five separate `/usr/bin/time` samples
-on that tree gave median peak RSS of 69.9 MiB on main, 51.3 MiB with the
-initial serial change and 46.1 MiB with both optimizations.
+| Tree        | Main (ms) | PR (ms) | Change |         Interval |
+| :---------- | --------: | ------: | -----: | ---------------: |
+| Disjoint    |    106.44 |   97.17 | -9.06% | -9.79% to -8.67% |
+| Equal       |    234.87 |  222.77 | -5.17% | -5.51% to -4.65% |
+| Sparse      |    277.18 |  262.64 | -5.01% | -5.81% to -4.65% |
+| Large       |    744.59 |  707.76 | -4.66% | -4.94% to -4.26% |
+| Many equal  |    637.23 |  586.06 | -6.96% | -7.61% to -6.55% |
+| Large files |     56.67 |   57.66 | -0.66% | -4.03% to +3.61% |
 
-## Multiple CPUs available with `-j1` or `-j4`
+On the large tree, both versions used 1.00 CPU. Median peak RSS fell from
+68.98 MiB to 45.21 MiB. The revised implementation skips the duplicate index
+and final sort for strictly increasing paths. It also evaluates caller-only
+batches in order without claiming work through an atomic counter.
 
-The jobs column is the requested `-j` value. Every row in this section allows
-the process to use all CPUs. The Linux machine has 10 logical
-CPUs and the Apple Silicon machine has 18. The Mac four-job equal-tree
-measurements were particularly noisy. The interval rules out a precise claim
-about that case.
+### Four CPUs and `-j4`
 
-| Host  | Tree     | Requested jobs | Main (ms) | Revised (ms) | Change |          Interval |
-| :---- | :------- | -------------: | --------: | -----------: | -----: | ----------------: |
-| Linux | Disjoint |              1 |      58.2 |         99.2 | +68.9% |  +67.1% to +72.8% |
-| Linux | Equal    |              1 |     191.0 |        233.8 | +22.6% |  +21.9% to +23.4% |
-| Linux | Sparse   |              1 |     150.6 |        278.6 | +83.8% |  +81.7% to +85.5% |
-| Linux | Large    |              1 |     388.5 |        720.6 | +85.8% |  +83.8% to +87.6% |
-| Linux | Disjoint |              4 |      24.4 |         21.9 | -10.6% |   -14.6% to -5.8% |
-| Linux | Equal    |              4 |     157.0 |        155.4 |  -0.4% |     -1.4% to 0.0% |
-| Linux | Sparse   |              4 |     122.0 |        109.9 |  -5.3% |   -16.7% to -0.2% |
-| Linux | Large    |              4 |     298.9 |        313.5 |  -0.2% |    -5.0% to +5.5% |
-| macOS | Disjoint |              1 |     239.7 |        239.3 |  -1.8% |    -3.8% to +6.0% |
-| macOS | Equal    |              1 |    2263.7 |       2181.8 |  +1.4% |    -6.4% to +3.4% |
-| macOS | Sparse   |              1 |    1379.7 |       2160.6 | +50.5% |  +46.0% to +64.1% |
-| macOS | Disjoint |              4 |     194.4 |        196.0 |  +1.9% |    -0.7% to +3.4% |
-| macOS | Equal    |              4 |    2286.3 |       2596.3 |  +2.1% | -11.2% to +123.1% |
-| macOS | Sparse   |              4 |    1148.1 |        991.3 |  -3.5% |   -13.7% to +1.3% |
+| Tree        | Main (ms) | PR (ms) | Change |          Interval |
+| :---------- | --------: | ------: | -----: | ----------------: |
+| Disjoint    |     37.53 |   34.89 | -5.43% | -10.02% to -3.09% |
+| Equal       |    166.15 |  164.13 | -1.43% |  -2.32% to -0.62% |
+| Sparse      |    158.21 |  153.21 | -2.42% |  -6.74% to +0.15% |
+| Large       |    421.57 |  415.60 | -1.50% |  -5.70% to +2.34% |
+| Many equal  |    443.39 |  427.96 | -3.47% |  -4.47% to -2.59% |
+| Large files |     20.20 |   20.28 | -1.71% |  -5.25% to +9.89% |
 
-## Method and data
+## Reproduction
 
-The [compressed JSON](serial-comparison-20261222.json.gz) contains elapsed
-seconds, executable hashes, Linux RSS samples, fixture generation and timing
-code. Each round launches a fresh lean CLI for each version in balanced random
-order. Every run must succeed with identical stdout and empty stderr. One
-warmup per binary and case precedes 24 timed rounds on Linux, 12 on macOS
-and 12 for the extra large Linux fixture. All timed rounds count. These are
-warm filesystem measurements, using tmpfs on Linux and local storage on macOS.
+The [compressed JSON](serial-comparison-20261222.json.gz) includes the driver,
+analysis script, output summaries, executable hashes and all measured pairs.
+The two Linux x86-64-v3 optimized lean binaries came from
+[main after #1204](https://github.com/mboworks/xff/actions/runs/51092080254/job/157774199888)
+and [#1201](https://github.com/mboworks/xff/actions/runs/51113910797/job/157846853011).
+The checked-out source trees matched `e9f11dfd6f` and `7d01b79de0` respectively.
+Both builds used Ubuntu 24.04, LLVM 23.1.8 and the same release configuration.
+
+The Linux host exposed 10 logical CPUs. The driver set and verified affinity
+before launching each command. CPU 4 was used alone or together with CPUs
+5, 6 and 7. Each pair shared the same warm tmpfs trees, working directory,
+isolated home, locale and native resource launcher. The first pair warmed each
+case. Subsequent pairs alternated which binary ran first and randomized the
+order of the CPU settings. All runs had to succeed with byte-identical output
+and empty stderr. No timed samples were dropped.
 
 ```sh
-xff --no-config --no-pager -j1 --compare=summary TREE/l TREE/r -type f
+xff --no-config --no-pager --color=never --jobs=N --compare=summary l r -type f
 ```
 
-- `only` and `equal` use 750 directories of 64 files per side. The disjoint
-  case uses different directory names. Equal trees have identical paths and
-  contents. `only-u` adds `--sort=none`.
-- `sparse` and `large` use 36,000 and 96,000 disjoint directories per side
-  with one file each. For `large` substitute `("large", 96000, 1)` in the
-  fixture generator. Each file holds 1,024 bytes.
-- `main` and `baseline.bin` are built from `5503e206bb1e`. `orig` is the
-  serial implementation at `d002b93101`, `ordered` adds deferred indexing,
-  and `inline` adds direct caller evaluation. Mac names end in `.bin`.
-  `phase4` compares the three Mac serial builds. `finalmac` compares the
-  local main and revised builds. The Linux series use `pinned` and `large1`
-  for one CPU, `normal` and `largeall` for unrestricted CPUs.
-- Linux used `--config=linux_optimized --config=xff_full` and the same cached
-  Clang 23.1.4 installation for every build. The Mac used
-  `--config=clang_release --config=xff_full` with Clang 23.1.5, stripping
-  and signing each binary as for release. The CPU limit and worker count
-  are independent. Use `taskset -c 4` on Linux to reproduce the pinned runs.
+Each side of Disjoint and Equal has 750 directories of 64 files. Disjoint,
+Sparse and Large use different directory names on each side. Sparse and Large
+have 36,000 and 96,000 single-file directories respectively. Many equal uses
+2,000 directories of 64 files. Each of these files has 1 KiB of data. Large
+files uses 16 directories of 16 identical 1 MiB files per side. The results
+cover warm, local tree comparisons. They do not establish cold-storage or
+network-filesystem performance.
