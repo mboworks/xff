@@ -100,7 +100,7 @@ def cell(task, case, fixture, programs, contract, rng, output, large_expected):
     else:
         expected = suite.expected(case, fixture)
     spec = dict(cwd=str(cwd), stdin=str(fixture / 'empty'), launcher=contract['launcher']['path'],
-                affinity=contract['affinity'][:case.cpus], environment=contract['environment'])
+                cpus=case.cpus, affinity=contract['affinity'][:case.cpus], environment=contract['environment'])
     samples = []
     # Each batch uses one warmup and three shuffled orders paired with their reversals.
     sequence = orders(list(commands), rng)

@@ -429,6 +429,8 @@ def history_panel(catalog, *, include_overview=True):
             'A dataset groups measurements from the same machine and measurement configuration. '
             'A dataset switch retains the commit when available, otherwise selects its newest report. '
             'Only retained successful reports with comparison data appear. '
+            'CPU-capped datasets give every tool the same CPU budget, including entire pipelines. '
+            'Worker-only datasets have no verified CPU cap. Tools without a jobs setting may use the whole host. '
             'Each chart compares xff with reference tools measured in that run; '
             'different dates, machines or measurement contracts are not paired performance comparisons. '
             'The default +/-100% range keeps the vertical scale fixed across versions. Auto fits each report. '
@@ -556,7 +558,9 @@ def render(report, javascript, normalization=None, task_order=None):
             'td,th{padding:.35rem;border:1px solid #ccd}details{margin:1rem 0;overflow:auto}'
             'summary{cursor:pointer;font-weight:bold}</style></head><body>'
             '<h1>Benchmark comparison landscape</h1>'
-            '<details id="landscape-panel" open><summary>3D comparison chart (show/hide)</summary>'
+            + ('' if benchmark_records.cpu_capped(report) else
+               '<p><strong>No verified CPU cap.</strong> Worker requests allow tools to use additional CPUs.</p>')
+            + '<details id="landscape-panel" open><summary>3D comparison chart (show/hide)</summary>'
             '<p>Drag to rotate; scroll to zoom; right-drag to pan. Focus the chart for arrow-key rotation, +/- zoom, and Home reset. Y is vertical. '
             + (f'Left: {matrix.allocation_label(report, groups[0])}, large to small; '
                f'right: {matrix.allocation_label(report, groups[1])}, small to large. '
@@ -670,6 +674,7 @@ def publish(root, javascript, previews=(), incremental=False, repository='mbowor
                 number = record.get('pull_number') or source['pull_requests'][0]['number']
                 links = [{'label': f'PR #{number} preview', 'href': f'https://github.com/{repository}/pull/{number}'}]
             catalog.append(dict(platform=platform, commit=commit, label=label,
+                                cpu_capped=benchmark_records.cpu_capped(report),
                                 **dataset_metadata(record),
                                 source=f'pr-{number}' if preview else 'merged',
                                 source_label=f'PR #{number} preview' if preview else 'Merged history',

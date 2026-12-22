@@ -8,9 +8,10 @@ window.XffBenchmarkHistory = function historyExplorer(
   catalog,
   options = {},
 ) {
-  const initialRecord = catalog.find(
-    (row) => row.record_id === options.initialRecord,
-  );
+  // Standalone catalogs omit record IDs. Only a deep link overrides the default dataset.
+  const initialRecord = options.initialRecord
+    ? catalog.find((row) => row.record_id === options.initialRecord)
+    : undefined;
   let initialSelection = initialRecord?.record_id;
   const allocatorOnly =
     catalog.length && catalog.every((row) => row.source === "allocator");
@@ -105,11 +106,16 @@ window.XffBenchmarkHistory = function historyExplorer(
     previousVersion.disabled = version.disabled || index <= 0;
     nextVersion.disabled = version.disabled || index >= records.length - 1;
   }
-  const platforms = [...new Set(catalog.map((row) => row.platform))].sort(
-    (left, right) =>
-      Number(left.startsWith("Local /")) -
-        Number(right.startsWith("Local /")) || left.localeCompare(right),
+  // A platform can have both pinned and worker-only history. Never put
+  // those measurements on the same version slider.
+  const cappedPlatforms = new Set(
+    catalog.filter((row) => row.cpu_capped).map((row) => row.platform),
   );
+  function dataset(row) {
+    return !row.cpu_capped && cappedPlatforms.has(row.platform)
+      ? row.platform + " (worker only)"
+      : row.platform;
+  }
   for (const [value, label] of new Map(
     catalog
       .filter((row) => row.source && row.source !== "merged")
@@ -249,7 +255,7 @@ window.XffBenchmarkHistory = function historyExplorer(
     const commit = current?.commit;
     records = catalog.filter(
       (row) =>
-        row.platform === platform.value &&
+        dataset(row) === platform.value &&
         (row.source || "merged") === (source?.value || "merged"),
     );
     if (!records.length) return;
@@ -284,18 +290,33 @@ window.XffBenchmarkHistory = function historyExplorer(
       normalization.disabled = false;
       savedTiming = undefined;
     }
-    const previous = platform.value || initialRecord?.platform;
-    const available = new Set(
-      catalog
-        .filter(
-          (row) => (row.source || "merged") === (source?.value || "merged"),
-        )
-        .map((row) => row.platform),
+    const previous =
+      platform.value || (initialRecord && dataset(initialRecord));
+    const available = catalog.filter(
+      (row) => (row.source || "merged") === (source?.value || "merged"),
     );
     platform.replaceChildren();
-    for (const name of platforms.filter((name) => available.has(name)))
-      platform.add(new Option(name, name));
-    if (available.has(previous)) platform.value = previous;
+    for (const capped of [true, false]) {
+      const group = document.createElement("optgroup");
+      group.label = capped ? "CPU capped" : "Worker requests only";
+      const names = new Map(
+        available
+          .filter((row) => Boolean(row.cpu_capped) === capped)
+          .map((row) => [dataset(row), row.platform]),
+      );
+      for (const [value, name] of [...names].sort(
+        ([a], [b]) =>
+          Number(a.startsWith("Local /")) - Number(b.startsWith("Local /")) ||
+          a.localeCompare(b),
+      )) {
+        group.append(
+          new Option(capped ? name : "No CPU cap \u00b7 " + name, value),
+        );
+      }
+      if (names.size) platform.append(group);
+    }
+    if (available.some((row) => dataset(row) === previous))
+      platform.value = previous;
     selectPlatform();
   }
   source?.addEventListener("change", selectSource);

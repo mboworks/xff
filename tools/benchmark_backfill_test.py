@@ -233,7 +233,7 @@ class BenchmarkBackfillTest(unittest.TestCase):
                 backfill.allocation_policy(args, [1, 6])
 
     def test_pinning_restores_the_original_mask_on_failure(self):
-        with mock.patch.object(backfill.os, 'sched_getaffinity', return_value={0, 1, 2, 3}, create=True), \
+        with mock.patch.object(backfill.os, 'sched_getaffinity', side_effect=[{0, 1, 2, 3}, {0, 2}], create=True), \
                 mock.patch.object(backfill.os, 'sched_setaffinity', create=True) as pin:
             with self.assertRaisesRegex(ValueError, 'measurement failed'):
                 with backfill.pinned_cpus([0, 2]):

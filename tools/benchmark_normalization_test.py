@@ -14,7 +14,7 @@ def records(count=7):
         'source': {'id': index, 'run_attempt': 1, 'created_at': f'2026-10-{index:02d}T00:00:00Z'},
         'tool_comparisons': {
             'contract': {'repetitions': 1, 'retained': 1, 'estimator': 'mean-fastest', 'cpu_count': 4,
-                         'storage': {'filesystem': 'tmpfs'}, 'affinity_by_cpu_count': {'1': [0]},
+                         'storage': {'filesystem': 'tmpfs'}, 'cpu_counts': [1], 'affinity_by_cpu_count': {'1': [0]},
                          'machine': 'x86_64', 'build_identity': str(index), 'batch': f'job-{index}'},
             'tools': {'rg': {'sha256': 'same-reference', 'version': '1', 'status': 'available'}},
             'tasks': [{'name': 'content', 'dataset': 'broad', 'cpus': 1, 'files': 10,

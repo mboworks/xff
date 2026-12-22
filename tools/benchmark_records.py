@@ -8,6 +8,25 @@ import benchmark_database_storage
 import benchmark_offline_store as offline
 
 
+def has_cpu_mask(contract, count):
+    """A recorded worker count alone never establishes the CPUs available to a command."""
+    masks = contract.get('affinity_by_cpu_count')
+    mask = masks.get(str(count)) if isinstance(masks, dict) else None
+    return (type(count) is int and count > 0 and isinstance(mask, list) and len(mask) == count
+            and all(type(cpu) is int and cpu >= 0 for cpu in mask) and len(set(mask)) == count)
+
+
+def cpu_capped(report):
+    """Check each source independently, ignoring gaps in a combined history grid."""
+    if 'workload_reports' in report:
+        parts = report['workload_reports']
+        return bool(parts) and all(cpu_capped(part['report']) for part in parts)
+    contract = report['contract']
+    counts = contract.get('cpu_counts') or []
+    return (bool(counts) and all(has_cpu_mask(contract, count) for count in counts)
+            and all(task.get('cpus') in counts for task in report.get('tasks', [])))
+
+
 def paths(root):
     benchmark_database_storage.expand(root, ('runs/', 'backfills/', 'local/'))
     patterns = ('runs/*/*/**/report.json', 'backfills/*/*/*/*/report.json', 'local/*/*/*/report.json')

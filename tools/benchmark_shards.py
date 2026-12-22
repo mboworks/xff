@@ -173,6 +173,9 @@ def merge_reports(records, baseline_root=None, baseline_revisions=None, *, allow
             raise ValueError('attach historical baselines after merging shards')
         current = copy.deepcopy(report['contract'])
         shard = current.pop('shard')
+        if benchmark_records.platform_key(record).startswith('linux') and any(
+                not benchmark_records.has_cpu_mask(current, task['cpus']) for task in report['tasks']):
+            raise ValueError('missing or invalid Linux shard CPU affinity')
         allocation = current.pop('affinity_by_cpu_count')
         index = shard['index']
         if shard['plan'] != plan or index in indices:
