@@ -1,10 +1,24 @@
 # Single-worker tree comparisons
 
-On one Linux CPU, `--compare=summary -j1` finished 3.8% to 9.5% faster with
-the revised implementation. With more CPUs available, the previous implementation
-could run both walks at once even under `-j1`. Giving up that overlap costs up to
-86% on the Linux fixtures and 51% on the Mac. Use multiple jobs to overlap
-the walks. Keep all single-worker results in the benchmark history.
+**The revision was faster in every Linux case pinned to one CPU. It was
+slower in several cases with `-j1` and multiple CPUs available.** CPU affinity
+limits where threads can run. The `-j1` flag controls how xff schedules work. The older
+code started a second walk even with `-j1`, so it could use two CPUs.
+
+The same Linux tree with 96,000 directories per side shows both effects.
+Both rows run `--compare=summary -j1` against the same two binaries. The revised
+binary includes both optimizations. Main refers to `5503e206bb1e`, before the
+dependency update in #1204.
+
+| CPUs available to the process | Main (ms) | Revised (ms) | Paired change |
+| :---------------------------- | --------: | -----------: | ------------: |
+| 1 (pinned)                    |     746.2 |        719.8 |         -3.8% |
+| 10 (unrestricted)             |     388.5 |        720.6 |        +85.8% |
+
+The revised walk takes about 720 ms in both cases. Main gets faster when the
+scheduler can run the two walks concurrently. Use `-j2` or higher to allow
+that overlap in the revised version. This change affects tree comparison.
+The ordinary search benchmarks keep their existing `-j1` settings and history.
 
 The revised implementation visits both roots on the calling thread at one job.
 It avoids hashing and sorting strictly increasing paths. If ordering breaks,
@@ -12,7 +26,7 @@ it indexes the prefix before accepting any further entries, preserving the
 first occurrence. Caller-only batches compare file pairs in order without
 claiming work through an atomic counter.
 
-## One CPU
+## Linux with CPU affinity restricted to one logical CPU and `-j1`
 
 Median elapsed times in milliseconds for Linux x86-64 with both versions pinned
 to CPU 4. Changes are medians of paired percentages, so they can differ from
@@ -32,29 +46,30 @@ version improved on it in all 12 rounds. Five separate `/usr/bin/time` samples
 on that tree gave median peak RSS of 69.9 MiB on main, 51.3 MiB with the
 initial serial change and 46.1 MiB with both optimizations.
 
-## Unrestricted CPUs
+## Multiple CPUs available with `-j1` or `-j4`
 
-Both versions receive the same job count. The Linux machine has 10 logical
+The jobs column is the requested `-j` value. Every row in this section allows
+the process to use all CPUs. The Linux machine has 10 logical
 CPUs and the Apple Silicon machine has 18. The Mac four-job equal-tree
 measurements were particularly noisy. The interval rules out a precise claim
 about that case.
 
-| Host  | Tree     | Jobs | Main (ms) | Revised (ms) | Change |          Interval |
-| :---- | :------- | ---: | --------: | -----------: | -----: | ----------------: |
-| Linux | Disjoint |    1 |      58.2 |         99.2 | +68.9% |  +67.1% to +72.8% |
-| Linux | Equal    |    1 |     191.0 |        233.8 | +22.6% |  +21.9% to +23.4% |
-| Linux | Sparse   |    1 |     150.6 |        278.6 | +83.8% |  +81.7% to +85.5% |
-| Linux | Large    |    1 |     388.5 |        720.6 | +85.8% |  +83.8% to +87.6% |
-| Linux | Disjoint |    4 |      24.4 |         21.9 | -10.6% |   -14.6% to -5.8% |
-| Linux | Equal    |    4 |     157.0 |        155.4 |  -0.4% |     -1.4% to 0.0% |
-| Linux | Sparse   |    4 |     122.0 |        109.9 |  -5.3% |   -16.7% to -0.2% |
-| Linux | Large    |    4 |     298.9 |        313.5 |  -0.2% |    -5.0% to +5.5% |
-| macOS | Disjoint |    1 |     239.7 |        239.3 |  -1.8% |    -3.8% to +6.0% |
-| macOS | Equal    |    1 |    2263.7 |       2181.8 |  +1.4% |    -6.4% to +3.4% |
-| macOS | Sparse   |    1 |    1379.7 |       2160.6 | +50.5% |  +46.0% to +64.1% |
-| macOS | Disjoint |    4 |     194.4 |        196.0 |  +1.9% |    -0.7% to +3.4% |
-| macOS | Equal    |    4 |    2286.3 |       2596.3 |  +2.1% | -11.2% to +123.1% |
-| macOS | Sparse   |    4 |    1148.1 |        991.3 |  -3.5% |   -13.7% to +1.3% |
+| Host  | Tree     | Requested jobs | Main (ms) | Revised (ms) | Change |          Interval |
+| :---- | :------- | -------------: | --------: | -----------: | -----: | ----------------: |
+| Linux | Disjoint |              1 |      58.2 |         99.2 | +68.9% |  +67.1% to +72.8% |
+| Linux | Equal    |              1 |     191.0 |        233.8 | +22.6% |  +21.9% to +23.4% |
+| Linux | Sparse   |              1 |     150.6 |        278.6 | +83.8% |  +81.7% to +85.5% |
+| Linux | Large    |              1 |     388.5 |        720.6 | +85.8% |  +83.8% to +87.6% |
+| Linux | Disjoint |              4 |      24.4 |         21.9 | -10.6% |   -14.6% to -5.8% |
+| Linux | Equal    |              4 |     157.0 |        155.4 |  -0.4% |     -1.4% to 0.0% |
+| Linux | Sparse   |              4 |     122.0 |        109.9 |  -5.3% |   -16.7% to -0.2% |
+| Linux | Large    |              4 |     298.9 |        313.5 |  -0.2% |    -5.0% to +5.5% |
+| macOS | Disjoint |              1 |     239.7 |        239.3 |  -1.8% |    -3.8% to +6.0% |
+| macOS | Equal    |              1 |    2263.7 |       2181.8 |  +1.4% |    -6.4% to +3.4% |
+| macOS | Sparse   |              1 |    1379.7 |       2160.6 | +50.5% |  +46.0% to +64.1% |
+| macOS | Disjoint |              4 |     194.4 |        196.0 |  +1.9% |    -0.7% to +3.4% |
+| macOS | Equal    |              4 |    2286.3 |       2596.3 |  +2.1% | -11.2% to +123.1% |
+| macOS | Sparse   |              4 |    1148.1 |        991.3 |  -3.5% |   -13.7% to +1.3% |
 
 ## Method and data
 
