@@ -55,6 +55,23 @@ TEST_F(ComparisonEntriesTest, DuplicateKeepsFirstPathAndMetadata) {
   EXPECT_THAT(first.metadata.mode, Eq(0755));
 }
 
+TEST_F(ComparisonEntriesTest, LateDuplicatePreservesTheEntireOrderedPrefix) {
+  entries.Add("a", {.path = "root/a"});
+  entries.Add("b", {.path = "root/b"});
+  entries.Add("d", {.path = "root/d"});
+  ASSERT_THAT(entries.Ordered(), SizeIs(3));
+  entries.Add("b", {.path = "other/b"});
+  entries.Add("c", {.path = "root/c"});
+  entries.Add("a", {.path = "other/a"});
+  entries.Add("c", {.path = "other/c"});
+  const auto& ordered = entries.Ordered();
+  ASSERT_THAT(ordered, SizeIs(4));
+  EXPECT_THAT(entries.Get(ordered.at(0).second).path, EqualsText("root/a"));
+  EXPECT_THAT(entries.Get(ordered.at(1).second).path, EqualsText("root/b"));
+  EXPECT_THAT(entries.Get(ordered.at(2).second).path, EqualsText("root/c"));
+  EXPECT_THAT(entries.Get(ordered.at(3).second).path, EqualsText("root/d"));
+}
+
 TEST_F(ComparisonEntriesTest, CopiesTemporaryBytesAndNonSuffixKeys) {
   {
     const std::string path = "short";

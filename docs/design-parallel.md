@@ -101,10 +101,16 @@ A bounded directory-read worker pool with a single coordinator:
 - A listing future may retain a completed directory read until the coordinator
   reaches it. No worker emits a match and no traversal sort collects all matches.
 
-Comparison evaluates eligible large regular-file pairs in batches of at most 64 after collecting
-both trees. Each pair owns persistent read cursors; small patch inputs can be retained up to 64 KiB
-per side. The coordinator publishes sorted results, summaries and patches. Archive/owned-source
-pairs remain serial. This is not yet a completed-directory comparison pipeline.
+Comparison collects both trees before comparing pairs. Strictly increasing relative paths need
+neither a duplicate index nor a final sort. On the first repeated or out-of-order key, the walk
+indexes its existing entries and keeps the first occurrence of each path. Directory order alone
+cannot guarantee global path order.
+
+Comparison evaluates eligible large regular-file pairs in batches of at most 64. With one job the
+caller evaluates each pair directly in input order. Larger worker counts also use this loop for
+small batches and archive or owned sources. Only parallel batches claim work through an atomic
+index. Each pair owns persistent read cursors and can retain small patch inputs up to 64 KiB per
+side. The coordinator publishes sorted results, summaries and patches.
 
 ## `--sort` modes
 
@@ -164,7 +170,8 @@ limits, not one shared `N`-operation budget. Content matching does not run along
 execution actions in the same expression. `-j 1` makes each part synchronous.
 For `--compare` this includes collecting both inventories on the caller, left
 then right, even when the first walk reports errors. With more than one job
-the two walks may overlap.
+the two walks may overlap. The [comparison measurements](benchmarks/serial-comparison-20261222.md)
+cover both one-CPU and unrestricted runs.
 `-j all` (`--jobs=all`) uses every detected core (`hardware_concurrency()`) for
 each limit, regardless of the active mode's default.
 
