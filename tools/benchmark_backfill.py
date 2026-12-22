@@ -105,7 +105,7 @@ def pinned_cpus(ids):
         return
     original = os.sched_getaffinity(0)
     try:
-        os.sched_setaffinity(0, ids)
+        process_resources.bind_measurement_cpus(len(ids), ids)
         yield
     finally:
         os.sched_setaffinity(0, original)

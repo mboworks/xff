@@ -42,8 +42,7 @@ def measure(spec):
     """Fresh worker; fork measured commands after leaving Python's address space."""
     if sys.platform not in {"darwin", "linux"}:
         raise ValueError("resource accounting supports macOS and Linux only")
-    if spec.get("cpu_affinity") is not None:
-        os.sched_setaffinity(0, spec["cpu_affinity"])
+    process_resources.bind_measurement_cpus(spec["cpus"], spec["cpu_affinity"])
     with open(spec["stdin"], "rb") as source:
         sample = process_resources.measure_pipeline(
             spec["pipeline"], source=source, cwd=spec.get("cwd"), environment=spec["environment"],
@@ -273,9 +272,8 @@ def collect(binary, files=2000, depth=40, repetitions=9, worker=None, require_to
                     if missing:
                         task["skips"][label] = "unavailable: " + ", ".join(missing)
                         continue
-                    spec = {"pipeline": pipeline, "environment": environment, "cwd": str(root), "cpu_affinity": affinity,
-                            "stdin": str(candidates if name.startswith("fuzzy-list-") else empty)}
-                    task["participants"][label] = {"pipeline": pipeline, "stdin": spec["stdin"], "cwd": str(root), "samples": []}
+                    stdin = candidates if name.startswith("fuzzy-list-") else empty
+                    task["participants"][label] = {"pipeline": pipeline, "stdin": str(stdin), "cwd": str(root), "samples": []}
                 labels = list(task["participants"])
                 completed = 0
                 total = len(labels) * (repetitions + 1)
@@ -288,7 +286,7 @@ def collect(binary, files=2000, depth=40, repetitions=9, worker=None, require_to
                         progress(f'Workers: {cpus} Files: {files:,} Run: {completed + 1}/{total}; '
                                  f'{shape}/{name}; {label}; {phase}')
                         sample = invoke({"pipeline": entry["pipeline"], "stdin": entry["stdin"], "cwd": entry["cwd"],
-                                         "environment": environment, "cpu_affinity": affinity,
+                                         "environment": environment, "cpus": cpus, "cpu_affinity": affinity,
                                          "resource_launcher": accounting["path"],
                                          "command_timeout_seconds": command_timeout}, worker)
                         validate_output(sample, expected, entry["pipeline"])
@@ -390,7 +388,9 @@ def collect_scales(binary, file_counts, depth=40, repetitions=9, require_tools=F
                     raise ValueError("tool identity changed between fixture scales")
                 if report.get("resource_launcher") != combined.get("resource_launcher"):
                     raise ValueError("native resource launcher changed between fixture scales")
-                combined["contract"]["affinity_by_cpu_count"][str(cpus)] = report["contract"].get("cpu_affinity")
+                affinity = report["contract"].get("cpu_affinity")
+                if combined["contract"]["affinity_by_cpu_count"].setdefault(str(cpus), affinity) != affinity:
+                    raise ValueError("CPU affinity changed between fixture scales")
                 combined["tasks"].extend(report["tasks"])
     finally:
         if prepared_directory is not None:

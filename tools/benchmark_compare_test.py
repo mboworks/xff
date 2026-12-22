@@ -26,7 +26,8 @@ class BenchmarkCompareTest(unittest.TestCase):
         with tempfile.NamedTemporaryFile() as source:
             source.write(content)
             source.flush()
-            return compare.invoke({'pipeline': commands, 'stdin': source.name, 'environment': dict(os.environ)},
+            return compare.invoke({'pipeline': commands, 'stdin': source.name, 'environment': dict(os.environ),
+                                   'cpus': 1, 'cpu_affinity': compare.cpu_allocation(1)},
                                   [sys.executable, compare.__file__])
 
     def test_pipeline_accounts_for_both_children(self):
@@ -109,14 +110,24 @@ class BenchmarkCompareTest(unittest.TestCase):
             self.assertNotIn(b'./file-link', tasks['files'][0])
 
     @unittest.skipUnless(hasattr(os, 'sched_getaffinity'), 'Linux affinity required')
-    def test_worker_children_inherit_cpu_affinity(self):
-        cpus = sorted(os.sched_getaffinity(0))[:1]
-        command = [[sys.executable, '-c',
-                    'import os,sys; sys.stdout.buffer.write(str(sorted(os.sched_getaffinity(0))).encode()+b"\\0")']]
-        with tempfile.NamedTemporaryFile() as source:
-            sample = compare.invoke({'pipeline': command, 'stdin': source.name, 'environment': dict(os.environ),
-                                     'cpu_affinity': cpus}, [sys.executable, compare.__file__])
-        compare.validate_output(sample, [str(cpus).encode()], command)
+    def test_pipeline_and_threads_share_one_cpu_mask_without_job_flags(self):
+        allowed = sorted(os.sched_getaffinity(0))
+        probe = """import os, sys, threading
+sys.stdout.buffer.write(sys.stdin.buffer.read())
+def report():
+    sys.stdout.buffer.write(str(sorted(os.sched_getaffinity(0))).encode() + b'\\0')
+report()
+thread = threading.Thread(target=report)
+thread.start()
+thread.join()
+"""
+        pipeline = [[sys.executable, '-c', probe]] * 2
+        for count in sorted({1, min(3, len(allowed))}):
+            with self.subTest(cpus=count):
+                mask = allowed[-count:]
+                sample = compare.invoke({'pipeline': pipeline, 'stdin': os.devnull, 'environment': dict(os.environ),
+                                         'cpus': count, 'cpu_affinity': mask}, [sys.executable, compare.__file__])
+                compare.validate_output(sample, [str(mask).encode()] * 4, pipeline)
 
     def test_cpu_allocations_and_worker_settings(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -230,6 +241,12 @@ class BenchmarkCompareTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'identity changed'):
                 compare.collect_scales(Path('/xff'), [10, 100], depth=2, cpu_counts=(1,))
         first, second = report(None, 10, 2, 1), report(None, 100, 2, 1)
+        first['contract']['cpu_affinity'] = [2]
+        second['contract']['cpu_affinity'] = [4]
+        with mock.patch.object(compare, 'collect', side_effect=[first, second]):
+            with self.assertRaisesRegex(ValueError, 'CPU affinity changed'):
+                compare.collect_scales(Path('/xff'), [10, 100], depth=2, cpu_counts=(1,))
+        first, second = report(None, 10, 2, 1), report(None, 100, 2, 1)
         first['resource_launcher'] = {'sha256': 'a' * 64}
         second['resource_launcher'] = {'sha256': 'b' * 64}
         with mock.patch.object(compare, 'collect', side_effect=[first, second]):
@@ -319,6 +336,8 @@ class BenchmarkCompareTest(unittest.TestCase):
     def test_warmup_is_discarded_and_tools_are_interleaved(self):
         calls = []
         def invoke(spec, worker):
+            self.assertEqual(spec['cpus'], 1)
+            self.assertEqual(spec['cpu_affinity'], compare.cpu_allocation(1))
             calls.append(spec['pipeline'][0][0])
             return {'sequence': len(calls)}
         commands = {'xff': [['xff']], 'find': [['find']], 'rg': [['rg']]}

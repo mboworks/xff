@@ -786,11 +786,13 @@ from benchmark_provenance import verify_retention
 root = Path(sys.argv[3])
 (root / 'index.html').write_text('<h1>Benchmark history</h1><table><tr><td>Original</td></tr></table>')
 (root / 'version-links.json').write_text(json.dumps({'a' * 40: [dict(label='PR #12', href='https://github.com/owner/project/pull/12')], 'b' * 40: [dict(label='Release v1.0.0', href='https://github.com/owner/project/releases/tag/v1.0.0')]}))
-for run, platform, commit in [(1, 'linux', 'a'), (2, 'linux', 'b'), (3, 'macos', 'a')]:
+for run, platform, commit in [(1, 'linux', 'a'), (2, 'linux', 'b'), (3, 'macos', 'a'), (5, 'linux', 'e')]:
     folder = root / 'runs' / str(run) / '1' / platform
     folder.mkdir(parents=True)
     source = dict(id=run, run_attempt=1, head_sha=commit * 40, head_branch='main', created_at=f'2026-09-{run:02d}')
     data = dict(tool_comparisons=report(), platform=platform, source=source)
+    if platform == 'linux' and run != 5:
+        data['tool_comparisons']['contract']['affinity_by_cpu_count'] = {'1': [0], '4': [0, 1, 2, 3]}
     if platform == 'macos':
         data.update(kind='backfill', purpose='ci-replacement', head=commit * 40,
                     revision={'date': source['created_at']}, completed_at='2026-10-02T12:00:00Z')
@@ -908,7 +910,14 @@ experiments = [dict(row, source='experiment', source_label='Unmerged experiments
           !document.querySelector("[data-chart]").hasAttribute("aria-busy"),
         commit.repeat(40),
       );
-    await page.selectOption('[data-control="platform"]', "linux");
+    const datasets = page.locator('[data-control="platform"]');
+    assert.equal(await datasets.inputValue(), "linux");
+    assert.deepEqual(
+      await datasets
+        .locator("optgroup")
+        .evaluateAll((groups) => groups.map((group) => group.label)),
+      ["CPU capped", "Worker requests only"],
+    );
     await waitCommit("b");
     assert.equal(
       await page.locator('[data-control="range"]').inputValue(),
@@ -1067,6 +1076,10 @@ experiments = [dict(row, source='experiment', source_label='Unmerged experiments
       true,
     );
     await page.selectOption('[data-control="platform"]', "macos");
+    assert.match(
+      await page.locator("[data-view-platform]").textContent(),
+      /No CPU cap/,
+    );
     await page.waitForFunction(
       () =>
         document.querySelector("[data-version-count]").textContent === "1 of 1",
@@ -1181,9 +1194,10 @@ experiments = [dict(row, source='experiment', source_label='Unmerged experiments
     );
     await page.selectOption('[data-control="source"]', "pr-952");
     await waitCommit("d");
-    assert.equal(
-      await page.locator('[data-control="platform"]').inputValue(),
-      "linux",
+    assert.equal(await datasets.inputValue(), "linux (worker only)");
+    assert.match(
+      await page.locator("[data-view-platform]").textContent(),
+      /No CPU cap/,
     );
     assert.equal(await slider.isDisabled(), true);
     assert.match(
@@ -1212,6 +1226,13 @@ experiments = [dict(row, source='experiment', source_label='Unmerged experiments
     assert.match(
       await page.locator("[data-overview]").textContent(),
       /regression status is unknown/,
+    );
+    await datasets.selectOption("linux (worker only)");
+    await waitCommit("e");
+    assert.equal(await slider.isDisabled(), true);
+    assert.equal(
+      await page.locator("[data-version-count]").textContent(),
+      "1 of 1",
     );
     await page.goto(
       `http://127.0.0.1:${server.address().port}/experiments.html`,

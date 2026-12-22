@@ -139,6 +139,12 @@ class BenchmarkHistoryViewsTest(unittest.TestCase):
             self.assertEqual(sum(value is not None for value in heights), len(older['tool_comparisons']['tasks']))
             self.assertGreater(sum(value is None for value in heights), 0)
 
+    def test_one_uncapped_workload_excludes_the_joined_view_from_capped_history(self):
+        self.core['tool_comparisons']['contract']['affinity_by_cpu_count'] = {}
+        self.core_path.write_text(json.dumps(self.core))
+        joined, = history.publish(self.root, [self.core_entry], self.extra())
+        self.assertFalse(joined['cpu_capped'])
+
     def test_affinity_is_claimed_only_when_all_components_record_the_same_mask(self):
         components = [{'namespace': '', 'report': {'contract': {'cpu_counts': [1], 'affinity_by_cpu_count': {'1': mask}}}}
                       for mask in ([0], [1])]
