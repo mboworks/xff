@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "total_bytes": 2032748972,
+  "total_bytes": 1504123445,
   "sections": {
     "root": {
       "files": 34,
@@ -11,8 +11,8 @@
       "bytes": 200238
     },
     "benchmarks": {
-      "files": 56,
-      "bytes": 1930307949
+      "files": 45,
+      "bytes": 1400278550
     },
     "xff": {
       "files": 248,
@@ -27,8 +27,8 @@
       "bytes": 3761
     },
     "coverage": {
-      "files": 11532,
-      "bytes": 74962884
+      "files": 11546,
+      "bytes": 76366756
     },
     "xff_extras_api": {
       "files": 21,
