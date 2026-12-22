@@ -1,12 +1,14 @@
---- a/src/alloc.c
-+++ b/src/alloc.c
-@@ -19,4 +19,9 @@
- #define MI_IN_ALLOC_C
-+#if !defined(__APPLE__) || !defined(MI_OSX_ZONE)
-+// In a static Mach-O executable, let libSystem dispatch through the
-+// registered zone. Direct overrides can allocate before registration,
-+// then libc++ frees the pointer through libSystem during initialization.
- #include "alloc-override.c"
-+#endif
- #include "free.c"
- #undef MI_IN_ALLOC_C
+--- a/src/alloc/alloc-override.c
++++ b/src/alloc/alloc-override.c
+@@ -41,7 +41,10 @@
+ // Override standard allocation functions
+ // ------------------------------------------------------
+
+-#if defined(MI_MALLOC_OVERRIDE) && !defined(_DLL)
++// Static Darwin builds register a malloc zone. Let libSystem route frees to
++// the owning zone even for allocations made before mimalloc initialization.
++#if defined(MI_MALLOC_OVERRIDE) && !defined(_DLL) && \
++    !(defined(__APPLE__) && defined(MI_STATIC_LIB) && defined(MI_OSX_ZONE))
+
+ #if defined(__APPLE__)
+ #include <AvailabilityMacros.h>
