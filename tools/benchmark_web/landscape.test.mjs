@@ -789,7 +789,7 @@ root = Path(sys.argv[3])
 for run, platform, commit in [(1, 'linux', 'a'), (2, 'linux', 'b'), (3, 'macos', 'a'), (5, 'linux', 'e')]:
     folder = root / 'runs' / str(run) / '1' / platform
     folder.mkdir(parents=True)
-    source = dict(id=run, run_attempt=1, head_sha=commit * 40, head_branch='main', created_at=f'2026-09-{run:02d}')
+    source = dict(id=run, run_attempt=1, head_sha=commit * 40, head_branch='main', created_at=f'2026-09-{run:02d}T00:00:00Z')
     data = dict(tool_comparisons=report(), platform=platform, source=source)
     if platform == 'linux' and run != 5:
         data['tool_comparisons']['contract']['affinity_by_cpu_count'] = {'1': [0], '4': [0, 1, 2, 3]}
@@ -804,10 +804,11 @@ local_report = report(cpus=(1, 3, 10))
 local_report['contract']['machine'] = 'arm64'
 binary_hash = hashlib.sha256(b'original executable').hexdigest()
 local_report['tools'] = {'xff': {'sha256': binary_hash}}
+# Sort the uncapped record first so selecting Linux must use CPU policy, regardless of timezone.
 local_record = dict(tool_comparisons=local_report,
     platform='macos', kind='backfill', purpose='local-addition', series='macos-test', head='c' * 40,
     build={'revision': 'c' * 40, 'sha256': binary_hash},
-    revision=dict(date='2026-09-01T00:00:00Z'), completed_at='2026-10-02T00:00:00Z')
+    revision=dict(date='2026-08-31T00:00:00Z'), completed_at='2026-10-02T00:00:00Z')
 local_record['binary_verification'] = verify_retention(local_record, io.BytesIO(b'original executable'), 'original test retention')
 (folder / 'report.json').write_text(json.dumps(local_record))
 (folder / 'index.html').write_text('<h1>Local report</h1>')

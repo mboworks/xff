@@ -8,9 +8,10 @@ window.XffBenchmarkHistory = function historyExplorer(
   catalog,
   options = {},
 ) {
-  const initialRecord = catalog.find(
-    (row) => row.record_id === options.initialRecord,
-  );
+  // Standalone catalogs omit record IDs. Only a deep link overrides the default dataset.
+  const initialRecord = options.initialRecord
+    ? catalog.find((row) => row.record_id === options.initialRecord)
+    : undefined;
   let initialSelection = initialRecord?.record_id;
   const allocatorOnly =
     catalog.length && catalog.every((row) => row.source === "allocator");
