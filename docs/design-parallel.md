@@ -162,6 +162,9 @@ coordinator collection/publication when the content-output pipeline is active), 
 `N` outstanding semicolon-form `-exec`/`-execdir` children. These are separate
 limits, not one shared `N`-operation budget. Content matching does not run alongside
 execution actions in the same expression. `-j 1` makes each part synchronous.
+For `--compare` this includes collecting both inventories on the caller, left
+then right, even when the first walk reports errors. With more than one job
+the two walks may overlap.
 `-j all` (`--jobs=all`) uses every detected core (`hardware_concurrency()`) for
 each limit, regardless of the active mode's default.
 

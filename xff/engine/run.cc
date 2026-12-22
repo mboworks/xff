@@ -4696,9 +4696,16 @@ RunResult RunTreeCompare(
         command, histograms, absl::MakeConstSpan(command.roots).subspan(side, 1), fs, synchronized_emit,
         synchronized_error, style, collect, /*compare_listing=*/true, executor, side_summaries.at(side), side);
   };
-  std::future<RunResult> left_result = std::async(std::launch::async, run_side, 0);
-  const RunResult right_result = run_side(1);
-  const RunResult left_run_result = left_result.get();
+  // Each walk validates its options. Keep both diagnostics even if the first walk fails.
+  const auto jobs = ResolveJobs(command.globals, style).value_or(1);
+  const auto [left_run_result, right_result] = [&] {
+    if (jobs == 1) {
+      return std::pair{run_side(0), run_side(1)};
+    }
+    auto left = std::async(std::launch::async, run_side, 0);
+    const auto right = run_side(1);
+    return std::pair{left.get(), right};
+  }();
   if (left_run_result.errors != 0 || right_result.errors != 0) {
     return RunResult{.errors = std::max(left_run_result.errors, right_result.errors)};
   }
@@ -4722,8 +4729,7 @@ RunResult RunTreeCompare(
       emit(absl::StrCat(status, "\t", status_renderer.Record(relative_path)));
     }
   };
-  ParallelCompare comparisons(
-      ResolveJobs(command.globals, style).value_or(1), output == TreeCompareOutput::kDiff && selection.different);
+  ParallelCompare comparisons(jobs, output == TreeCompareOutput::kDiff && selection.different);
   const auto selected = std::array{selection.left_only, selection.right_only, selection.different, selection.identical};
   const auto& left_entries = entries[0].Ordered();
   const auto& right_entries = entries[1].Ordered();

@@ -1040,7 +1040,8 @@ constexpr std::array kGlobals = std::to_array<GlobalFlag>({
         .summary = "directory-read, eligible content-match, comparison and -exec workers",
         .details = "`N` is a positive integer; use `-j 4`, `-j=4`, or `--jobs=4`. The conventional attached "
                    "short form `-j4` is also accepted. Every form accepts `all` in place of `N`. `-j 1` makes "
-                   "directory reads and `-exec ... ;` synchronous. At larger values, xff reads directories "
+                   "directory reads, both `--compare` walks and `-exec ... ;` synchronous. At larger values, xff reads "
+                   "directories "
                    "on up to `N` worker threads; large directory listings can split required eager metadata reads "
                    "across the same pool. Lazy and metadata-free listings do not start stat workers. "
                    "Independent content predicates and rg searches also match in bounded "
