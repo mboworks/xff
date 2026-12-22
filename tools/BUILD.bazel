@@ -1515,6 +1515,7 @@ py_library(
         ":benchmark_landscape_lib",
         ":benchmark_matrix_lib",
         ":benchmark_offline_store_lib",
+        ":benchmark_records_lib",
     ],
 )
 
@@ -1526,6 +1527,7 @@ py_binary(
         ":benchmark_landscape_lib",
         ":benchmark_matrix_lib",
         ":benchmark_offline_store_lib",
+        ":benchmark_records_lib",
     ],
 )
 
@@ -1609,6 +1611,7 @@ py_library(
         ":benchmark_matrix_lib",
         ":benchmark_normalization_lib",
         ":benchmark_offline_store_lib",
+        ":benchmark_records_lib",
     ],
 )
 
@@ -1640,6 +1643,7 @@ py_binary(
         ":benchmark_matrix_lib",
         ":benchmark_normalization_lib",
         ":benchmark_offline_store_lib",
+        ":benchmark_records_lib",
     ],
 )
 

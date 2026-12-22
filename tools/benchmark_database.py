@@ -362,6 +362,7 @@ class Builder:
             item = dict(
                 entry,
                 database=series,
+                cpu_capped=records.cpu_capped(report),
                 record_id=key,
                 figures="database:" + key,
                 report="?series=" + series + "&report=" + key + "#report",
@@ -381,6 +382,7 @@ class Builder:
                     "date",
                     "label",
                     "local",
+                    "cpu_capped",
                     "database",
                     "record_id",
                     "figures",

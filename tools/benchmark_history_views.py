@@ -174,7 +174,7 @@ def publish(root, catalog, extended, *, database_orders=None):
                      platform_name=key[0] + (' / ' + key[1] if key[1] else ''),
                      dataset_type=('Core + extended workloads' if core and extra else
                                    'Core workloads' if core else 'Extended workloads') + profile, ci_history_view=True,
-                     core_entry=core[0] if core else None, binary=binary,
+                     core_entry=core[0] if core else None, binary=binary, cpu_capped=records.cpu_capped(report),
                      report=directory.relative_to(root).as_posix() + '/',
                      figures=(directory / 'landscape.json').relative_to(root).as_posix(),
                      workload_observations=observations)

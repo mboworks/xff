@@ -68,8 +68,7 @@ def worker(connection, spec, wanted, separator, failure_path):
     sample = None
     try:
         os.setsid()
-        if spec['affinity']:
-            os.sched_setaffinity(0, spec['affinity'])
+        process_resources.bind_measurement_cpus(spec['cpus'], spec['affinity'])
         with open(spec['stdin'], 'rb') as source:
             sample = process_resources.measure_pipeline(
                 [spec['command']], source=source, cwd=spec['cwd'], environment=spec['environment'],
@@ -158,7 +157,7 @@ def collect_cell(case, revision, anchor, root, fixture, tools, launcher, affinit
             for label in round_order(labels, index, repetition):
                 spec = {'command': commands[label], 'cwd': str(cwd), 'environment': environment,
                         'stdin': str(fixture / 'empty'), 'launcher': launcher,
-                        'affinity': affinity[:case.cpus]}
+                        'cpus': case.cpus, 'affinity': row['affinity']}
                 record = {'label': label, 'round': repetition,
                           'phase': 'warmup' if repetition == 0 else 'measured',
                           'utc': datetime.now(timezone.utc).isoformat()}

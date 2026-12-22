@@ -14,6 +14,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import process_resources as resources
 
@@ -24,6 +25,23 @@ def python_command(code):
 
 @unittest.skipUnless(sys.platform in {"linux", "darwin"}, "native resource units are platform-specific")
 class ProcessResourcesTest(unittest.TestCase):
+    def test_linux_requires_exact_cpu_mask_before_launch(self):
+        with mock.patch.object(sys, "platform", "linux"), \
+                mock.patch.object(os, "sched_setaffinity", create=True) as bind, \
+                mock.patch.object(os, "sched_getaffinity", create=True) as read:
+            for mask in (None, [], [1], [1, 1], [1, -2], [1, True]):
+                with self.subTest(mask=mask), self.assertRaisesRegex(ValueError, "invalid CPU affinity"):
+                    resources.bind_measurement_cpus(2, mask)
+            bind.assert_not_called()
+            for actual in ({2}, {2, 4, 6}, {2, 6}):
+                read.return_value = actual
+                with self.subTest(actual=actual), self.assertRaisesRegex(ValueError, "affinity mismatch"):
+                    resources.bind_measurement_cpus(2, [2, 4])
+            read.return_value = {2, 4}
+            resources.bind_measurement_cpus(2, [2, 4])
+            bind.assert_called_with(0, [2, 4])
+            read.assert_called_with(0)
+
     def test_output_diagnostics_exit_status_and_latency(self):
         result = resources.measure_pipeline([python_command(
             "import sys; sys.stdout.write('abc'); sys.stdout.flush(); sys.stderr.write('diagnostic'); sys.exit(7)")])

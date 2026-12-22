@@ -21,9 +21,10 @@ def recipe(report, local_contract=None):
     for task in report['tasks']:
         tasks.setdefault(task['name'], set()).update(task['participants'])
     allocation = (local_contract or {}).get('allocation', {}).get('kind')
-    if allocation is None:
-        masks = contract.get('affinity_by_cpu_count', {})
-        allocation = 'logical-cpus' if masks and all(mask is not None for mask in masks.values()) else 'workers'
+    if not records.cpu_capped(report):
+        allocation = 'workers'
+    elif allocation is None:
+        allocation = 'logical-cpus'
     result = dict(files=contract.get('file_counts'), cpus=contract.get('cpu_counts'), depth=contract.get('depth'),
                   repetitions=contract.get('repetitions'), keep=contract.get('retained'),
                   estimator=contract.get('estimator'), fixture_version=contract.get('fixture_version'),

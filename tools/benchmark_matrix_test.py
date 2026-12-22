@@ -54,6 +54,19 @@ class BenchmarkMatrixTest(unittest.TestCase):
         self.assertIn('>1 worker</th>', matrix.render_html(data))
         self.assertIn('>4 workers</th>', matrix.render_html(data))
 
+    def test_invalid_or_missing_masks_never_qualify_as_cpu_capped(self):
+        for mask in (None, [], [0], [0, 1, 2, 2], [0, 1, 2, -1], [0, 1, 2, True], '0123'):
+            with self.subTest(mask=mask):
+                data = report()
+                masks = data['contract']['affinity_by_cpu_count']
+                if mask is None:
+                    del masks['4']
+                else:
+                    masks['4'] = mask
+                self.assertEqual(matrix.allocation_label(data, 4), '4 workers')
+                self.assertFalse(matrix.compatibility(data)['affinity_enforced'])
+                self.assertNotEqual(matrix.compatibility(data), matrix.compatibility(report()))
+
     def test_host_capacity_matters_unless_every_allocation_is_pinned(self):
         for allocations in ({'1': [0], '4': [0, 1, 2, 3]}, {'1': None, '4': None},
                             {'1': [0], '4': None}, {}):

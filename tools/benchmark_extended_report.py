@@ -19,6 +19,7 @@ import benchmark_offline_store as offline
 import benchmark_extended as suite
 import benchmark_landscape as landscape
 import benchmark_matrix as matrix
+import benchmark_records
 
 
 def revision_label(revision):
@@ -200,6 +201,7 @@ def export_viewer(output, contract, revisions, renderer, incomplete=False):
             label = revision_label(revision)
             catalog.append({'platform': contract['platform'] + ' / ' + contract['recipe'] + ' / ' + title,
                             'platform_name': contract['platform'], 'dataset_type': contract['recipe'] + ' / ' + title,
+                            'cpu_capped': benchmark_records.cpu_capped(report),
                             'commit': revision['sha'], 'date': revision['date'],
                             'label': label + (' / ' + revision.get('subject', '') if experiment else ' / ' + revision['sha'][:10]),
                             'source': 'experiment' if experiment else 'merged',

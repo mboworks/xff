@@ -43,6 +43,9 @@ class BenchmarkExtendedHistoryTest(unittest.TestCase):
                 args = (case, revision, anchor, root, root / 'fixture', {'find': '/bin/find'}, '/launcher', [0, 1, 2], 0, 3)
                 row = history.collect_cell(*args)
                 self.assertEqual(invoke.call_count, 12)
+                for call in invoke.call_args_list:
+                    self.assertEqual(call.args[0]['cpus'], 1)
+                    self.assertEqual(call.args[0]['affinity'], [0])
                 self.assertEqual(sum(s['phase'] == 'warmup' for s in row['samples']), 3)
                 self.assertEqual(sum(s['phase'] == 'measured' for s in row['samples']), 9)
                 self.assertEqual(row['commands']['xff'][0], '/old/xff')
