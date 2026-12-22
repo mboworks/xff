@@ -110,7 +110,10 @@ The [candidate completion audit](performance-candidate-completion-audit.md) and
 Their historical statements about pending PR CI describe the original experiment date;
 they are not a list of currently unmerged implementations. In particular, rejected
 shared-executor, output-credit, direct-vector, JSON-reservation and arena/container
-trials must not be submitted as established improvements. Open historical executor PRs
-#992/#996/#997/#998 remain research and require fresh current-main qualification.
+trials must not be submitted as established improvements. The historical executor stack
+(#992, #996, #997 and #998) needs separate evaluation for each idea.
+[PR #1201](https://github.com/mboworks/xff/pull/1201) isolates single-job comparison.
+The [caller participation study](benchmarks/caller-directory-reads-20261222.md)
+retains background directory readers after testing the trade-off independently.
 The next implementation candidates are the four investigations above, after measuring
 current main; none has an additional completed qualification waiting to be landed here.
