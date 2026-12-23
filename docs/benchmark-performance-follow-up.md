@@ -23,6 +23,10 @@ gain from decoding glibc directory blocks and the AVX-512 and allocator controls
 The [Linux directory fan-out comparison](benchmarks/directory-fanout-20261223.md)
 measures how sharing CPU time with the coordinator affects warm trees and delayed reads.
 
+The [segmented name comparison](benchmarks/segmented-listings-20261223.md)
+isolates the cost of flattening name-only listings and records how the new
+representation combines with sibling scheduling.
+
 ## Pending directory and archive descents
 
 The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of

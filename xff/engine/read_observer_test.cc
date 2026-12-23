@@ -39,6 +39,15 @@ class MemorySource final : public vfs::FileSystem {
 
   bool SupportsNameOnlyListings() const override { return true; }
 
+  absl::StatusOr<vfs::DirectoryNames> ReadCompactNames(std::string_view path) const override {
+    if (path != "compact") {
+      return absl::NotFoundError(path);
+    }
+    vfs::DirectoryNames names;
+    names.emplace_back().name = "segment";
+    return names;
+  }
+
   absl::StatusOr<std::vector<vfs::Entry>> ReadDirNames(std::string_view path) const override {
     if (path == "names") {
       return std::vector<vfs::Entry>{
@@ -155,6 +164,10 @@ TEST_F(ReadObserverTest, DirectoryObservationCapabilitiesAndFieldRequestsAreTran
   EXPECT_THAT(observer_.SupportsDirectoryMetadata(3), IsTrue());
   EXPECT_THAT(source_.observed_stat_workers, Eq(3));
   EXPECT_THAT(observer_.ReadDirNames("names"), IsOkAndHolds(ElementsAre(Field(&vfs::Entry::name, Eq("leaf")))));
+  EXPECT_THAT(
+      observer_.ReadCompactNames("compact"),
+      IsOkAndHolds(ElementsAre(Field(&vfs::DirectoryName::name, Eq("segment")))));
+  EXPECT_THAT(observer_.ReadCompactNames("missing"), StatusIs(absl::StatusCode::kNotFound));
   EXPECT_THAT(observer_.ReadDirMetadata("root", vfs::MetadataFields::kBasic), IsOk());
   EXPECT_THAT(source_.observed_fields, Optional(vfs::MetadataFields::kBasic));
   EXPECT_THAT(

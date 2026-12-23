@@ -320,20 +320,28 @@ absl::StatusOr<DirectoryMetadata> LocalFs::ReadDirMetadata(std::string_view dir,
   return DirectoryMetadata{.entries = std::move(entries)};
 }
 
+namespace {
+
+#if defined(__linux__) && defined(__GLIBC__) && (__GLIBC__ > 2 || __GLIBC_MINOR__ >= 30)
+// Both listing formats use this scratch space. Only the reader calls the
+// appenders below, which copy each name without re-entering the filesystem.
+// Allocate on first use and keep the 32 KiB off the worker stack.
+auto& DirectoryReadBuffer() {
+  static thread_local const auto kBuffer = std::make_unique<std::array<char, 32UZ * 1'024>>();
+  return *kBuffer;
+}
+#endif
+
+// The two listing formats share record validation and error handling. Each
+// appender owns the name before the next read can overwrite the native buffer.
+template<typename Append>
 // XFF_HOST_IO: read a native directory through a private, read-only descriptor.
-absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, bool include_paths) {
+absl::Status ForEachDirectoryName(std::string_view dir, const Append& append) {
   const std::string dir_str(dir);
-  mbo::container::SegmentedVector<Entry, {.segment_size = 4'096, .segment_reservation = 0}> entries;
-  const auto append = [&](std::string_view name, unsigned char type) {
-    if (name == "." || name == "..") {
-      return;
+  const auto consume = [&](std::string_view name, unsigned char type) {
+    if (name != "." && name != "..") {
+      append(name, TypeFromDirent(type));
     }
-    auto& entry = entries.emplace_back();
-    if (include_paths) {
-      entry.path = JoinPath(dir, name);
-    }
-    entry.name.assign(name);
-    entry.type = TypeFromDirent(type);
   };
 #if defined(__linux__) && defined(__GLIBC__) && (__GLIBC__ > 2 || __GLIBC_MINOR__ >= 30)
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): POSIX open is the required read-only ABI.
@@ -342,9 +350,9 @@ absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, 
     return absl::ErrnoToStatus(errno, absl::StrCat("opendir('", dir, "')"));
   }
   const absl::Cleanup close = [&] { ::close(descriptor); };
-  auto buffer = std::make_unique<std::array<char, 32UZ * 1'024>>();
+  auto& buffer = DirectoryReadBuffer();
   for (;;) {
-    const auto bytes = ::getdents64(descriptor, buffer->data(), buffer->size());
+    const auto bytes = ::getdents64(descriptor, buffer.data(), buffer.size());
     if (bytes <= 0) {
       // glibc readdir treats an unlinked open directory as end of input.
       if (bytes < 0 && errno != ENOENT) {
@@ -352,7 +360,7 @@ absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, 
       }
       break;
     }
-    std::string_view block(buffer->data(), static_cast<std::size_t>(bytes));
+    std::string_view block(buffer.data(), static_cast<std::size_t>(bytes));
     while (!block.empty()) {
       constexpr std::size_t kName = offsetof(dirent64, d_name);
       if (block.size() <= kName) {
@@ -368,7 +376,7 @@ absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, 
       if (end == std::string_view::npos) {
         return absl::DataLossError("unterminated directory name");
       }
-      append(field.substr(0, end), static_cast<unsigned char>(block[offsetof(dirent64, d_type)]));
+      consume(field.substr(0, end), static_cast<unsigned char>(block[offsetof(dirent64, d_type)]));
       block.remove_prefix(size);
     }
   }
@@ -386,7 +394,7 @@ absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, 
   for (const struct dirent* de = ::readdir(dirp); de != nullptr; de = ::readdir(dirp)) {
     // d_name is a fixed C char[] field; the array-to-pointer decay is inherent to reading it.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay,hicpp-no-array-decay)
-    append(de->d_name, de->d_type);
+    consume(de->d_name, de->d_type);
     errno = 0;
   }
   const int read_errno = errno;
@@ -395,7 +403,32 @@ absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, 
     return absl::ErrnoToStatus(read_errno, absl::StrCat("readdir('", dir, "')"));
   }
 #endif
+  return absl::OkStatus();
+}
+
+}  // namespace
+
+absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, bool include_paths) {
+  mbo::container::SegmentedVector<Entry, {.segment_size = 4'096, .segment_reservation = 0}> entries;
+  MBO_RETURN_IF_ERROR(ForEachDirectoryName(dir, [&](std::string_view name, FileType type) {
+    auto& entry = entries.emplace_back();
+    if (include_paths) {
+      entry.path = JoinPath(dir, name);
+    }
+    entry.name.assign(name);
+    entry.type = type;
+  }));
   return std::vector<Entry>(std::from_range, std::views::as_rvalue(entries));
+}
+
+absl::StatusOr<DirectoryNames> LocalFs::ReadCompactNames(std::string_view dir) const {
+  DirectoryNames names;
+  MBO_RETURN_IF_ERROR(ForEachDirectoryName(dir, [&](std::string_view name, FileType type) {
+    auto& entry = names.emplace_back();
+    entry.name.assign(name);
+    entry.type = type;
+  }));
+  return names;
 }
 
 absl::StatusOr<Metadata> LocalFs::Stat(std::string_view path, bool follow_symlinks) const {

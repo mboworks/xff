@@ -47,6 +47,7 @@ class ReadObserver final : public vfs::FileSystem {
   bool SupportsNameOnlyListings() const override { return backend_.SupportsNameOnlyListings(); }
 
   absl::StatusOr<std::vector<vfs::Entry>> ReadDirNames(std::string_view path) const override;
+  absl::StatusOr<vfs::DirectoryNames> ReadCompactNames(std::string_view path) const override;
 
   bool SupportsDirectoryMetadata(std::size_t stat_workers) const override {
     return backend_.SupportsDirectoryMetadata(stat_workers);

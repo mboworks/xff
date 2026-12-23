@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <utility>
 
+#include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "mbo/status/status_macros.h"
 #include "xff/vfs/mutations.h"
@@ -17,6 +19,19 @@ namespace xff::vfs {
 
 absl::StatusOr<std::vector<Entry>> FileSystem::ReadDirNames(std::string_view dir) const {
   return ReadDir(dir);
+}
+
+absl::StatusOr<DirectoryNames> FileSystem::ReadCompactNames(std::string_view dir) const {
+  if (!SupportsNameOnlyListings()) {
+    return absl::UnimplementedError("filesystem requires complete entry paths");
+  }
+  MBO_ASSIGN_OR_RETURN(auto entries, ReadDirNames(dir));
+  DirectoryNames names;
+  names.reserve(entries.size());
+  for (auto& entry : entries) {
+    names.emplace_back(std::move(entry.name), entry.type, entry.source);
+  }
+  return names;
 }
 
 absl::StatusOr<DirectoryMetadata> FileSystem::ReadDirMetadata(std::string_view, MetadataFields) const {
