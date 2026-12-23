@@ -126,6 +126,24 @@ test::pager_auto_leaves_a_piped_listing_alone() {
   expect_eq "${plain}" "${auto}"
 }
 
+test::direct_listing_keeps_nul_records_across_serial_and_parallel_batches() {
+  local root bin jobs index prefix name
+  root="$(test_tmpdir batches)"
+  mkdir -p "${root}/tree"
+  # Cross both the 16 KiB admission threshold and a full 64 KiB batch.
+  prefix="$(printf '%0206d' 0)"
+  for ((index = 1000; index < 1400; ++index)); do
+    name="${prefix}${index}.txt"
+    : >"${root}/tree/${name}"
+    printf '%s\0' "${root}/tree/${name}" >>"${root}/expected"
+  done
+  bin="$(_xff_bin)"
+  for jobs in 1 3 8; do
+    "${bin}" --no-pager --jobs="${jobs}" --sort=dir "${root}/tree" -type f -print0 >"${root}/actual"
+    cmp "${root}/expected" "${root}/actual"
+  done
+}
+
 test::pager_always_pages_ls_even_when_stdout_is_a_pipe() {
   # `always` is the explicit escape from `auto`'s terminal-only safety. A fake installed `less`
   # leaves a marker proving it ran despite captured stdout being a pipe.

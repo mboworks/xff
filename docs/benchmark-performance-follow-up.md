@@ -27,6 +27,10 @@ The [segmented name comparison](benchmarks/segmented-listings-20261223.md)
 isolates the cost of flattening name-only listings and records how the new
 representation combines with sibling scheduling.
 
+The [serial output comparison](benchmarks/serial-listing-output-20261223.md)
+measures pipe handoffs, first output and elapsed time against GNU find.
+It also checks the effect of changing the batch size with parallel readers.
+
 ## Pending directory and archive descents
 
 The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of

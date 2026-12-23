@@ -50,6 +50,12 @@ struct FlavorFacet {
 
 [[nodiscard]] absl::Span<const FlavorFacet> FlavorFacets();
 
+// Resolve the worker budget from composed, normalized globals. The CLI uses
+// the same decision as the walker when batching sustained output.
+[[nodiscard]] absl::StatusOr<std::size_t> ResolveJobs(
+    const std::vector<std::string>& globals,
+    std::optional<registry::Style> style);
+
 // Inspect the fully composed command without walking roots or evaluating actions.
 // Reports scheduling and potential retained state/content consumers, never measured usage.
 absl::StatusOr<std::string> ExplainResources(

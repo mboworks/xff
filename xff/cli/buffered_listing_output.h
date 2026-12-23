@@ -16,12 +16,13 @@
 #ifndef XFF_CLI_BUFFERED_LISTING_OUTPUT_H_
 #define XFF_CLI_BUFFERED_LISTING_OUTPUT_H_
 
-#include <array>
 #include <cstddef>
 #include <ostream>
 #include <streambuf>
 #include <string_view>
 #include <utility>
+
+#include "absl/container/fixed_array.h"
 
 namespace xff::cli {
 
@@ -31,8 +32,17 @@ namespace xff::cli {
 class BufferedListingOutput final : public std::streambuf {
  public:
   static constexpr std::size_t kCapacity = 4'096;
+  enum class Batch : std::size_t { kStandard = kCapacity, kLarge = 65'536 };
 
-  explicit BufferedListingOutput(std::ostream& output) : output_(output), original_(*output.rdbuf()) {
+  // Larger batches cut pipe handoffs on a serial walk and at high fan-out.
+  // With a small reader pool the coordinator needs to resume sooner to feed it.
+  // See the worker-count sweep in docs/benchmarks/serial-listing-output-20261223.md.
+  static constexpr Batch BatchForJobs(std::size_t jobs) {
+    return jobs == 1 || jobs >= 8 ? Batch::kLarge : Batch::kStandard;
+  }
+
+  explicit BufferedListingOutput(std::ostream& output, Batch batch = Batch::kStandard)
+      : output_(output), original_(*output.rdbuf()), buffer_(std::to_underlying(batch)) {
     setp(buffer_.begin(), buffer_.end());
     output_.rdbuf(this);
   }
@@ -80,7 +90,8 @@ class BufferedListingOutput final : public std::streambuf {
     if (count <= 0) {
       return 0;
     }
-    if (std::cmp_greater_equal(count, buffer_.size())) {
+    // Keep individual large records on the direct path even in a larger batch.
+    if (std::cmp_greater_equal(count, kCapacity)) {
       return FlushBuffer() ? original_.sputn(data, count) : 0;
     }
     if (count > epptr() - pptr() && !FlushBuffer()) {
@@ -94,14 +105,14 @@ class BufferedListingOutput final : public std::streambuf {
  private:
   bool FlushBuffer() {
     const auto count = static_cast<std::streamsize>(pptr() - pbase());
-    setp(buffer_.begin(), buffer_.end());
-    return count == 0 || original_.sputn(buffer_.data(), count) == count;
+    setp(pbase(), epptr());
+    return count == 0 || original_.sputn(pbase(), count) == count;
   }
 
   std::ostream& output_;
   std::streambuf& original_;
-  // Default initialization intentionally leaves unused byte storage untouched.
-  std::array<char, kCapacity> buffer_;
+  // Allocate only the selected batch on the heap. Unused bytes stay untouched.
+  absl::FixedArray<char, 0> buffer_;
 };
 
 }  // namespace xff::cli

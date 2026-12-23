@@ -21,6 +21,7 @@
 #include <ostream>
 #include <streambuf>
 #include <string>
+#include <string_view>
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -73,6 +74,46 @@ TEST_F(BufferedListingOutputTest, SmallWritesAreHeldUntilExplicitFlush) {
   EXPECT_THAT(sink.writes, Eq(1));
   EXPECT_THAT(sink.syncs, Eq(1));
   EXPECT_THAT(output.good(), IsTrue());
+}
+
+TEST_F(BufferedListingOutputTest, BatchSizeFollowsTheResolvedWorkerCount) {
+  using Batch = BufferedListingOutput::Batch;
+  EXPECT_THAT(BufferedListingOutput::BatchForJobs(1), Eq(Batch::kLarge));
+  EXPECT_THAT(BufferedListingOutput::BatchForJobs(2), Eq(Batch::kStandard));
+  EXPECT_THAT(BufferedListingOutput::BatchForJobs(7), Eq(Batch::kStandard));
+  EXPECT_THAT(BufferedListingOutput::BatchForJobs(8), Eq(Batch::kLarge));
+  EXPECT_THAT(BufferedListingOutput::BatchForJobs(16), Eq(Batch::kLarge));
+}
+
+TEST_F(BufferedListingOutputTest, LargeBatchKeepsShortRecordsTogetherAcrossPagesAndReusesStorage) {
+  BufferedListingOutput buffer(output, BufferedListingOutput::Batch::kLarge);
+  const std::string record(1'024, 'a');
+  const std::string batch(65'536, 'a');
+  for (int round = 0; round < 2; ++round) {
+    for (int i = 0; i < 64; ++i) {
+      buffer.WriteRecord(record);
+    }
+    EXPECT_THAT(sink.writes, Eq(round));
+  }
+  EXPECT_THAT(sink.bytes, EqualsText(batch));
+  buffer.WriteRecord(std::string_view("end\0", 4));
+  EXPECT_THAT(sink.writes, Eq(2));
+  output.flush();
+  EXPECT_THAT(sink.bytes, EqualsText(batch + batch + std::string("end\0", 4)));
+}
+
+TEST_F(BufferedListingOutputTest, LargeBatchStillBypassesLargeRecordsAndHonorsTiedDiagnostics) {
+  BufferedListingOutput buffer(output, BufferedListingOutput::Batch::kLarge);
+  const std::string large(BufferedListingOutput::kCapacity, 'x');
+  buffer.WriteRecord("prefix");
+  buffer.WriteRecord(large);
+  EXPECT_THAT(sink.writes, Eq(2));
+  EXPECT_THAT(sink.bytes, EqualsText("prefix" + large));
+  buffer.WriteRecord("tail");
+  std::ostream diagnostics(&sink);
+  diagnostics.tie(&output);
+  diagnostics << "diagnostic";
+  EXPECT_THAT(sink.bytes, EqualsText("prefix" + large + "taildiagnostic"));
 }
 
 TEST_F(BufferedListingOutputTest, EmptyFlushDoesNotWriteButSynchronizesDownstream) {
