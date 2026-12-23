@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 
 #include "absl/status/statusor.h"
 #include "xff/engine/evaluate.h"
@@ -67,6 +68,8 @@ class ExpressionExecution final {
     virtual ~Plan() = default;
     [[nodiscard]] virtual Worker MakeWorker(ExpressionWorkerRole role) const = 0;
     [[nodiscard]] virtual bool UsesIndexedMatchers() const = 0;
+
+    [[nodiscard]] virtual std::optional<PreparedExpression::PathListing> AsPathListing() const { return std::nullopt; }
   };
 
   explicit ExpressionExecution(std::unique_ptr<Plan> plan, ExpressionPreparation preparation = {});
@@ -78,6 +81,8 @@ class ExpressionExecution final {
 
   [[nodiscard]] Worker MakeWorker(ExpressionWorkerRole role = ExpressionWorkerRole::kConcurrent) const;
   [[nodiscard]] bool UsesIndexedMatchers() const;
+
+  [[nodiscard]] std::optional<PreparedExpression::PathListing> AsPathListing() const { return plan_->AsPathListing(); }
 
   [[nodiscard]] const ExpressionPreparation& Preparation() const { return preparation_; }
 

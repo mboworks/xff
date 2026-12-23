@@ -232,6 +232,25 @@ TEST_F(ProductionExpressionTest, CoordinatorAndWorkerKeepCapturesIndependentAfte
   }
 }
 
+TEST_P(ExpressionExecutionTest, PathListingsPreserveSelectionAndRecordBoundaries) {
+  const std::vector<std::vector<std::string>> cases{
+      {"root", "-print0"},
+      {"--sort=none", "root", "-type", "f", "-name", "*.txt", "-print0"},
+      {"root", "-type", "f", "-print0"},
+      {"root", "-type", "d,f", "-name", "*.txt", "-print"},
+      {"root", "-iname", "*.TXT", "-path", "root/sub/*", "-print0"},
+      {"root", "-name", "file[123].cc", "-ipath", "ROOT/*", "-print"},
+      {"root", "-name", "absent", "-print0"},
+      {"root", "-type", "f", "-o", "-name", "sub", "-print"},
+      {"root", "-print", "-type", "f", "-print0"},
+      {"root", "-type", "f", "-size", "+2c", "-print0"},
+      {"--implicit-print=yes", "root", "-type", "f", "-print0"},
+  };
+  for (const auto& args : cases) {
+    Check(args);
+  }
+}
+
 TEST_P(ExpressionExecutionTest, SelectionOutputSummariesAndComparisonPreserveTheWholeRun) {
   const std::vector<std::vector<std::string>> cases{
       {"root"},

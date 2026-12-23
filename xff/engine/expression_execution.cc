@@ -50,6 +50,8 @@ struct PreparedPlan final : ExpressionExecution::Plan {
 
   bool UsesIndexedMatchers() const override { return true; }
 
+  std::optional<PreparedExpression::PathListing> AsPathListing() const override { return expression.AsPathListing(); }
+
   PreparedExpression expression;
 };
 

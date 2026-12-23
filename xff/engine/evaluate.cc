@@ -37,6 +37,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -977,9 +978,13 @@ bool EvalFalse(const parser::Expr&, EvalContext&) {
 // folds the case-sensitive variant when FS-native matching is in effect (the
 // entry is on a case-folding volume, xff style, no --exact), so -name matches
 // the way the filesystem itself resolves names.
+bool FoldGlobCase(const parser::Expr& expr, bool fold_name_case) {
+  return expr.descriptor->fold_case || fold_name_case || expr.case_fold;
+}
+
 template<typename Matches>
 bool MatchNativeGlob(const parser::Expr& expr, const EvalContext& ctx, const Matches& matches) {
-  if (expr.descriptor->fold_case || ctx.fold_name_case || expr.case_fold) {
+  if (FoldGlobCase(expr, ctx.fold_name_case)) {
     return matches(FNM_CASEFOLD);
   }
   const bool exact = matches(0);
@@ -3506,10 +3511,13 @@ bool EvalPreparedTime(
   return std::holds_alternative<TimeSpec>(operand) && MatchesTimeSpec(std::get<TimeSpec>(operand), *time, context.now);
 }
 
+bool MatchesPreparedType(const PreparedOperand& operand, vfs::FileType type) {
+  return std::holds_alternative<TypeSpec>(operand) && MatchesTypeSpec(std::get<TypeSpec>(operand), type);
+}
+
 // NOLINTNEXTLINE(misc-const-correctness): PreparedEvalFn requires a mutable context.
 bool EvalPreparedType(const parser::Expr&, const PreparedOperand& operand, ExecutionSlots, EvalContext& context) {
-  return std::holds_alternative<TypeSpec>(operand)
-         && MatchesTypeSpec(std::get<TypeSpec>(operand), context.visit.metadata.type);
+  return MatchesPreparedType(operand, context.visit.metadata.type);
 }
 
 // NOLINTNEXTLINE(misc-const-correctness): PreparedEvalFn requires a mutable context.
@@ -4374,6 +4382,47 @@ struct PreparedExpression::Data {
     return node;
   }
 };
+
+std::optional<PreparedExpression::PathListing> PreparedExpression::AsPathListing() const {
+  // The nodes are in source preorder. With only AND operators, predicates
+  // run in that order until the first failure. Only the last may emit.
+  const auto& last = data_->nodes.back();
+  if (last.evaluate != &EvalOriginalOperand<&EvalPrint> && last.evaluate != &EvalOriginalOperand<&EvalPrint0>) {
+    return std::nullopt;
+  }
+  for (const auto& node : std::span(data_->nodes).first(data_->nodes.size() - 1)) {
+    const auto kind = node.expression.get().kind;
+    if (kind != parser::Expr::Kind::kAnd
+        && (kind != parser::Expr::Kind::kPredicate || node.policy.needs_metadata
+            || (node.evaluate != &EvalPreparedType && node.evaluate != &EvalPreparedName
+                && node.evaluate != &EvalPreparedPath))) {
+      return std::nullopt;
+    }
+  }
+  return PathListing{.data = *data_, .terminator = last.evaluate == &EvalOriginalOperand<&EvalPrint> ? '\n' : '\0'};
+}
+
+bool PreparedExpression::PathListing::Matches(const Visit& visit, bool fold_name_case) const {
+  for (const auto& node : std::span(data.nodes).first(data.nodes.size() - 1)) {
+    const auto& expr = node.expression.get();
+    if (expr.kind == parser::Expr::Kind::kAnd) {
+      continue;
+    }
+    const auto& operand = data.operands.at(node.operand.value());
+    if (node.evaluate == &EvalPreparedType) {
+      if (!MatchesPreparedType(operand, visit.metadata.type)) {
+        return false;
+      }
+    } else {
+      const auto text = node.evaluate == &EvalPreparedName ? visit.name : visit.path;
+      const bool fold = FoldGlobCase(expr, fold_name_case);
+      if (!MatchesPreparedGlob(expr, operand, text, fold ? FNM_CASEFOLD : 0)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
 
 struct PreparedExpression::Cursor {
   struct Environment {

@@ -12,6 +12,11 @@ The [dense history handoff](benchmark-dense-history-20261115.md#github-historica
 records the newest-first, resumable GitHub backfill follow-up and its ten-revision batch policy.
 It is collection/publication work, separate from the performance candidate below.
 
+## High-count file listings
+
+The [large file listing comparison](benchmarks/large-file-listings-20261223.md)
+qualifies prepared path listings and single-child read-ahead against main and GNU find.
+
 ## Pending directory and archive descents
 
 The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of

@@ -20,6 +20,7 @@
 #include <cstddef>
 #include <ostream>
 #include <streambuf>
+#include <string_view>
 #include <utility>
 
 namespace xff::cli {
@@ -49,6 +50,16 @@ class BufferedListingOutput final : public std::streambuf {
   BufferedListingOutput& operator=(const BufferedListingOutput&) = delete;
   BufferedListingOutput(BufferedListingOutput&&) = delete;
   BufferedListingOutput& operator=(BufferedListingOutput&&) = delete;
+
+  // The CLI installs this buffer only on an untied, non-throwing stream
+  // without unitbuf. Keep it installed so tied diagnostics still flush it.
+  void WriteRecord(std::string_view record) {
+    if (output_.good()
+        && xsputn(record.data(), static_cast<std::streamsize>(record.size()))
+               != static_cast<std::streamsize>(record.size())) {
+      output_.setstate(std::ios_base::badbit);
+    }
+  }
 
  protected:
   int sync() override { return FlushBuffer() ? original_.pubsync() : -1; }
