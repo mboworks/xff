@@ -989,13 +989,17 @@ int RunMain(std::string_view program, const std::vector<std::string>& args, xff:
   std::size_t direct_output_budget = 4 * xff::cli::BufferedListingOutput::kCapacity;
   const bool can_buffer = !quiet && !stdout_is_tty && !takes_terminal
                           && listing_pager.action == xff::cli::PagerAction::kDirect && std::cout.good()
-                          && std::cout.exceptions() == std::ios_base::goodbit
+                          && std::cout.tie() == nullptr && std::cout.exceptions() == std::ios_base::goodbit
                           && (std::cout.flags() & std::ios_base::unitbuf) == 0;
   const xff::engine::RunResult result = xff::engine::RunFind(
       command, fs,
       [quiet, can_buffer, &direct_output_budget, &buffered_listing](std::string_view record) {
         if (!quiet) {  // --quiet suppresses output; the match is still recorded via `matched`
-          if (can_buffer && !buffered_listing && std::cout.good()) {
+          if (buffered_listing) {
+            buffered_listing->WriteRecord(record);
+            return;
+          }
+          if (can_buffer && std::cout.good()) {
             if (record.size() >= direct_output_budget) {
               buffered_listing = std::make_unique<xff::cli::BufferedListingOutput>(std::cout);
             } else {

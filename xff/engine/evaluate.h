@@ -391,6 +391,17 @@ class PreparedExpression final {
   struct Data;
 
  public:
+  // A conjunction of type and glob tests followed by one path action. Borrows
+  // the same operands and source expressions as a coordinator worker.
+  struct PathListing {
+    const Data& data;
+    char terminator;
+
+    [[nodiscard]] bool Matches(const Visit& visit, bool fold_name_case) const;
+  };
+
+  [[nodiscard]] std::optional<PathListing> AsPathListing() const;
+
   // Eager construction remains available for qualification against on-demand worker slots.
   enum class MatcherInitialization {
     kOnDemand,

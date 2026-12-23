@@ -6226,6 +6226,12 @@ RunResult RunFindCore(
     return RunResult{.errors = 2};
   }
   const auto& serial_execution = executions->serial;
+  const auto path_listing =
+      serial_execution && !full_metadata && !implicit_print && !command.rg && (!fs_native_case || uniform_native_case)
+          ? serial_execution->AsPathListing()
+          : std::nullopt;
+  options.read_only_listing = path_listing && !skip_hidden && skip_vcs_names.empty() && ignore_patterns.empty()
+                              && !compare_explicit_ignore && !rooted_ignore_files.Active() && !ignore_files.Active();
   const auto& output_execution = executions->output;
   const auto serial_evaluator =
       serial_execution ? std::optional(serial_execution->MakeWorker(ExpressionWorkerRole::kCoordinator)) : std::nullopt;
@@ -6424,6 +6430,18 @@ RunResult RunFindCore(
         const bool parallel_entry =
             parallel_match && !visit.dived && !visit.fs_owner && visit.metadata.source != vfs::Source::kArchiveMember;
         if (!type_selected(visit)) {
+          return WalkAction::kContinue;
+        }
+        if (path_listing) {
+          if (path_listing->Matches(visit, uniform_fold_name_case)) {
+            if (path_listing->terminator == '\0') {
+              // Walk borrows the entire string, including a readable trailing NUL.
+              emit(std::string_view(visit.path.data(), visit.path.size() + 1));
+            } else {
+              action_records.EmitRecord(visit.path, path_listing->terminator, emit);
+            }
+            any_match = true;
+          }
           return WalkAction::kContinue;
         }
         if (parallel_entry) {

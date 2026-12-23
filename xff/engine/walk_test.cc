@@ -352,6 +352,7 @@ TEST_F(NameListingTest, SharedPrefixSurvivesGrowingAndShrinkingEntryNames) {
           filesystem, roots, {.sort = SortOrder::kNone, .metadata = MetadataDemand::kOnDemand},
           [&](const Visit& visit) {
             EXPECT_THAT(visit.EnsureMetadata(), IsOk());
+            EXPECT_THAT(std::string_view(visit.path.data(), visit.path.size() + 1).back(), Eq('\0'));
             paths.emplace_back(visit.path);
             return WalkAction::kContinue;
           },

@@ -167,6 +167,51 @@ WalkLog Record(const WideFs& fs, const WalkOptions& options, std::size_t stop_af
 
 struct WalkParallelTest : ::testing::Test {};
 
+TEST_F(WalkParallelTest, SingleChildReadPreservesOrderAndDefersErrorsUntilDescent) {
+  struct ChainFs final : DirectoryFs {
+    mutable std::thread::id reader;
+
+    bool SupportsNameOnlyListings() const override { return true; }
+
+    absl::StatusOr<std::vector<vfs::Entry>> ReadDirNames(std::string_view path) const override {
+      if (path != "root") {
+        reader = std::this_thread::get_id();
+        return absl::PermissionDeniedError(path);
+      }
+      std::vector<vfs::Entry> entries;
+      entries.reserve(513);
+      for (std::size_t index = 0; index < 512; ++index) {
+        entries.push_back({.name = std::to_string(index), .type = vfs::FileType::kRegular});
+      }
+      entries.push_back({.name = "child", .type = vfs::FileType::kDirectory});
+      return entries;
+    }
+  };
+
+  ChainFs fs;
+  WalkOptions options{.metadata = MetadataDemand::kNever, .read_only_listing = true};
+  const auto serial = Record(fs, options);
+  EXPECT_THAT(fs.reader, Eq(std::this_thread::get_id()));
+  EXPECT_THAT(serial.visits, SizeIs(514));
+  EXPECT_THAT(
+      serial.errors, ElementsAre(std::make_pair(std::string("root/child"), absl::StatusCode::kPermissionDenied)));
+  options.workers = 3;
+  const auto parallel = Record(fs, options);
+  EXPECT_THAT(fs.reader == std::this_thread::get_id(), IsFalse());
+  EXPECT_THAT(parallel.visits, Eq(serial.visits));
+  EXPECT_THAT(parallel.errors, Eq(serial.errors));
+  EXPECT_THAT(parallel.visitors, ElementsAre(std::this_thread::get_id()));
+  EXPECT_THAT(Record(fs, options, 3).errors, IsEmpty());
+  fs.reader = {};
+  options.max_depth = 1;
+  EXPECT_THAT(Record(fs, options).errors, IsEmpty());
+  EXPECT_THAT(fs.reader, Eq(std::thread::id{}));
+  options.max_depth = -1;
+  options.read_only_listing = false;
+  EXPECT_THAT(Record(fs, options).errors, Eq(serial.errors));
+  EXPECT_THAT(fs.reader, Eq(std::this_thread::get_id()));
+}
+
 TEST_F(WalkParallelTest, EagerStatsOverlapAndKeepCoordinatorVisitOrderAndFields) {
   constexpr auto kFields = std::to_array({vfs::MetadataFields::kBasic, vfs::MetadataFields::kBirthTime});
   for (const auto fields : kFields) {

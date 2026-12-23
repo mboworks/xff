@@ -26,6 +26,7 @@
 #include <optional>
 #include <ranges>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -117,6 +118,7 @@ struct ChildBatch {
   ChildBatch& operator=(ChildBatch&&) noexcept = default;
 
   std::vector<Stated> entries;
+  std::vector<vfs::Entry> names;
   std::vector<CompleteMetadata> eager;
   std::vector<std::vector<CompleteMetadata>> chunks;
   mutable LazyMetadataPool lazy;
@@ -645,27 +647,12 @@ class Walker {
             : static_cast<std::size_t>(std::ranges::count_if(
                   entries, [this](const vfs::Entry& entry) { return NeedsEagerMetadata(entry); }));
     children.eager.reserve(eager_count);
-    std::string stat_path;
-    std::size_t prefix_size = std::string::npos;
+    StatPath stat_path(directory, name_only_listings_);
     for (vfs::Entry& entry : entries) {
       if (!NeedsEagerMetadata(entry)) {
         children.entries.emplace_back(std::move(entry.path), std::move(entry.name), entry.type, entry.source);
       } else {
-        const std::string_view path = [&] {
-          if (!name_only_listings_) {
-            return std::string_view(entry.path);
-          }
-          if (prefix_size == std::string::npos) {
-            stat_path.assign(directory);
-            if (!stat_path.empty() && stat_path.back() != '/') {
-              stat_path.push_back('/');
-            }
-            prefix_size = stat_path.size();
-          }
-          stat_path.resize(prefix_size);
-          stat_path.append(entry.name);
-          return std::string_view(stat_path);
-        }();
+        const std::string_view path = stat_path.For(entry);
         if (entry.name.empty()) {
           entry.name = Basename(path);
         }
@@ -728,13 +715,31 @@ class Walker {
     return result;
   }
 
+  ChildBatch FinishOrdinary(std::vector<vfs::Entry> entries, std::string_view dir) const {
+    if (!name_only_listings_ || options_.metadata == MetadataDemand::kAlways || options_.post_order
+        || (options_.sort != SortOrder::kNone && options_.sort != SortOrder::kRoots)) {
+      return StatOrdinaryEntries(absl::MakeSpan(entries), dir);
+    }
+    // Keep the original names in encounter order. Finish the required stats
+    // before the first visit, just as for a sortable batch.
+    ChildBatch batch;
+    StatPath path(dir, true);
+    for (const auto& entry : entries) {
+      if (NeedsEagerMetadata(entry)) {
+        batch.eager.emplace_back(StatNode(path.For(entry), follow_children_));
+      }
+    }
+    batch.names = std::move(entries);
+    return batch;
+  }
+
   Listing ReadDir(const std::string& dir) const {
     if (bulk_metadata_listings_) {
       MBO_ASSIGN_OR_RETURN(auto listing, ReadObservedEntries(dir));
       return FinishEntries(std::move(listing), dir);
     }
     MBO_ASSIGN_OR_RETURN(auto entries, name_only_listings_ ? fs_.ReadDirNames(dir) : fs_.ReadDir(dir));
-    return StatOrdinaryEntries(absl::MakeSpan(entries), dir);
+    return FinishOrdinary(std::move(entries), dir);
   }
 
   // Only the coordinator dispatches and joins stat chunks. Directory read-ahead jobs
@@ -750,7 +755,7 @@ class Walker {
         || fs_owner_ || absl::c_any_of(entries, [](const vfs::Entry& entry) {
              return entry.source == vfs::Source::kArchiveMember;
            })) {
-      return StatOrdinaryEntries(absl::MakeSpan(entries), dir);
+      return FinishOrdinary(std::move(entries), dir);
     }
     const auto chunks = (entries.size() + kChunk - 1) / kChunk;
     const auto pending = std::min(chunks, options_.workers);
@@ -900,10 +905,8 @@ class Walker {
       LazyMetadataPool& metadata_pool,
       int depth,
       bool dived = false,
-      std::string_view path = {}) {
-    if (path.empty()) {
-      path = stated.path;
-    }
+      const std::string& scratch = {}) {
+    const std::string& path = scratch.empty() ? stated.path : scratch;
     if (!stated.ok) {
       // -ignore_readdir_race: an entry that vanished after readdir (ENOENT) is a
       // race, not an error worth reporting; other stat failures still surface.
@@ -1020,6 +1023,26 @@ class Walker {
     ancestors_.erase(id);
   }
 
+  // A wide directory with a single child directory has no sibling parallelism.
+  // Amortize worker startup over the parent's remaining work. Delay consuming
+  // the result (including errors) until the normal point of descent.
+  ReadRequest ReadOnlyChild(ChildBatch& batch, int depth, std::string_view directory) {
+    constexpr std::size_t kMinEntries = 512;
+    if (!options_.read_only_listing || options_.workers <= 1 || fs_owner_ || batch.names.size() < kMinEntries
+        || batch.eager.size() != 1) {
+      return {};
+    }
+    const Stated candidate({}, {}, batch.eager.front());
+    if (!Descendable(candidate, depth) || ancestors_.contains({candidate.Device(), candidate.Inode()})) {
+      return {};
+    }
+    const auto child =
+        std::ranges::find_if(batch.names, [this](const auto& entry) { return NeedsEagerMetadata(entry); });
+    StatPath path(directory, true);
+    pool_.Start(1);
+    return pool_.SubmitDirectory(path.For(*child));
+  }
+
   // Recurses a directory's (already sorted) children. The sort modes differ only
   // in how a subdirectory's entry is grouped relative to its subtree. A bounded
   // window overlaps sibling reads while the coordinator visits in order.
@@ -1041,10 +1064,36 @@ class Walker {
         }
         prefix_size = path_scratch.size();
       }
-      path_scratch.resize(prefix_size);
-      path_scratch.append(child.name);
+      // XFF_ABI_POINTER: std::string::resize_and_overwrite supplies the writable buffer.
+      path_scratch.resize_and_overwrite(prefix_size + child.name.size(), [&](char* buffer, std::size_t size) noexcept {
+        std::ranges::copy(child.name, std::span(buffer, size).subspan(prefix_size).begin());
+        return size;
+      });
       return VisitOne(child, batch.lazy, depth, false, path_scratch);
     };
+    if (!batch.names.empty()) {
+      auto read = ReadOnlyChild(batch, depth, directory);
+      std::size_t next = 0;
+      for (auto& entry : batch.names) {
+        Stated child = NeedsEagerMetadata(entry) ? Stated({}, std::move(entry.name), batch.eager.at(next++))
+                                                 : Stated({}, std::move(entry.name), entry.type, entry.source);
+        const WalkAction action = visit_child(child);
+        if (stopped_) {
+          return;
+        }
+        if (action != WalkAction::kPrune && Descendable(child, depth)) {
+          child.path = path_scratch;
+          children.push_back(std::move(child));
+        }
+      }
+      std::vector<vfs::Entry>().swap(batch.names);
+      if (read.Valid() && children.size() == 1 && &*children.front().complete == &batch.eager.front()) {
+        Descend(children.front(), depth, read);
+      } else {
+        DescendPending(children, depth);
+      }
+      return;
+    }
     // Inline DFS at each entry's position. kTree emits a subtree in its sorted
     // place; post-order (`-depth`) always uses this shape (descend then visit).
     if (options_.sort == SortOrder::kTree || options_.sort == SortOrder::kGlobal || options_.post_order) {
@@ -1112,7 +1161,10 @@ class Walker {
         ++pending;
       }
     }
-    const auto remaining = absl::MakeConstSpan(children).subspan(0, pending);
+    DescendPending(absl::MakeConstSpan(children).subspan(0, pending), depth);
+  }
+
+  void DescendPending(absl::Span<const Stated> remaining, int depth) {
     ReadFrontier reads(*this, remaining, depth);
     for (std::size_t i = 0; i < remaining.size(); ++i) {
       if (stopped_) {

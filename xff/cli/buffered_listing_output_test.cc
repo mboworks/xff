@@ -230,10 +230,24 @@ TEST_F(BufferedListingOutputTest, TiedDiagnosticStreamFlushesListingFirst) {
   const auto buffer = std::make_unique<BufferedListingOutput>(output);
   std::ostream diagnostics(&sink);
   diagnostics.tie(&output);
-  output << "listing";
+  buffer->WriteRecord("listing");
   diagnostics << "diagnostic";
   EXPECT_THAT(sink.bytes, EqualsText("listingdiagnostic"));
   EXPECT_THAT(output.bad(), IsFalse());
+}
+
+TEST_F(BufferedListingOutputTest, DirectRecordsPreserveEmbeddedNulsAndStopOnShortWrites) {
+  const auto buffer = std::make_unique<BufferedListingOutput>(output);
+  const std::string record("path\0", 5);
+  buffer->WriteRecord(record);
+  output.flush();
+  EXPECT_THAT(sink.bytes, EqualsText(record));
+  sink.write_limit = 1;
+  buffer->WriteRecord(std::string(BufferedListingOutput::kCapacity, 'x'));
+  EXPECT_THAT(output.bad(), IsTrue());
+  buffer->WriteRecord("skipped");
+  EXPECT_THAT(sink.bytes, EqualsText(record + "x"));
+  EXPECT_THAT(sink.writes, Eq(2));
 }
 
 }  // namespace

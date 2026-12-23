@@ -108,10 +108,15 @@ struct WalkOptions {
   // than holding a directory's worth of open archives). Only a caller that needs the answer at visit
   // time - a reduction that must not count both a container and its members - turns this on.
   bool mount_before_visit = false;
+  // Only for read-only visitors that cannot prune. Allow one child directory
+  // read to overlap its parent's visits when no sibling reads can overlap.
+  bool read_only_listing = false;
 };
 
 // One visited entry handed to the `Visitor`. `path`/`name` reference storage
-// owned by the walk for the duration of the call only.
+// owned by the walk for the duration of the call only. Walk supplies the
+// entire path string, with one readable NUL just past the view. Visits
+// synthesized by other callers need not provide that trailing byte.
 struct Visit {
   std::string_view path;          // path as traversed (root prefix preserved, like find)
   std::string_view name;          // final path component
