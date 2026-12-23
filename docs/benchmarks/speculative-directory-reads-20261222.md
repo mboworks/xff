@@ -28,6 +28,66 @@ backend never sees the discarded directory, every other path is read once, and t
 walker publishes no error. The test uses condition variables with bounded failure
 timeouts. The separate early-stop test compares all visits against serial execution.
 
+## Linux recheck with one CPU per job
+
+The [earlier three batches](#final-cancellation-check) suggested a 5.80% slowdown
+listing the wide tree with four jobs. That size of regression did not recur.
+Pruning 100 of 128 directories saved 46% to 62% at two to four CPUs in the new
+comparison. Every one of the 24 batches favored cancellation at each of those
+counts. One job skips speculative reads and serves as a control.
+
+The [December 23 measurements and scripts](cancellation-20261223.json.gz) compare
+the optimized Linux x86-64 `xff` release builds from
+[main after #1201](https://github.com/mboworks/xff/actions/runs/51199927202)
+(`afedff4c3f`) and [#1203](https://github.com/mboworks/xff/actions/runs/51316393999)
+(`79f7f42dbd`). On drogon (Ryzen 9 9950X, tmpfs), `--jobs=N` and the verified
+Linux affinity mask both used N CPUs, starting at CPU 4. The same mask covered
+the launcher, walker and output reader. The previous four-job run already had
+four CPUs, so the new cap cannot explain a change in that case.
+
+The broad tree has 128 directories with 512 files each. The wide tree has six
+with 8,192 each. Each invocation uses `--sort=tree`. Negative changes mean less
+elapsed time. Each cell reports the median of paired batch ratios. The intervals
+use 10,000 bootstrap resamples of whole batches, separately for each case.
+
+| CPUs | Broad prune | Broad stop | Wide stop | Broad list | Wide list | Broad stat | Wide stat |
+| ---: | ----------: | ---------: | --------: | ---------: | --------: | ---------: | --------: |
+|    1 |      +1.18% |     +2.65% |    +2.16% |     +0.41% |    +0.97% |     -0.98% |    -1.03% |
+|    2 |     -61.80% |     -6.17% |   -11.99% |     +0.38% |    +1.59% |     -0.80% |    -0.71% |
+|    3 |     -57.19% |     -7.55% |    -5.65% |     +1.21% |    +2.40% |     -0.09% |    -0.07% |
+|    4 |     -46.37% |     +2.12% |    +1.29% |     +3.77% |    +2.51% |     -0.77% |    -0.03% |
+
+The first pass balanced main, a repeat, a byte-identical copy and the candidate
+across all four run positions after warmup. Each batch used four timed runs per
+label, raised to 16 for the disputed four-CPU wide listing. Its +2.51% interval
+ran from -0.04% to +4.80%. The identical copy measured +1.90%. The four-CPU
+broad listing also warranted a second look at +3.77% (+1.23% to +7.09%).
+
+Two further tests balanced **two copies of each build**. Each batch ran main,
+candidate, candidate, main or the reverse, rotating copies through all positions.
+The one-root test used 128 batches. The sustained test listed the same root
+80 times per process for 16 batches. Median times ranged from 0.52 to 1.32 seconds.
+All runs drained stdout and checked its length. The short runs and sustained
+warmups also verified its SHA-256 against independently generated paths.
+
+| Tree  | CPUs | One root (95% interval) | 80 roots (95% interval) |
+| ----- | ---: | ----------------------: | ----------------------: |
+| Broad |    1 | +0.21% (-0.14 to +1.03) | -1.59% (-3.14 to +1.25) |
+| Broad |    2 | -1.01% (-1.87 to +0.62) | -0.83% (-1.55 to +0.69) |
+| Broad |    3 | +1.18% (-0.41 to +3.03) | -0.40% (-1.38 to +0.08) |
+| Broad |    4 | -0.66% (-2.24 to +1.95) | -0.43% (-1.35 to +0.69) |
+| Wide  |    1 | -0.76% (-1.87 to +0.74) | -0.86% (-1.94 to +1.66) |
+| Wide  |    2 | -1.20% (-2.84 to +1.02) | +0.09% (-1.23 to +0.69) |
+| Wide  |    3 | +0.14% (-1.51 to +2.14) | -0.62% (-1.89 to +0.54) |
+| Wide  |    4 | +0.60% (-0.62 to +2.19) | -0.46% (-0.81 to +0.21) |
+
+Neither replication established a consistent full-listing penalty. Small changes
+remain possible. These warm tmpfs tests include startup and cannot isolate its
+cost or predict cold storage performance. Early exit still depends on how many
+reads have begun. Extract the archive's `scripts/analysis.py` and run
+`python3 analysis.py cancellation-20261223.json.gz` for timings, controls, CPU
+time and peak RSS.
+
 ## Retaining completed listings
 
 The limit trial charges completed speculative listings across all active recursion
@@ -47,6 +107,9 @@ Deep listing time rose 78.10%. On macOS the metadata scan fell from
 reduction is real, but each additional read can be much more expensive on slow storage.
 
 ## Final cancellation check
+
+This December 22 comparison predates the Linux recheck above. It used a fixed
+four-CPU Linux mask at every job count. macOS job counts only set worker limits.
 
 The initial cancellation trial checked the task kind. Every submitted metadata chunk
 already has a consumer that takes its result. The final change removes that redundant
