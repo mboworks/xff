@@ -33,6 +33,8 @@ using ::testing::ElementsAre;
 using ::testing::Eq;
 using ::testing::Gt;
 using ::testing::IsEmpty;
+using ::testing::IsFalse;
+using ::testing::IsTrue;
 using ::testing::NotNull;
 using ::testing::SizeIs;
 
@@ -719,6 +721,57 @@ TEST_F(WalkParallelTest, ReusedRequestsPreserveDirectoryErrorPublicationOrder) {
   EXPECT_THAT(parallel.reads, SizeIs(parallel.directories + 1));
 }
 
+struct BlockedDirectoryFs final : DirectoryFs {
+  mutable int started = 0;
+  mutable bool release = false;
+  mutable bool timed_out = false;
+
+  absl::StatusOr<std::vector<vfs::Entry>> ReadDir(std::string_view path) const override {
+    if (path == "root/d0" || path == "root/d1") {
+      std::unique_lock lock(trace->mutex);
+      ++started;
+      trace->condition.notify_all();
+      if (!trace->condition.wait_for(lock, std::chrono::seconds(5), [&] { return release; })) {
+        timed_out = true;
+      }
+    }
+    return DirectoryFs::ReadDir(path);
+  }
+};
+
+TEST_F(WalkParallelTest, PruningRemovesQueuedReadBeforeSlotReuse) {
+  BlockedDirectoryFs fs;
+  // In tree order d0 and d1 occupy both workers. Prune d10,
+  // refill its recycled slot, then release both workers when visiting d11.
+  fs.directories = 24;
+  fs.unreadable = {"root/d10"};
+  const auto roots = std::to_array<std::string>({"root"});
+  const auto visit = [&](const Visit& entry) {
+    if (entry.path == "root/d0") {
+      std::unique_lock lock(fs.trace->mutex);
+      EXPECT_THAT(
+          fs.trace->condition.wait_for(lock, std::chrono::seconds(5), [&] { return fs.started == 2; }), IsTrue());
+    }
+    if (entry.path == "root/d11") {
+      const std::scoped_lock lock(fs.trace->mutex);
+      fs.release = true;
+      fs.trace->condition.notify_all();
+    }
+    return entry.depth == 1 && entry.path < "root/d11" ? WalkAction::kPrune : WalkAction::kContinue;
+  };
+  EXPECT_THAT(
+      Walk(
+          fs, roots, {.sort = SortOrder::kTree, .workers = 2}, visit,
+          [](std::string_view, absl::Status status) { EXPECT_THAT(status, IsOk()); }),
+      IsOk());
+  EXPECT_THAT(fs.timed_out, IsFalse());
+  EXPECT_THAT(fs.reads.contains("root/d10"), IsFalse());
+  EXPECT_THAT(fs.reads, SizeIs(fs.directories));
+  for (const auto& [path, count] : fs.reads) {
+    EXPECT_THAT(count, Eq(1)) << path;
+  }
+}
+
 TEST_F(WalkParallelTest, AbandonedRequestsDrainWithoutPublishingUnvisitedErrors) {
   DirectoryFs serial;
   DirectoryFs parallel;
@@ -730,8 +783,10 @@ TEST_F(WalkParallelTest, AbandonedRequestsDrainWithoutPublishingUnvisitedErrors)
   const auto actual = Record(parallel, {.sort = SortOrder::kDir, .workers = 3}, stop_after);
   EXPECT_THAT(actual.visits, Eq(expected.visits));
   EXPECT_THAT(actual.errors, IsEmpty());
-  // Walk joins the workers before returning, including already queued abandoned reads.
-  EXPECT_THAT(parallel.reads.at("root/d100"), Eq(1));
+  // Already dispatched reads may finish. Abandoned queue entries can be removed.
+  for (const auto& [path, count] : parallel.reads) {
+    EXPECT_THAT(count, Eq(1)) << path;
+  }
 }
 
 }  // namespace

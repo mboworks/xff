@@ -303,13 +303,14 @@ success alone cannot establish a performance improvement or a portable default.
 ## Concurrency correctness
 
 - **`-prune`** - the coordinator evaluates the entry and suppresses descent when
-  the visitor returns prune. Depending on the ordering mode, batched read-ahead
-  may read the pruned directory's listing before or after that decision, but no
-  entry from the pruned subtree is visited or acted upon.
-- **`-quit`** - the coordinator stops visiting entries immediately. Workers only
-  perform leaf directory reads and do not inspect the walk's stop flag; already
-  submitted reads finish while the pool is destroyed. Their results are ignored,
-  and no new expression actions are run. Exit status follows the normal model.
+  the visitor returns prune. When it drops a speculative request, the pool removes
+  the queued index under the dispatch mutex before reusing the slot. A worker that
+  has already claimed the read may finish it. No entry from the pruned subtree
+  is visited or acted upon.
+- **`-quit`** - the coordinator stops visiting entries immediately. As read-ahead
+  requests unwind, the same cancellation rule applies to each queued sibling.
+  Workers finish any claimed reads before the pool returns. Their results are
+  ignored and no new expression actions run. Exit status follows the normal model.
 - **`-depth` (post-order)** - children before parent. The ordering layer holds a
   directory's own visit until its subtree has been emitted; under `none` this
   still means a parent waits on its descendants' completion.
