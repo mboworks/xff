@@ -13,6 +13,7 @@ import posixpath
 import re
 import subprocess
 import tempfile
+import time
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
 from urllib.request import urlopen
 
@@ -289,7 +290,7 @@ def validate_site(output, repository, tag):
                 raise ValueError(f"{document}: missing generated anchor: {link}")
 
 
-def build(source, retained, repository, tag, renderer=render, config_path=None,
+def build(source, retained, repository, tag, renderer=None, config_path=None,
           generated_root=None):
     source = source.resolve()
     release_version = version(tag)
@@ -348,13 +349,19 @@ def build(source, retained, repository, tag, renderer=render, config_path=None,
                     f'<body><nav>{navigation}</nav><p>{repo} {tag}</p><main>{body}</main>'
                     f'<footer>Release snapshot &middot; {sha}</footer></body></html>\n')
 
-        for document in sorted(documents):
+        render_page = render if renderer is None else renderer
+        for index, document in enumerate(sorted(documents)):
+            # GitHub recommends a one-second pause between consecutive POSTs.
+            # Fast runners can otherwise exhaust the Markdown endpoint's
+            # secondary limit within a single site build.
+            if index and render_page is render:
+                time.sleep(1)
             parser = Links(source, output, document, {
                 **documents,
                 **files,
                 **{logical: mapping["destination"] for logical, mapping in generated_html.items()},
             }, repository, sha, tag)
-            parser.feed(headings(renderer((source / document).read_text(), repository)))
+            parser.feed(headings(render_page((source / document).read_text(), repository)))
             target = output / documents[document]
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(page(document, "".join(parser.parts)))
