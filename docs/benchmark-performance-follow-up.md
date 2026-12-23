@@ -113,6 +113,8 @@ shared-executor, output-credit, direct-vector, JSON-reservation and arena/contai
 trials must not be submitted as established improvements. The historical executor stack
 (#992, #996, #997 and #998) needs separate evaluation for each idea.
 [PR #1201](https://github.com/mboworks/xff/pull/1201) isolates single-job comparison.
+[PR #1203](benchmarks/speculative-directory-reads-20261222.md) cancels queued reads
+after pruning or early exit while preserving background reader capacity.
 The [caller participation study](benchmarks/caller-directory-reads-20261222.md)
 retains background directory readers after testing the trade-off independently.
 The next implementation candidates are the four investigations above, after measuring

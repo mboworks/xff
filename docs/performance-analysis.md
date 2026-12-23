@@ -2870,9 +2870,9 @@ The current rejected policies are also constraints on new experiments:
   and macOS listings by 7.3-8.8%.
 - #1001 is closed: the remaining-work planner regressed nested content by 54.8% Linux / 35.2% macOS.
 - #1000 is closed as superseded by the diagnostics in #1035, not as a failed measurement technique.
-- #992/#996/#997/#998 remain unqualified. Shared execution, caller participation, cancellation,
-  byte reservations and fairness are not categorically rejected, but their current integrations
-  cannot be promoted past the recorded workload regressions.
+- The combined #992/#996/#997/#998 designs regressed on some workloads. The isolated
+  [queued read cancellation](benchmarks/speculative-directory-reads-20261222.md) landed in #1203.
+  [Caller participation](benchmarks/caller-directory-reads-20261222.md) reduced overlap on slow reads.
 - The narrower read-ahead window, generic larger output batches, per-batch asynchronous overlap,
   default allocator replacement and the previous recycling API have unfavorable or insufficient
   evidence. Revisit only with a specific changed mechanism and new controls.

@@ -6,11 +6,17 @@ broad listing took 74% to 87% longer across three batches. With simulated 2 ms r
 the same worker count took almost twice as long. The occasional win does not justify
 reserving a reader for the coordinator.
 
+The December 22 trial compared each variant with the same baseline (`78cf3c3b27`).
+Linux allowed four CPUs for every job count. The two-job result therefore describes
+two requested workers on a four-CPU allocation. It cannot predict performance under
+a two-CPU cap. The [later Linux measurements](speculative-directory-reads-20261222.md#linux-recheck-with-one-cpu-per-job)
+matched CPU limits to job counts for queued read cancellation, a separate change.
+
 ## What changed from #998
 
 The [previous experiments](executor-copy-audit-20261101.md) combined caller participation
 with changes to scheduling and matching. This trial applies only caller participation
-to today's stable directory request slots. It keeps the per-level read-ahead window,
+to the reusable directory request slots in that baseline. It keeps the per-level read-ahead window,
 the specialized pools, visit order and existing one-job path.
 
 The caller handles the first uncached eligible directory after the visit allows descent.
@@ -35,7 +41,7 @@ concurrency easier to see than short cached commands do.
 
 ## Native CLI results
 
-The following percentages are changes relative to main. Negative time means faster.
+The following percentages are changes relative to `78cf3c3b27`. Negative time means faster.
 Repeat runs the same executable again. Copy runs a byte-identical file at a separate path.
 RSS is the change in peak child resident memory. Each row gives equal weight to the twelve
 ordinary tree and command combinations for that host and worker count.
@@ -133,7 +139,7 @@ archive backends or `xff_full`.
   successfully with empty stderr and stdout matching a digest derived from the fixture.
 - The native resource launcher records child RSS and CPU time. Elapsed time includes
   launching and collecting stdout. Divide each participant's median of six measurements
-  by main's median in that batch. Take the median ratio across three batches, then
+  by the baseline median in that batch. Take the median ratio across three batches, then
   the geometric mean across cases for the overview. Same-image variation helps
   interpret small differences. The batches share one host per platform.
 
