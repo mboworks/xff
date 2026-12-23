@@ -45,6 +45,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <ctime>
 #include <fstream>
 #include <limits>
@@ -319,14 +320,64 @@ absl::StatusOr<DirectoryMetadata> LocalFs::ReadDirMetadata(std::string_view dir,
   return DirectoryMetadata{.entries = std::move(entries)};
 }
 
+// XFF_HOST_IO: read a native directory through a private, read-only descriptor.
 absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, bool include_paths) {
   const std::string dir_str(dir);
+  mbo::container::SegmentedVector<Entry, {.segment_size = 4'096, .segment_reservation = 0}> entries;
+  const auto append = [&](std::string_view name, unsigned char type) {
+    if (name == "." || name == "..") {
+      return;
+    }
+    auto& entry = entries.emplace_back();
+    if (include_paths) {
+      entry.path = JoinPath(dir, name);
+    }
+    entry.name.assign(name);
+    entry.type = TypeFromDirent(type);
+  };
+#if defined(__linux__) && defined(__GLIBC__) && (__GLIBC__ > 2 || __GLIBC_MINOR__ >= 30)
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg): POSIX open is the required read-only ABI.
+  const int descriptor = ::open(dir_str.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NONBLOCK);
+  if (descriptor < 0) {
+    return absl::ErrnoToStatus(errno, absl::StrCat("opendir('", dir, "')"));
+  }
+  const absl::Cleanup close = [&] { ::close(descriptor); };
+  auto buffer = std::make_unique<std::array<char, 32UZ * 1'024>>();
+  for (;;) {
+    const auto bytes = ::getdents64(descriptor, buffer->data(), buffer->size());
+    if (bytes <= 0) {
+      // glibc readdir treats an unlinked open directory as end of input.
+      if (bytes < 0 && errno != ENOENT) {
+        return absl::ErrnoToStatus(errno, absl::StrCat("readdir('", dir, "')"));
+      }
+      break;
+    }
+    std::string_view block(buffer->data(), static_cast<std::size_t>(bytes));
+    while (!block.empty()) {
+      constexpr std::size_t kName = offsetof(dirent64, d_name);
+      if (block.size() <= kName) {
+        return absl::DataLossError("truncated directory record");
+      }
+      decltype(dirent64::d_reclen) size;
+      std::memcpy(&size, block.substr(offsetof(dirent64, d_reclen)).data(), sizeof(size));
+      if (size <= kName || size > block.size()) {
+        return absl::DataLossError("invalid directory record length");
+      }
+      const auto field = block.substr(kName, size - kName);
+      const auto end = field.find('\0');
+      if (end == std::string_view::npos) {
+        return absl::DataLossError("unterminated directory name");
+      }
+      append(field.substr(0, end), static_cast<unsigned char>(block[offsetof(dirent64, d_type)]));
+      block.remove_prefix(size);
+    }
+  }
+#else
   DIR* dirp = ::opendir(dir_str.c_str());
   if (dirp == nullptr) {
     return absl::ErrnoToStatus(errno, absl::StrCat("opendir('", dir, "')"));
   }
 
-  mbo::container::SegmentedVector<Entry, {.segment_size = 4'096, .segment_reservation = 0}> entries;
   errno = 0;
   // Thread-safe here: each directory is opened and iterated by exactly one worker, so this DIR* is
   // never shared across threads. readdir is only unsafe for threads sharing a stream (readdir_r, the
@@ -335,20 +386,7 @@ absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, 
   for (const struct dirent* de = ::readdir(dirp); de != nullptr; de = ::readdir(dirp)) {
     // d_name is a fixed C char[] field; the array-to-pointer decay is inherent to reading it.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-array-to-pointer-decay,hicpp-no-array-decay)
-    const std::string_view name(de->d_name);
-    if (name == "." || name == "..") {
-      errno = 0;
-      continue;
-    }
-    Entry entry;
-    if (include_paths) {
-      entry.path = JoinPath(dir, name);
-    }
-    entry.name = std::string(name);
-    entry.type = TypeFromDirent(de->d_type);
-    entry.source = Source::kLocalFs;
-    entry.read_only = false;
-    entries.push_back(std::move(entry));
+    append(de->d_name, de->d_type);
     errno = 0;
   }
   const int read_errno = errno;
@@ -356,6 +394,7 @@ absl::StatusOr<std::vector<Entry>> LocalFs::ReadDirectory(std::string_view dir, 
   if (read_errno != 0) {
     return absl::ErrnoToStatus(read_errno, absl::StrCat("readdir('", dir, "')"));
   }
+#endif
   return std::vector<Entry>(std::from_range, std::views::as_rvalue(entries));
 }
 

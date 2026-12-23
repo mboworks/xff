@@ -17,6 +17,9 @@ It is collection/publication work, separate from the performance candidate below
 The [large file listing comparison](benchmarks/large-file-listings-20261223.md)
 qualifies prepared path listings and single-child read-ahead against main and GNU find.
 
+The [Linux directory reader](benchmarks/linux-directory-blocks-20261223.md) measures the additional
+gain from decoding glibc directory blocks and the AVX-512 and allocator controls.
+
 ## Pending directory and archive descents
 
 The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of
