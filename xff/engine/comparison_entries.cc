@@ -20,7 +20,14 @@ std::string_view ComparisonEntries::CopyText(std::string_view text) {
 }
 
 void ComparisonEntries::Add(std::string_view relative, const TreeCompareEntry& entry) {
-  if (index_.contains(relative)) {
+  // Strictly increasing paths are already unique and in output order. A
+  // directory-sorted walk can still go backwards (e.g. b/sub before b!).
+  // Build the duplicate index once, on the first such path or repeated key.
+  if (index_.empty() && !ordered_.empty() && relative <= ordered_.back().first) {
+    index_.reserve(ordered_.size());
+    index_.insert(ordered_.begin(), ordered_.end());
+  }
+  if (!index_.empty() && index_.contains(relative)) {
     return;
   }
   const std::string_view path = CopyText(entry.path);
@@ -34,9 +41,11 @@ void ComparisonEntries::Add(std::string_view relative, const TreeCompareEntry& e
           .fs = entry.fs,
           .fs_owner = entry.fs_owner,
       });
-  index_.emplace(key, index);
+  if (!index_.empty()) {
+    index_.emplace(key, index);
+    sorted_ = false;
+  }
   ordered_.emplace_back(key, index);
-  sorted_ = false;
 }
 
 const std::vector<ComparisonEntries::OrderedEntry>& ComparisonEntries::Ordered() {

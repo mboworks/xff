@@ -225,6 +225,23 @@ TEST_F(ParallelCompareTest, LargeComparisonsOpenEachSourceOnceAndKeepNoPatchByte
   EXPECT_THAT(fs.sources.load(), Eq(4));
 }
 
+TEST_F(ParallelCompareTest, SingleWorkerKeepsLargeBatchesOnCallingThread) {
+  ParallelCompare compare(1);
+  fs.track_threads = true;
+  fs.wait_for_peer = false;
+  left.metadata.size = right.metadata.size = 262'144;
+  const TreeCompareEntry missing{.path = "missing", .metadata = left.metadata, .fs = fs};
+  std::vector<ComparisonPair> pairs(ParallelCompare::kBatchSize, {.left = left, .right = right});
+  pairs.at(7).left.set_ref(missing);
+  const auto& results = compare.Compare(std::move(pairs));
+  ASSERT_THAT(results, SizeIs(ParallelCompare::kBatchSize));
+  EXPECT_THAT(results.at(7), StatusIs(absl::StatusCode::kPermissionDenied));
+  EXPECT_THAT(results.back(), IsOkAndHolds(Field(&ComparisonResult::same, IsFalse())));
+  EXPECT_THAT(fs.threads, ElementsAre(std::this_thread::get_id()));
+  EXPECT_THAT(compare.Compare({}), IsEmpty());
+  EXPECT_THAT(compare.Inputs(), IsEmpty());
+}
+
 TEST_F(ParallelCompareTest, RepeatedBatchesKeepInputOrderAcrossWorkersAndErrors) {
   ParallelCompare compare(4);
   fs.track_threads = true;
@@ -240,6 +257,22 @@ TEST_F(ParallelCompareTest, RepeatedBatchesKeepInputOrderAcrossWorkersAndErrors)
     EXPECT_THAT(results.back(), IsOkAndHolds(Field(&ComparisonResult::same, IsFalse())));
     EXPECT_THAT(fs.threads.size(), Gt(1));
   }
+}
+
+TEST_F(ParallelCompareTest, CallerHandlesSmallBatchAfterWorkerBatch) {
+  ParallelCompare compare(4);
+  left.metadata.size = right.metadata.size = 262'144;
+  EXPECT_THAT(compare.Compare(std::vector<ComparisonPair>(4, {.left = left, .right = right})), SizeIs(4));
+  // Two reads qualify by count but fall below the aggregate byte threshold.
+  fs.track_threads = true;
+  fs.wait_for_peer = false;
+  left.metadata.size = right.metadata.size = ParallelCompare::kRetainedFileBytes + 1;
+  const auto& results = compare.Compare({{.left = left, .right = right}, {.left = left, .right = left}});
+  EXPECT_THAT(
+      results, ElementsAre(
+                   IsOkAndHolds(Field(&ComparisonResult::same, IsFalse())),
+                   IsOkAndHolds(Field(&ComparisonResult::same, IsTrue()))));
+  EXPECT_THAT(fs.threads, ElementsAre(std::this_thread::get_id()));
 }
 
 TEST_F(ParallelCompareTest, ShortReadsAndEarlyEofPreserveRangeSemantics) {

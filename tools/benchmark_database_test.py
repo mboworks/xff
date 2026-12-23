@@ -88,6 +88,7 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         manifest = database.publish(self.root, self.renderer)
         self.assertEqual(len(manifest["series"]), 1)
         self.assertEqual(len(manifest["catalog"]), 2)
+        self.assertTrue(all(entry["cpu_capped"] for entry in manifest["catalog"]))
         self.assertEqual(list(self.root.rglob("report.json*")), [])
         self.assertEqual(list(self.root.rglob("page.html.gz")), [])
         self.assertEqual(list(self.root.rglob("landscape.json*")), [])

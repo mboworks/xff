@@ -35,14 +35,7 @@ include("//bazelmod:llvm.MODULE.bazel")
 
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
 bazel_dep(name = "platforms", version = "1.1.0")
-bazel_dep(name = "rules_cc", version = "0.2.30")
-# toolchains_llvm still uses the legacy Unix configuration on macOS. Restore its
-# Darwin support removed in rules_cc #1010 until the LLVM toolchain migrates.
-single_version_override(
-    module_name = "rules_cc",
-    patch_strip = 1,
-    patches = ["//bazelmod:rules-cc-legacy-macos.patch"],
-)
+bazel_dep(name = "rules_cc", version = "0.2.31")
 bazel_dep(name = "rules_fuzzing", version = "0.8.0")
 bazel_dep(name = "rules_shell", version = "0.10.0")
 bazel_dep(name = "aspect_rules_py", version = "1.13.0")
@@ -68,7 +61,7 @@ pip.parse(
 )
 use_repo(pip, "benchmark_pypi")
 
-bazel_dep(name = "mimalloc", version = "3.5.3.bcr.2")
+bazel_dep(name = "mimalloc", version = "3.7.2")
 single_version_override(
     module_name = "mimalloc",
     patch_strip = 1,
@@ -107,5 +100,5 @@ local_path_override(
 )
 
 bazel_dep(name = "mboworks_mbo", version = "0.16.0")
-bazel_dep(name = "nlohmann_json", version = "3.12.0.bcr.2")
+bazel_dep(name = "nlohmann_json", version = "3.12.0.bcr.3")
 bazel_dep(name = "mboworks_bashtest", version = "0.7.1")

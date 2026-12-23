@@ -703,6 +703,7 @@ TEST_F(RunTest, ParallelComparisonPreservesStatusesPatchesAndSummariesAcrossBatc
   const std::vector<std::vector<std::string>> modes{
       {"--compare", "--compare-select=all"},
       {"--compare=diff"},
+      {"--compare=diff", "--compare-select=left-only,right-only"},
       {"--compare=summary", "--summary=ext", "--format=jsonl"},
   };
   for (const auto& mode : modes) {
