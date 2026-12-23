@@ -31,7 +31,8 @@
 namespace xff::vfs {
 
 // `FileSystem` over the real local filesystem, backed by POSIX
-// `opendir`/`readdir` and `lstat`/`stat`. Birth time is populated from
+// `getdents64` on recent glibc or `opendir`/`readdir` elsewhere, and
+// `lstat`/`stat`. Birth time is populated from
 // `st_birthtime` (macOS/BSD) or `statx(STATX_BTIME)` (Linux) when the kernel
 // and filesystem record it; otherwise `Metadata::btime` is left empty.
 //
