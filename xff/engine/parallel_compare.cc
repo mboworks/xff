@@ -211,7 +211,7 @@ bool ParallelCompare::UseWorkers() const {
           4 * kRetainedFileBytes, bytes + std::min<std::uint64_t>(4 * kRetainedFileBytes, pair.left->metadata.size));
     }
   }
-  return workers_ > 1 && reads > 1 && bytes >= 4 * kRetainedFileBytes;
+  return reads > 1 && bytes >= 4 * kRetainedFileBytes;
 }
 
 bool ParallelCompare::Ready(std::size_t generation) const {
@@ -226,12 +226,17 @@ const std::vector<absl::StatusOr<ComparisonResult>>& ParallelCompare::Compare(st
   const absl::MutexLock lock(mutex_);
   inputs_ = std::move(inputs);
   results_.clear();
-  results_.resize(inputs_.size());
-  next_.store(0, std::memory_order_relaxed);
-  if (!UseWorkers()) {
-    EvaluateEntries();
+  if (workers_ == 1 || !UseWorkers()) {
+    // The caller owns the entire batch. Append results in order without
+    // initializing worker slots or claiming each pair through the atomic cursor.
+    results_.reserve(inputs_.size());
+    for (const auto& pair : inputs_) {
+      results_.push_back(ComparePair(pair, retain_patch_inputs_));
+    }
     return results_;
   }
+  results_.resize(inputs_.size());
+  next_.store(0, std::memory_order_relaxed);
   const auto count = std::min(workers_, inputs_.size());
   threads_.reserve(count);
   while (threads_.size() < count) {

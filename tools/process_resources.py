@@ -18,6 +18,20 @@ MEMORY_METHOD = "native pipeline fork/wait4 v1; native pre-exec footprint includ
 WALL_METHOD = "monotonic wall time includes native launcher startup, output draining and teardown"
 
 
+def bind_measurement_cpus(cpus, mask):
+    """Bind the fresh worker before timing so the whole pipeline shares one CPU budget."""
+    if sys.platform == "darwin" and not mask:
+        return  # Worker requests only. Never report these as pinned CPU measurements.
+    if (type(cpus) is not int or cpus < 1 or not mask or len(mask) != cpus
+            or any(type(cpu) is not int or cpu < 0 for cpu in mask) or len(set(mask)) != cpus):
+        raise ValueError(f"invalid CPU affinity for {cpus} CPUs: {mask}")
+    os.sched_setaffinity(0, mask)
+    # Linux can silently intersect the request with a more restrictive cpuset.
+    actual = os.sched_getaffinity(0)
+    if actual != set(mask):
+        raise ValueError(f"CPU affinity mismatch: requested {mask}, got {sorted(actual)}")
+
+
 def resolve_launcher(launcher=None):
     """Resolve a declared runfile or an explicit binary; never build during measurement."""
     if launcher is not None:

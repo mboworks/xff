@@ -24,7 +24,6 @@
 #include <memory>
 #include <numeric>
 #include <optional>
-#include <queue>
 #include <ranges>
 #include <set>
 #include <string>
@@ -203,7 +202,8 @@ class StatPath final {
 
 class Walker {
   // Typed leaf jobs share the existing persistent workers. A request owns a slot until its
-  // result is consumed, or marks it abandoned so the worker can release it after completion.
+  // result is consumed or discarded. An abandoned slot can be recycled immediately
+  // if still queued. Once claimed, it stays live until the producer finishes.
   class ReadPool {
    public:
     enum class Kind { kDirectory, kStat };
@@ -232,7 +232,7 @@ class Walker {
 
       ReadPool& pool;
       std::deque<Task> tasks;
-      std::queue<std::size_t> pending;
+      std::deque<std::size_t> pending;
       std::vector<std::size_t> free;
     };
 
@@ -344,7 +344,7 @@ class Walker {
         selected.observations = observations;
         selected.state.store(TaskState::kPending, std::memory_order_relaxed);
         if (!threads_.empty()) {
-          storage_->pending.push(index);
+          storage_->pending.push_back(index);
         }
         return selected;
       }();
@@ -401,6 +401,18 @@ class Walker {
     }
 
     void Abandon(Task& task) {
+      // Search only when a consumer drops its request. Remove the exact queue
+      // entry under the dispatch lock before allowing its slot to be reused.
+      if (task.state.load(std::memory_order_acquire) == TaskState::kPending) {
+        const absl::MutexLock lock(mutex_);
+        auto& pending = task.storage.pending;
+        const auto pos = std::ranges::find(pending, task.index);
+        if (pos != pending.end()) {
+          pending.erase(pos);
+          Recycle(task);
+          return;
+        }
+      }
       // The second participant releases an unused payload: either this consumer observes
       // Ready, or the producer observes Abandoned when publishing its result.
       if (task.state.exchange(TaskState::kAbandoned, std::memory_order_acq_rel) == TaskState::kReady) {
@@ -442,7 +454,7 @@ class Walker {
         return std::nullopt;
       }
       const auto index = storage_->pending.front();
-      storage_->pending.pop();
+      storage_->pending.pop_front();
       return storage_->tasks.at(index);
     }
 

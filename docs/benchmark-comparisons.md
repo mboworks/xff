@@ -280,10 +280,17 @@ routing, and safety checks. Tmpfs can swap under memory pressure. Executables an
 remain outside the fixture-storage contract. Fixtures are prepared before timing, warmed up, then
 reused without cache flushes. These are not cold-storage benchmarks.
 
-Linux workers bind to one/three CPUs from the runner's allowed affinity set before timing, and child
-processes inherit that allocation. The entire find/fzf pipeline shares it. xff receives matching
-`--jobs`, rg matching `--threads`, and fzf matching `GOMAXPROCS`. Find remains single-threaded.
-Affinity does not reserve physical cores or eliminate hosted-runner contention.
+Linux gives every participant the same CPU budget. Before each warm-up and timed invocation,
+the measurement worker binds to the requested logical CPUs and reads back the effective mask.
+A missing, truncated or changed mask fails the run before the native launcher starts. The
+launcher, its children and their threads inherit that mask. On the one-CPU grid point,
+`find | fzf` shares one CPU across the whole pipeline. The three-CPU point gives both stages
+access to the same three CPUs. The same rule applies to extended workloads and their anchors.
+
+`--jobs` for xff, `--threads` for rg and `GOMAXPROCS` for fzf request parallelism within that
+budget. A tool without a jobs flag gets the same CPU limit. Worker settings alone cannot
+prevent helper threads or separate processes from running concurrently. Affinity limits where
+these tools can run. It does not reserve physical cores or eliminate hosted-runner contention.
 
 GitHub documents four CPUs for public Linux runners and three for standard ARM64 macOS runners.
 Both hosted grids request one/three workers. Linux leaves one vCPU outside the tools' affinity
@@ -508,8 +515,19 @@ the comparison table stays visible below the plot. Benchmark publication inserts
 one-worker/one-larger-allocation matrix, including both hosted platforms' 1/3 groups and historical 1/4 groups.
 Axis labels, hover cards and explanations use the recorded allocations. Older reports without
 that matrix retain their existing presentation.
-The benchmark overview also shows the same landscape with a **Platform** selector and **Version**
-slider. Versions are retained measured commits (including branch/PR/tag labels), not only releases.
+
+The benchmark overview groups datasets by CPU policy. **CPU capped** comes first and requires
+a recorded mask of exactly the requested number of distinct CPUs for every allocation in every
+workload. Older reports supply the original recorded masks. The current collector additionally
+checks the kernel's effective mask before each launch.
+
+**Worker requests only** keeps native macOS and reports with missing or incomplete affinity
+records under **No CPU cap**. These have a separate version slider even when the platform
+name matches a capped series. They cannot supply baselines or normalization samples for
+CPU-capped results. In particular, one requested worker on macOS allows a pipeline to run
+on multiple CPUs.
+
+The **Version** slider covers retained measured commits, including branch, PR and tag labels.
 The slider runs oldest to newest and initially selects the newest measurement on the first listed
 platform. It includes only reports with the required comparison matrix, and keeps the latest
 run/attempt for each platform and commit. Platform labels include architecture when recorded.

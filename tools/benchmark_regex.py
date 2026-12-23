@@ -106,7 +106,7 @@ def collect(binary, rg, counts, workers, size, repetitions, keep, parent=None):
                             pipeline = [participant['command']]
                             sample = compare.invoke({'pipeline': pipeline, 'stdin': str(empty),
                                                      'cwd': str(root), 'environment': environment,
-                                                     'cpu_affinity': affinity}, worker)
+                                                     'cpus': jobs, 'cpu_affinity': affinity}, worker)
                             compare.validate_output(sample, expected, pipeline)
                             if repetition:
                                 participant['samples'].append(sample)

@@ -20,6 +20,7 @@ import benchmark_history_views
 import benchmark_landscape as landscape
 import benchmark_matrix as matrix
 import benchmark_normalization
+import benchmark_records
 
 
 def import_campaign(campaign, builds_root, root, series, platform, machine, *, completed_only=False):
@@ -154,6 +155,7 @@ def publish(root, repository='mboworks/xff', *, database_orders=None):
             collection = record.get('collection') or {}
             entry = {'platform': origin_label + ' / ' + recipe + ' / ' + title,
                             'platform_name': record['platform'] + ' / ' + record['machine'],
+                            'cpu_capped': benchmark_records.cpu_capped(report),
                             'dataset_type': recipe + ' / ' + title, 'commit': revision['sha'],
                             'label': label, 'date': datetime.fromisoformat(revision['date']).astimezone(timezone.utc).isoformat(),
                             'measurement_date': record['completed_at'],

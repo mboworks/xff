@@ -64,7 +64,7 @@ def measure(case, binaries, root, fixture, contract, rng):
     wanted = suite.expected(case, fixture)
     samples = []
     spec = dict(cwd=str(cwd), stdin=str(fixture / 'empty'), launcher=contract['launcher']['path'],
-                affinity=contract['affinity'][:case.cpus], environment=contract['environment'])
+                cpus=case.cpus, affinity=contract['affinity'][:case.cpus], environment=contract['environment'])
     for number, order in enumerate(schedule(commands, contract['repetitions'], rng)):
         for label in order:
             sample = history.invoke(dict(spec, command=commands[label]), wanted, separator, root / 'failed-output.gz')

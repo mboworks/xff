@@ -446,6 +446,14 @@ class BenchmarkShardsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, r'incompatible shard 1: contract\.cpu_count: expected 5, got 3'):
             shards.merge_reports(inputs)
 
+    def test_linux_shards_must_pin_every_measured_allocation(self):
+        for mask in (None, [], [2], [1, 2, 2]):
+            inputs = records(cpus=(1, 3), count=1)
+            inputs[0]['platform'] = 'linux_arm64'
+            inputs[0]['tool_comparisons']['contract']['affinity_by_cpu_count']['3'] = mask
+            with self.subTest(mask=mask), self.assertRaisesRegex(ValueError, 'Linux shard CPU affinity'):
+                shards.merge_reports(inputs)
+
     def test_single_host_three_worker_grid_retains_every_case(self):
         inputs = records(cpus=(1, 3), count=1)
         inputs[0]['tool_comparisons']['contract'].update(

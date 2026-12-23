@@ -551,11 +551,12 @@ EP/JC/P work; candidates are not speedup claims until measured on both platforms
 - [ ] Keep the performance-analysis index below the Markdown service request limit before
       appending further findings. Retain full results and sources in linked qualification
       reports; consider local rendering or independently renderable sections for further growth.
-- [ ] O18a: Redesign queued cancellation after both measured policies fail cross-platform
-      qualification. The deterministic nine-to-four backend-call proof and exact serial/recycling
-      tests pass, but acquire-load and explicit-stop screens expose ordinary Mac costs. Retain
-      [all variants, bounded screens and verification phases](docs/benchmarks/queued-read-cancellation-20261107.md);
-      no runtime adopted. Active-I/O preemption and general O18 byte/fairness work remain separate.
+- [x] O18a: Cancel queued directory reads when their consumer drops the request.
+      The [earlier dispatch and stop policies](docs/benchmarks/queued-read-cancellation-20261107.md)
+      remain rejected. The [abandonment and retention trials](docs/benchmarks/speculative-directory-reads-20261222.md)
+      cover pruning, early stop, delayed storage, slot reuse and deep trees.
+- [ ] O18: Bound speculative listing bytes before issuing reads. Discarding completed
+      listings forces rereads. Active I/O and fairness across stages remain separate.
 - [x] O19a: Qualify reusable session-owned archive input buffers on Linux/macOS, retaining short
       reads, errors, decoder fallbacks and shared reservations. Preserve all representation trials
       and controls in [the qualification report](docs/benchmarks/archive-input-buffers-20261102.md).

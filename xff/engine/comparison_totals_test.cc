@@ -10,6 +10,7 @@
 #include <map>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -27,7 +28,10 @@
 
 namespace xff::engine {
 namespace {
+using ::mbo::testing::StatusIs;
+using ::testing::ElementsAre;
 using ::testing::Eq;
+using ::testing::HasSubstr;
 using ::testing::IsEmpty;
 using ::testing::IsTrue;
 using ::testing::Not;
@@ -40,6 +44,10 @@ struct ComparisonTotalsFs final : vfs::FileSystem {
       {"right/sub/x.h", "two\n"},  {"right/change", "r\n"},
   };
   bool empty_left = false;
+  bool fail_roots = false;
+  // Each root has a single writer. Inspect only after both walks have finished.
+  mutable std::thread::id left_reader;
+  mutable std::thread::id right_reader;
   mutable std::atomic<std::size_t> reads = 0;
   // Comparison walks read concurrently; this counter measures calls only.
   // The fixture data is immutable and never synchronized through this counter.
@@ -52,6 +60,12 @@ struct ComparisonTotalsFs final : vfs::FileSystem {
 
   absl::StatusOr<std::vector<vfs::Entry>> ReadDir(std::string_view path) const override {
     ++observations;
+    if (path == "left" || path == "right") {
+      (path == "left" ? left_reader : right_reader) = std::this_thread::get_id();
+      if (fail_roots) {
+        return absl::PermissionDeniedError(path);
+      }
+    }
     if (path == "left" && empty_left) {
       return std::vector<vfs::Entry>{};
     }
@@ -158,6 +172,31 @@ struct ComparisonTotalsTest : ::testing::Test {
 
   ComparisonTotalsFs filesystem;
 };
+
+TEST_F(ComparisonTotalsTest, SingleJobWalksBothRootsOnTheCallingThread) {
+  ASSERT_OK_AND_ASSIGN(const auto serial, Run({"--jobs=2", "--jobs=1", "--summary=overall"}));
+  EXPECT_THAT(serial.errors, IsEmpty());
+  EXPECT_THAT(filesystem.left_reader, Eq(std::this_thread::get_id()));
+  EXPECT_THAT(filesystem.right_reader, Eq(std::this_thread::get_id()));
+
+  filesystem.left_reader = {};
+  filesystem.right_reader = {};
+  ASSERT_OK_AND_ASSIGN(const auto parallel, Run({"--jobs=1", "--jobs=2", "--summary=overall"}));
+  EXPECT_THAT(parallel.errors, IsEmpty());
+  EXPECT_THAT(filesystem.left_reader, Not(Eq(std::thread::id{})));
+  EXPECT_THAT(filesystem.right_reader, Not(Eq(std::thread::id{})));
+  EXPECT_THAT(filesystem.left_reader, Not(Eq(filesystem.right_reader)));
+  EXPECT_THAT(parallel.rows, Eq(serial.rows));
+}
+
+TEST_F(ComparisonTotalsTest, SingleJobVisitsBothFailingRootsInOrder) {
+  filesystem.fail_roots = true;
+  ASSERT_OK_AND_ASSIGN(const auto output, Run({"-j1"}));
+  EXPECT_THAT(
+      output.errors, ElementsAre(
+                         StatusIs(absl::StatusCode::kPermissionDenied, HasSubstr("left")),
+                         StatusIs(absl::StatusCode::kPermissionDenied, HasSubstr("right"))));
+}
 
 TEST_F(ComparisonTotalsTest, OrdinaryTotalsMatchTheActionFallbackAcrossScopesAndSinks) {
   constexpr auto kScopes = std::to_array<std::string_view>({
