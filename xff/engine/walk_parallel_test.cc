@@ -230,6 +230,44 @@ TEST_F(WalkParallelTest, ReadOnlyFanoutPreservesStatAndReadErrorsAndGrowsOnBlock
 #endif
 }
 
+TEST_F(WalkParallelTest, BlockedDirectoryReadsRestoreFullCapacityWithoutParallelStats) {
+  // Enough siblings to defer a reader, too few for a stat chunk to restore it
+  // first. Only blocked directory reads can bring the third reader back here.
+  ListingDirectoryFs fs;
+  fs.directories = 257;
+  fs.slow = true;
+  const auto log = Record(
+      fs, {.sort = SortOrder::kRoots, .workers = 3, .metadata = MetadataDemand::kNever, .read_only_listing = true});
+  EXPECT_THAT(log.errors, SizeIs(1));
+  EXPECT_THAT(fs.statters, ElementsAre(std::this_thread::get_id()));
+  EXPECT_THAT(fs.readers, SizeIs(3));
+  EXPECT_THAT(fs.reads, SizeIs(fs.directories));
+  EXPECT_THAT(fs.reads.contains("root/d128"), IsFalse());
+}
+
+TEST_F(WalkParallelTest, ReadOnlyFanoutPreservesOrderForSmallPoolsAndSortedWalks) {
+  const auto cases = std::to_array<WalkOptions>({
+      {.workers = 2, .metadata = MetadataDemand::kNever, .read_only_listing = true},
+      {.workers = 6, .metadata = MetadataDemand::kNever, .read_only_listing = true},
+      {.sort = SortOrder::kTree, .workers = 3, .metadata = MetadataDemand::kOnDemand, .read_only_listing = true},
+      {.post_order = true, .workers = 3, .metadata = MetadataDemand::kNever, .read_only_listing = true},
+  });
+  for (const auto& options : cases) {
+    const ListingDirectoryFs serial;
+    const ListingDirectoryFs parallel;
+    auto one = options;
+    one.workers = 1;
+    const auto expected = Record(serial, one);
+    const auto actual = Record(parallel, options);
+    EXPECT_THAT(actual.visits, Eq(expected.visits));
+    EXPECT_THAT(actual.errors, Eq(expected.errors));
+    EXPECT_THAT(parallel.reads, Eq(serial.reads));
+    if (options.sort == SortOrder::kTree || options.post_order) {
+      EXPECT_THAT(parallel.statters, ElementsAre(std::this_thread::get_id()));
+    }
+  }
+}
+
 TEST_F(WalkParallelTest, MixedParentKeepsLazyFileHintsAndCoordinatorDirectoryStats) {
   ListingDirectoryFs fs;
   fs.mixed = true;
