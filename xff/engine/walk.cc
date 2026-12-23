@@ -608,11 +608,6 @@ class Walker {
       on_error_(container, listing.status());
       return;
     }
-    if (options_.sort != SortOrder::kNone && options_.sort != SortOrder::kRoots) {
-      absl::c_sort(listing->entries, [this](const Stated& lhs, const Stated& rhs) {
-        return name_only_listings_ ? lhs.name < rhs.name : lhs.path < rhs.path;
-      });
-    }
     HandleChildren(*listing, depth + 1, container);
   }
 
@@ -735,22 +730,28 @@ class Walker {
     return result;
   }
 
-  bool NativeNameOrder() const {
-    return name_only_listings_ && !options_.post_order
-           && (options_.sort == SortOrder::kNone || options_.sort == SortOrder::kRoots);
+  bool UseCompactNames() const {
+    // These orders finish the whole listing before descending into its children.
+    return name_only_listings_ && !options_.post_order && options_.metadata != MetadataDemand::kAlways
+           && (options_.sort == SortOrder::kNone || options_.sort == SortOrder::kRoots
+               || options_.sort == SortOrder::kDir);
   }
 
-  bool UseCompactNames() const { return NativeNameOrder() && options_.metadata != MetadataDemand::kAlways; }
-
   ChildBatch FinishCompactNames(vfs::DirectoryNames names, std::string_view dir) const {
-    // Keep the original names in encounter order. Finish the required stats
-    // before the first visit, just as for a sortable batch.
+    // Keep names and required stats in encounter order, even for a sorted visit.
     ChildBatch batch;
     batch.names = std::move(names);
     StatPath path(dir, true);
     for (const auto segment : batch.names.segments()) {
       for (const auto& entry : segment) {
         if (NeedsEagerMetadata(entry.type)) {
+          // Avoid a counting pass for sparse listings. Once a full stat chunk
+          // accumulates, size the vector before moving more observations.
+          if (batch.eager.size() == kStatChunk) {
+            const auto count = std::ranges::count_if(
+                batch.names, [this](const vfs::DirectoryName& name) { return NeedsEagerMetadata(name.type); });
+            batch.eager.reserve(static_cast<std::size_t>(count));
+          }
           batch.eager.emplace_back(StatNode(path.ForName(entry.name), follow_children_));
         }
       }
@@ -771,15 +772,14 @@ class Walker {
     return StatOrdinaryEntries(absl::MakeSpan(entries), dir);
   }
 
-  // Measured on Linux for native-order, read-only listings. Leave other
-  // backends, sorting modes and general visitor scheduling unchanged.
+  // The coordinator can sort and visit a listing while the readers work on siblings.
   bool CanShareListingCpu() const {
 #if defined(__linux__)
     constexpr bool kEnabled = true;
 #else
     constexpr bool kEnabled = false;
 #endif
-    return kEnabled && options_.read_only_listing && NativeNameOrder() && !fs_owner_;
+    return kEnabled && options_.read_only_listing && UseCompactNames() && !fs_owner_;
   }
 
   static constexpr std::size_t kStatChunk = 128;
@@ -1100,11 +1100,6 @@ class Walker {
       ancestors_.erase(id);
       return;
     }
-    if (options_.sort != SortOrder::kNone && options_.sort != SortOrder::kRoots) {
-      absl::c_sort(listing->entries, [this](const Stated& lhs, const Stated& rhs) {
-        return name_only_listings_ ? lhs.name < rhs.name : lhs.path < rhs.path;
-      });
-    }
     HandleChildren(*listing, depth + 1, dir.path);
     ancestors_.erase(id);
   }
@@ -1129,7 +1124,27 @@ class Walker {
     return pool_.SubmitDirectory(path.ForName(child->name));
   }
 
-  // Recurses a directory's (already sorted) children. The sort modes differ only
+  struct OrderedName {
+    std::reference_wrapper<vfs::DirectoryName> entry;
+    std::size_t observation;
+  };
+
+  // Bind each name to its observation in encounter order, before sorting.
+  static std::vector<OrderedName> SortedNames(vfs::DirectoryNames& names, const auto& index_name) {
+    std::vector<OrderedName> order;
+    order.reserve(names.size());
+    for (const auto segment : names.segments()) {
+      for (auto& entry : segment) {
+        order.push_back(index_name(entry));
+      }
+    }
+    absl::c_sort(order, [](const OrderedName& lhs, const OrderedName& rhs) {
+      return lhs.entry.get().name < rhs.entry.get().name;
+    });
+    return order;
+  }
+
+  // Recurses a directory's children. The sort modes differ only
   // in how a subdirectory's entry is grouped relative to its subtree. A bounded
   // window overlaps sibling reads while the coordinator visits in order.
   // NOLINTNEXTLINE(readability-function-cognitive-complexity): dispatching the ordering modes is cohesive.
@@ -1159,11 +1174,21 @@ class Walker {
     };
     if (!batch.names.empty()) {
       auto read = ReadOnlyChild(batch, depth, directory);
+      // Only eager entries have an observation. Use the end index for the rest.
+      const std::size_t no_observation = batch.eager.size();
       std::size_t next = 0;
-      for (const auto segment : batch.names.segments()) {
-        for (auto& entry : segment) {
-          Stated child = NeedsEagerMetadata(entry.type) ? Stated({}, std::move(entry.name), batch.eager.at(next++))
-                                                        : Stated({}, std::move(entry.name), entry.type, entry.source);
+      const auto index_name = [&](vfs::DirectoryName& entry) {
+        return OrderedName{.entry = entry, .observation = NeedsEagerMetadata(entry.type) ? next++ : no_observation};
+      };
+      // Process each native segment directly. Only a per-directory sort builds
+      // an index, and its references expire before we release the name segments.
+      const auto visit_range = [&](const auto& names, const auto& project) {
+        for (auto& item : names) {
+          const OrderedName name = project(item);
+          auto& entry = name.entry.get();
+          Stated child = name.observation == no_observation
+                             ? Stated({}, std::move(entry.name), entry.type, entry.source)
+                             : Stated({}, std::move(entry.name), batch.eager.at(name.observation));
           const WalkAction action = visit_child(child);
           if (stopped_) {
             return;
@@ -1173,14 +1198,32 @@ class Walker {
             children.push_back(std::move(child));
           }
         }
+      };
+      if (options_.sort == SortOrder::kDir) {
+        visit_range(SortedNames(batch.names, index_name), std::identity{});
+      } else {
+        for (const auto segment : batch.names.segments()) {
+          visit_range(segment, index_name);
+          if (stopped_) {
+            break;
+          }
+        }
       }
       batch.names.release();
+      if (stopped_) {
+        return;
+      }
       if (read.Valid() && children.size() == 1 && &*children.front().complete == &batch.eager.front()) {
         Descend(children.front(), depth, read);
       } else {
         DescendPending(children, depth);
       }
       return;
+    }
+    if (options_.sort != SortOrder::kNone && options_.sort != SortOrder::kRoots) {
+      absl::c_sort(children, [this](const Stated& lhs, const Stated& rhs) {
+        return name_only_listings_ ? lhs.name < rhs.name : lhs.path < rhs.path;
+      });
     }
     // Inline DFS at each entry's position. kTree emits a subtree in its sorted
     // place; post-order (`-depth`) always uses this shape (descend then visit).

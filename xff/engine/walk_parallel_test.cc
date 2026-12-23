@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 // SPDX-License-Identifier: Apache-2.0
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -48,6 +49,8 @@ struct StatTrace {
 };
 
 struct WideFs : vfs::FileSystem {
+  static constexpr std::string_view kRoot = "root";
+
   explicit WideFs(std::shared_ptr<StatTrace> trace = std::make_shared<StatTrace>()) : trace(std::move(trace)) {}
 
   std::shared_ptr<StatTrace> trace;
@@ -72,7 +75,7 @@ struct WideFs : vfs::FileSystem {
   }
 
   absl::StatusOr<vfs::Metadata> StatFields(std::string_view path, bool, vfs::MetadataFields fields) const override {
-    if (path == "root") {
+    if (path == kRoot) {
       return vfs::Metadata{.type = root_type, .ino = 1};
     }
     {
@@ -122,21 +125,21 @@ struct DirectoryFs : WideFs {
     if (unreadable.contains(std::string(path))) {
       return absl::PermissionDeniedError(path);
     }
-    if (path != "root") {
+    if (path != kRoot) {
       return WideFs::ReadDir(path);
     }
     std::vector<vfs::Entry> entries;
     entries.reserve(directories);
     for (std::size_t index = 0; index < directories; ++index) {
       const auto name = "d" + std::to_string(index);
-      entries.push_back({.path = "root/" + name, .name = name, .type = vfs::FileType::kDirectory});
+      entries.push_back({.path = std::string(path) + "/" + name, .name = name, .type = vfs::FileType::kDirectory});
     }
     return entries;
   }
 
   absl::StatusOr<vfs::Metadata> StatFields(std::string_view path, bool follow, vfs::MetadataFields fields)
       const override {
-    if (path != "root" && path.find('/', 5) == std::string_view::npos) {
+    if (path != kRoot && path.find('/', kRoot.size() + 1) == std::string_view::npos) {
       return vfs::Metadata{.type = vfs::FileType::kDirectory, .ino = 2};
     }
     return WideFs::StatFields(path, follow, fields);
@@ -151,7 +154,7 @@ struct WalkLog {
 
 WalkLog Record(const WideFs& fs, const WalkOptions& options, std::size_t stop_after = 0) {
   WalkLog log;
-  const auto roots = std::to_array<std::string>({"root"});
+  const std::array<std::string, 1> roots{std::string(WideFs::kRoot)};
   EXPECT_THAT(
       Walk(
           fs, roots, options,
@@ -176,7 +179,7 @@ struct ListingDirectoryFs final : DirectoryFs {
   bool SupportsNameOnlyListings() const override { return true; }
 
   absl::StatusOr<std::vector<vfs::Entry>> ReadDirNames(std::string_view path) const override {
-    if (path != "root") {
+    if (path != kRoot) {
       std::unique_lock lock(trace->mutex);
       readers.insert(std::this_thread::get_id());
       if (slow && readers.size() < 3) {
@@ -189,7 +192,7 @@ struct ListingDirectoryFs final : DirectoryFs {
     for (auto& entry : entries) {
       entry.path.clear();
     }
-    if (mixed && path == "root") {
+    if (mixed && path == kRoot) {
       entries.push_back({.name = "file", .type = vfs::FileType::kRegular});
     }
     return entries;
@@ -197,7 +200,7 @@ struct ListingDirectoryFs final : DirectoryFs {
 
   absl::StatusOr<vfs::Metadata> StatFields(std::string_view path, bool follow, vfs::MetadataFields fields)
       const override {
-    if (path != "root") {
+    if (path != kRoot) {
       const std::scoped_lock lock(trace->mutex);
       statters.insert(std::this_thread::get_id());
       if (path == "root/d128") {
@@ -249,6 +252,7 @@ TEST_F(WalkParallelTest, ReadOnlyFanoutPreservesOrderForSmallPoolsAndSortedWalks
   const auto cases = std::to_array<WalkOptions>({
       {.workers = 2, .metadata = MetadataDemand::kNever, .read_only_listing = true},
       {.workers = 6, .metadata = MetadataDemand::kNever, .read_only_listing = true},
+      {.sort = SortOrder::kDir, .workers = 3, .metadata = MetadataDemand::kNever, .read_only_listing = true},
       {.sort = SortOrder::kTree, .workers = 3, .metadata = MetadataDemand::kOnDemand, .read_only_listing = true},
       {.post_order = true, .workers = 3, .metadata = MetadataDemand::kNever, .read_only_listing = true},
   });
@@ -287,7 +291,7 @@ TEST_F(WalkParallelTest, SingleChildReadPreservesOrderAndDefersErrorsUntilDescen
     bool SupportsNameOnlyListings() const override { return true; }
 
     absl::StatusOr<std::vector<vfs::Entry>> ReadDirNames(std::string_view path) const override {
-      if (path != "root") {
+      if (path != kRoot) {
         reader = std::this_thread::get_id();
         return absl::PermissionDeniedError(path);
       }
@@ -301,28 +305,30 @@ TEST_F(WalkParallelTest, SingleChildReadPreservesOrderAndDefersErrorsUntilDescen
     }
   };
 
-  ChainFs fs;
-  WalkOptions options{.metadata = MetadataDemand::kNever, .read_only_listing = true};
-  const auto serial = Record(fs, options);
-  EXPECT_THAT(fs.reader, Eq(std::this_thread::get_id()));
-  EXPECT_THAT(serial.visits, SizeIs(514));
-  EXPECT_THAT(
-      serial.errors, ElementsAre(std::make_pair(std::string("root/child"), absl::StatusCode::kPermissionDenied)));
-  options.workers = 3;
-  const auto parallel = Record(fs, options);
-  EXPECT_THAT(fs.reader == std::this_thread::get_id(), IsFalse());
-  EXPECT_THAT(parallel.visits, Eq(serial.visits));
-  EXPECT_THAT(parallel.errors, Eq(serial.errors));
-  EXPECT_THAT(parallel.visitors, ElementsAre(std::this_thread::get_id()));
-  EXPECT_THAT(Record(fs, options, 3).errors, IsEmpty());
-  fs.reader = {};
-  options.max_depth = 1;
-  EXPECT_THAT(Record(fs, options).errors, IsEmpty());
-  EXPECT_THAT(fs.reader, Eq(std::thread::id{}));
-  options.max_depth = -1;
-  options.read_only_listing = false;
-  EXPECT_THAT(Record(fs, options).errors, Eq(serial.errors));
-  EXPECT_THAT(fs.reader, Eq(std::this_thread::get_id()));
+  for (const auto order : {SortOrder::kNone, SortOrder::kDir}) {
+    ChainFs fs;
+    WalkOptions options{.sort = order, .metadata = MetadataDemand::kNever, .read_only_listing = true};
+    const auto serial = Record(fs, options);
+    EXPECT_THAT(fs.reader, Eq(std::this_thread::get_id()));
+    EXPECT_THAT(serial.visits, SizeIs(514));
+    EXPECT_THAT(
+        serial.errors, ElementsAre(std::make_pair(std::string("root/child"), absl::StatusCode::kPermissionDenied)));
+    options.workers = 3;
+    const auto parallel = Record(fs, options);
+    EXPECT_THAT(fs.reader == std::this_thread::get_id(), IsFalse());
+    EXPECT_THAT(parallel.visits, Eq(serial.visits));
+    EXPECT_THAT(parallel.errors, Eq(serial.errors));
+    EXPECT_THAT(parallel.visitors, ElementsAre(std::this_thread::get_id()));
+    EXPECT_THAT(Record(fs, options, 3).errors, IsEmpty());
+    fs.reader = {};
+    options.max_depth = 1;
+    EXPECT_THAT(Record(fs, options).errors, IsEmpty());
+    EXPECT_THAT(fs.reader, Eq(std::thread::id{}));
+    options.max_depth = -1;
+    options.read_only_listing = false;
+    EXPECT_THAT(Record(fs, options).errors, Eq(serial.errors));
+    EXPECT_THAT(fs.reader, Eq(std::this_thread::get_id()));
+  }
 }
 
 TEST_F(WalkParallelTest, CompactNamesKeepSparseStatResultsAlignedAcrossSegments) {
@@ -358,24 +364,73 @@ TEST_F(WalkParallelTest, CompactNamesKeepSparseStatResultsAlignedAcrossSegments)
   EXPECT_THAT(Record(fs, options, 257).errors, IsEmpty());
 }
 
-TEST_F(WalkParallelTest, DirectoryHintsYieldToActualTypesAndArchiveEntriesStayOnTheCoordinator) {
-  struct ChangedTypesFs final : WideFs {
+TEST_F(WalkParallelTest, SortedNamesVisitSparseObservationsInNameOrderAcrossSegments) {
+  struct SortedFs final : WideFs {
+    mutable std::vector<std::string> lookups;
+
     bool SupportsNameOnlyListings() const override { return true; }
 
-    absl::StatusOr<vfs::DirectoryNames> ReadCompactNames(std::string_view path) const override {
-      // A directory can be replaced by a file between listing and stat.
-      // WideFs reports the current regular-file type and a path-specific size.
-      if (path != "root") {
-        return absl::InternalError("attempted to descend into a former directory");
-      }
+    absl::StatusOr<vfs::DirectoryNames> ReadCompactNames(std::string_view) const override {
       vfs::DirectoryNames names;
-      for (std::size_t i = 0; i < 513; ++i) {
-        names.emplace_back(std::to_string(i), vfs::FileType::kDirectory, source);
+      names.emplace_back("z", vfs::FileType::kUnknown);
+      for (std::size_t index = 1; index < 255; ++index) {
+        names.emplace_back("m" + std::to_string(index), vfs::FileType::kRegular);
       }
+      // The two failed lookups straddle the segment boundary. Sorting reverses
+      // both their order and the order of the successful lookups.
+      names.emplace_back("y", vfs::FileType::kUnknown);
+      names.emplace_back("b", vfs::FileType::kUnknown);
+      names.emplace_back(std::string(80, 'a'), vfs::FileType::kUnknown);
       return names;
+    }
+
+    absl::StatusOr<vfs::Metadata> StatFields(std::string_view path, bool follow, vfs::MetadataFields fields)
+        const override {
+      {
+        const std::scoped_lock lock(trace->mutex);
+        lookups.emplace_back(path);
+      }
+      return WideFs::StatFields(path, follow, fields);
     }
   };
 
+  SortedFs fs;
+  fs.failures = {{"root/b", absl::StatusCode::kPermissionDenied}, {"root/y", absl::StatusCode::kNotFound}};
+  const WalkOptions options{.sort = SortOrder::kDir, .workers = 3, .metadata = MetadataDemand::kOnDemand};
+  const auto result = Record(fs, options);
+  const std::string first = "root/" + std::string(80, 'a');
+  EXPECT_THAT(fs.lookups, ElementsAre("root", "root/z", "root/y", "root/b", first));
+  ASSERT_THAT(result.visits, SizeIs(257));
+  EXPECT_THAT(result.visits.at(1), Eq(std::make_pair(first, std::uint64_t{first.size()})));
+  EXPECT_THAT(result.visits.at(2), Eq(std::make_pair(std::string("root/m1"), std::uint64_t{0})));
+  EXPECT_THAT(result.visits.back(), Eq(std::make_pair(std::string("root/z"), std::uint64_t{6})));
+  EXPECT_THAT(
+      result.errors, ElementsAre(
+                         std::make_pair(std::string("root/b"), absl::StatusCode::kPermissionDenied),
+                         std::make_pair(std::string("root/y"), absl::StatusCode::kNotFound)));
+  EXPECT_THAT(Record(fs, options, 2).errors, IsEmpty());
+}
+
+struct ChangedTypesFs final : WideFs {
+  using WideFs::WideFs;
+
+  bool SupportsNameOnlyListings() const override { return true; }
+
+  absl::StatusOr<vfs::DirectoryNames> ReadCompactNames(std::string_view path) const override {
+    // A directory can be replaced by a file between listing and stat.
+    // WideFs reports the current regular-file type and a path-specific size.
+    if (path != kRoot) {
+      return absl::InternalError("attempted to descend into a former directory");
+    }
+    vfs::DirectoryNames names;
+    for (std::size_t i = 0; i < 513; ++i) {
+      names.emplace_back(std::to_string(i), vfs::FileType::kDirectory, source);
+    }
+    return names;
+  }
+};
+
+TEST_F(WalkParallelTest, DirectoryHintsYieldToActualTypesAndArchiveEntriesStayOnTheCoordinator) {
   const ChangedTypesFs serial;
   const auto expected = Record(serial, {.metadata = MetadataDemand::kNever, .read_only_listing = true});
   ASSERT_THAT(expected.visits, SizeIs(514));
@@ -392,6 +447,37 @@ TEST_F(WalkParallelTest, DirectoryHintsYieldToActualTypesAndArchiveEntriesStayOn
   EXPECT_THAT(archived.visits, Eq(expected.visits));
   EXPECT_THAT(archived.errors, IsEmpty());
   EXPECT_THAT(archive.trace->threads, ElementsAre(std::this_thread::get_id()));
+}
+
+TEST_F(WalkParallelTest, MountedSortedNamesKeepDirectoryStatsOnTheCoordinatorWithoutArchiveHints) {
+  WideFs host;
+  host.root_type = vfs::FileType::kRegular;
+  const auto trace = std::make_shared<StatTrace>();
+  const std::array<std::string, 1> roots{std::string(WideFs::kRoot)};
+  const WalkOptions options{
+      .sort = SortOrder::kDir,
+      .workers = 3,
+      .metadata = MetadataDemand::kNever,
+      .archive = ArchiveDive::kRoots,
+      .read_only_listing = true,
+  };
+  std::vector<std::string> paths;
+  EXPECT_THAT(
+      Walk(
+          host, roots, options,
+          [&](const Visit& visit) {
+            paths.emplace_back(visit.path);
+            return WalkAction::kContinue;
+          },
+          [](std::string_view, const absl::Status& status) { EXPECT_THAT(status, IsOk()); },
+          [&](std::string_view, const vfs::FileSystem&, int) -> absl::StatusOr<std::unique_ptr<const vfs::FileSystem>> {
+            return std::make_unique<ChangedTypesFs>(trace);
+          }),
+      IsOk());
+  EXPECT_THAT(paths, SizeIs(514));
+  EXPECT_THAT(std::ranges::is_sorted(paths), IsTrue());
+  EXPECT_THAT(trace->children, Eq(513));
+  EXPECT_THAT(trace->threads, ElementsAre(std::this_thread::get_id()));
 }
 
 TEST_F(WalkParallelTest, EagerStatsOverlapAndKeepCoordinatorVisitOrderAndFields) {
