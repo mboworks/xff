@@ -167,6 +167,81 @@ WalkLog Record(const WideFs& fs, const WalkOptions& options, std::size_t stop_af
 
 struct WalkParallelTest : ::testing::Test {};
 
+struct ListingDirectoryFs final : DirectoryFs {
+  bool mixed = false;
+  bool slow = false;
+  mutable std::set<std::thread::id> readers;
+  mutable std::set<std::thread::id> statters;
+
+  bool SupportsNameOnlyListings() const override { return true; }
+
+  absl::StatusOr<std::vector<vfs::Entry>> ReadDirNames(std::string_view path) const override {
+    if (path != "root") {
+      std::unique_lock lock(trace->mutex);
+      readers.insert(std::this_thread::get_id());
+      if (slow && readers.size() < 3) {
+        // Simulate a blocking read until the last worker joins. The timeout
+        // allows the coordinator to take a result and grow the pool.
+        trace->condition.wait_for(lock, std::chrono::milliseconds(2), [&] { return readers.size() >= 3; });
+      }
+    }
+    MBO_ASSIGN_OR_RETURN(auto entries, DirectoryFs::ReadDir(path));
+    for (auto& entry : entries) {
+      entry.path.clear();
+    }
+    if (mixed && path == "root") {
+      entries.push_back({.name = "file", .type = vfs::FileType::kRegular});
+    }
+    return entries;
+  }
+
+  absl::StatusOr<vfs::Metadata> StatFields(std::string_view path, bool follow, vfs::MetadataFields fields)
+      const override {
+    if (path != "root") {
+      const std::scoped_lock lock(trace->mutex);
+      statters.insert(std::this_thread::get_id());
+      if (path == "root/d128") {
+        return absl::PermissionDeniedError(path);
+      }
+    }
+    return DirectoryFs::StatFields(path, follow, fields);
+  }
+};
+
+TEST_F(WalkParallelTest, ReadOnlyFanoutPreservesStatAndReadErrorsAndGrowsOnBlockedReads) {
+  ListingDirectoryFs serial;
+  ListingDirectoryFs parallel;
+  serial.unreadable = parallel.unreadable = {"root/d0", "root/d512"};
+  parallel.slow = true;
+  const auto expected = Record(serial, {.metadata = MetadataDemand::kNever, .read_only_listing = true});
+  const auto actual = Record(parallel, {.workers = 3, .metadata = MetadataDemand::kNever, .read_only_listing = true});
+  EXPECT_THAT(actual.visits, Eq(expected.visits));
+  EXPECT_THAT(actual.errors, Eq(expected.errors));
+  EXPECT_THAT(actual.errors, SizeIs(3));
+  EXPECT_THAT(actual.visitors, ElementsAre(std::this_thread::get_id()));
+  EXPECT_THAT(parallel.reads, Eq(serial.reads));
+  EXPECT_THAT(parallel.reads.contains("root/d128"), IsFalse());
+  EXPECT_THAT(parallel.readers, SizeIs(3));
+  EXPECT_THAT(serial.statters, ElementsAre(std::this_thread::get_id()));
+#if defined(__linux__)
+  EXPECT_THAT(parallel.statters.contains(std::this_thread::get_id()), IsFalse());
+#else
+  EXPECT_THAT(parallel.statters, Eq(serial.statters));
+#endif
+}
+
+TEST_F(WalkParallelTest, MixedParentKeepsLazyFileHintsAndCoordinatorDirectoryStats) {
+  ListingDirectoryFs fs;
+  fs.mixed = true;
+  const auto log =
+      Record(fs, {.max_depth = 1, .workers = 3, .metadata = MetadataDemand::kOnDemand, .read_only_listing = true});
+  EXPECT_THAT(log.visits, SizeIs(fs.directories + 1));
+  EXPECT_THAT(log.visits.back().first, Eq("root/file"));
+  EXPECT_THAT(log.errors, SizeIs(1));
+  EXPECT_THAT(fs.statters, ElementsAre(std::this_thread::get_id()));
+  EXPECT_THAT(fs.readers, IsEmpty());
+}
+
 TEST_F(WalkParallelTest, SingleChildReadPreservesOrderAndDefersErrorsUntilDescent) {
   struct ChainFs final : DirectoryFs {
     mutable std::thread::id reader;

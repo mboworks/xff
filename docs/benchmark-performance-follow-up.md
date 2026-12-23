@@ -20,6 +20,9 @@ qualifies prepared path listings and single-child read-ahead against main and GN
 The [Linux directory reader](benchmarks/linux-directory-blocks-20261223.md) measures the additional
 gain from decoding glibc directory blocks and the AVX-512 and allocator controls.
 
+The [Linux directory fan-out comparison](benchmarks/directory-fanout-20261223.md)
+measures how sharing CPU time with the coordinator affects warm trees and delayed reads.
+
 ## Pending directory and archive descents
 
 The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of

@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -291,12 +292,17 @@ class Walker {
     ReadPool(ReadPool&&) = delete;
     ReadPool& operator=(ReadPool&&) = delete;
 
-    void Start(std::size_t directories) {
-      const std::size_t count = std::min(max_workers_, directories);
+    // The coordinator can keep a CPU busy emitting a steady stream of short
+    // listings. Start one reader short in that case, retaining at least two.
+    // The pool only grows. A previous slow read can already have filled it.
+    void Start(std::size_t tasks, bool share_cpu = false) {
+      const bool defer = share_cpu && max_workers_ > 2 && tasks >= max_workers_;
+      const std::size_t count = defer ? max_workers_ - 1 : std::min(max_workers_, tasks);
       threads_.reserve(count);
       while (threads_.size() < count) {
         threads_.emplace_back([this] { Run(); });
       }
+      deferred_reader_ = (deferred_reader_ || defer) && threads_.size() < max_workers_;
     }
 
     ~ReadPool() {
@@ -366,11 +372,37 @@ class Walker {
       task.storage.free.push_back(task.index);
     }
 
+    // Only the coordinator observes waits and starts workers. Time a pending
+    // handoff, never an individual file. Restore full concurrency for blocking
+    // filesystems. A stat task can include a whole chunk of directory lookups.
+    void Wait(Task& task) {
+      if (!deferred_reader_) {
+        task.state.wait(TaskState::kPending, std::memory_order_acquire);
+        return;
+      }
+      const auto start = std::chrono::steady_clock::now();
+      task.state.wait(TaskState::kPending, std::memory_order_acquire);
+      const auto elapsed = std::chrono::steady_clock::now() - start;
+      if (task.kind == Kind::kDirectory) {
+        // Count sustained stalls as well as a single blocked read. A quick
+        // handoff pays down the excess wait from a previous one.
+        directory_stall_ = std::max(
+            std::chrono::steady_clock::duration::zero(), directory_stall_ + elapsed - std::chrono::microseconds(32));
+      }
+      const bool blocked = task.kind == Kind::kDirectory ? directory_stall_ >= std::chrono::microseconds(128)
+                                                         : elapsed >= std::chrono::milliseconds(1);
+      if (blocked) {
+        Start(max_workers_);
+      }
+    }
+
     template<Kind kKind>
     Request<kKind>::Result Take(Task& task) {
       // Exactly one consumer owns this lease. Ready publishes the completed payload;
       // only its consumer can take it, so an abandoned state cannot reach this wait.
-      task.state.wait(TaskState::kPending, std::memory_order_acquire);
+      if (task.state.load(std::memory_order_acquire) == TaskState::kPending) {
+        Wait(task);
+      }
       auto result = [&] {
         if constexpr (kKind == Kind::kDirectory) {
           return std::move(task.listing);
@@ -472,6 +504,8 @@ class Walker {
     std::optional<Storage> storage_ ABSL_GUARDED_BY(mutex_);
     bool stop_ ABSL_GUARDED_BY(mutex_) = false;
     std::vector<std::thread> threads_;
+    bool deferred_reader_ = false;
+    std::chrono::steady_clock::duration directory_stall_{};
   };
 
   using ReadRequest = ReadPool::Request<ReadPool::Kind::kDirectory>;
@@ -742,6 +776,18 @@ class Walker {
     return FinishOrdinary(std::move(entries), dir);
   }
 
+  // Measured on Linux for native-order, read-only listings. Leave other
+  // backends, sorting modes and general visitor scheduling unchanged.
+  bool CanShareListingCpu() const {
+#if defined(__linux__)
+    constexpr bool kEnabled = true;
+#else
+    constexpr bool kEnabled = false;
+#endif
+    return kEnabled && options_.read_only_listing && name_only_listings_ && !fs_owner_ && !options_.post_order
+           && (options_.sort == SortOrder::kNone || options_.sort == SortOrder::kRoots);
+  }
+
   // Only the coordinator dispatches and joins stat chunks. Directory read-ahead jobs
   // stay leaves: no worker ever waits for jobs submitted to its own pool.
   Listing ReadNow(const std::string& dir) {
@@ -751,10 +797,15 @@ class Walker {
   Listing ReadOrdinaryNow(const std::string& dir) {
     MBO_ASSIGN_OR_RETURN(auto entries, name_only_listings_ ? fs_.ReadDirNames(dir) : fs_.ReadDir(dir));
     constexpr std::size_t kChunk = 128;
-    if (options_.workers <= 1 || options_.metadata != MetadataDemand::kAlways || entries.size() < 4 * kChunk
-        || fs_owner_ || absl::c_any_of(entries, [](const vfs::Entry& entry) {
-             return entry.source == vfs::Source::kArchiveMember;
-           })) {
+    // Directory hints require stats even in metadata-free walks. An all-directory
+    // parent can use the normal stat chunks without materializing regular files.
+    if (options_.workers <= 1 || entries.size() < 4 * kChunk || fs_owner_
+        || (options_.metadata != MetadataDemand::kAlways
+            && (!CanShareListingCpu()
+                || !std::ranges::all_of(
+                    entries, [](const vfs::Entry& entry) { return entry.type == vfs::FileType::kDirectory; })))
+        || absl::c_any_of(
+            entries, [](const vfs::Entry& entry) { return entry.source == vfs::Source::kArchiveMember; })) {
       return FinishOrdinary(std::move(entries), dir);
     }
     const auto chunks = (entries.size() + kChunk - 1) / kChunk;
@@ -789,7 +840,7 @@ class Walker {
       std::size_t chunks,
       std::size_t pending) {
     constexpr std::size_t kChunk = 128;
-    pool_.Start(pending);
+    pool_.Start(pending, options_.metadata != MetadataDemand::kAlways);
     const auto all_entries = absl::MakeSpan(entries);
     const auto submit = [&](std::size_t index) {
       const auto offset = index * kChunk;
@@ -834,7 +885,10 @@ class Walker {
       if (directories < 2) {
         return;
       }
-      walker_.pool_.Start(directories);
+      constexpr std::size_t kMinSiblings = 256;
+      walker_.pool_.Start(
+          directories,
+          directories >= kMinSiblings && directories / 4 >= walker_.options_.workers && walker_.CanShareListingCpu());
       window_ = std::min(directories, 4 * std::min(directories, walker_.options_.workers));
       requests_.emplace();
     }
