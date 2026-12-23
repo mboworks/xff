@@ -32,6 +32,7 @@ namespace {
 
 using ::mbo::testing::IsOkAndHolds;
 using ::mbo::testing::StatusIs;
+using ::testing::AllOf;
 using ::testing::ElementsAre;
 using ::testing::Eq;
 using ::testing::Field;
@@ -116,8 +117,37 @@ TEST_F(VfsSeamTest, DefaultNameListingPreservesCompletePathsAndErrors) {
   EXPECT_THAT(seam.SupportsNameOnlyListings(), IsFalse());
   EXPECT_THAT(seam.ReadDirNames("/box"), IsOkAndHolds(ElementsAre(Field(&Entry::path, Eq("/box/member.txt")))));
   EXPECT_THAT(seam.ReadDirNames("/missing"), StatusIs(absl::StatusCode::kNotFound));
+  EXPECT_THAT(seam.ReadCompactNames("/box"), StatusIs(absl::StatusCode::kUnimplemented));
   EXPECT_THAT(seam.SupportsDirectoryMetadata(1), IsFalse());
   EXPECT_THAT(seam.ReadDirMetadata("/box", MetadataFields::kBasic), StatusIs(absl::StatusCode::kUnimplemented));
+}
+
+TEST_F(VfsSeamTest, CompactNamesAdaptNameOnlyBackendsInOrderIncludingRemoteAndUnknownHints) {
+  struct NamesFs final : ReadOnlyFakeFs {
+    bool SupportsNameOnlyListings() const override { return true; }
+
+    absl::StatusOr<std::vector<Entry>> ReadDirNames(std::string_view path) const override {
+      if (path != "/names") {
+        return absl::PermissionDeniedError(path);
+      }
+      return std::vector<Entry>{
+          {.name = "z-last", .type = FileType::kSymlink, .source = Source::kRemote},
+          {.name = "a-first"},
+      };
+    }
+  };
+
+  const NamesFs fs;
+  EXPECT_THAT(
+      fs.ReadCompactNames("/names"),
+      IsOkAndHolds(ElementsAre(
+          AllOf(
+              Field(&DirectoryName::name, Eq("z-last")), Field(&DirectoryName::type, FileType::kSymlink),
+              Field(&DirectoryName::source, Source::kRemote)),
+          AllOf(
+              Field(&DirectoryName::name, Eq("a-first")), Field(&DirectoryName::type, FileType::kUnknown),
+              Field(&DirectoryName::source, Source::kLocalFs)))));
+  EXPECT_THAT(fs.ReadCompactNames("/missing"), StatusIs(absl::StatusCode::kPermissionDenied));
 }
 
 TEST_F(VfsSeamTest, ReadOnlyBackendNeverFallsBackToHostOutput) {

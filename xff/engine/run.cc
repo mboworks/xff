@@ -1108,6 +1108,10 @@ class ControlledFileSystem : public vfs::FileSystem {
     return fs_.ReadDirNames(dir);
   }
 
+  absl::StatusOr<vfs::DirectoryNames> ReadCompactNames(std::string_view dir) const override {
+    return fs_.ReadCompactNames(dir);
+  }
+
   absl::StatusOr<vfs::Metadata> Stat(std::string_view path, bool follow) const override {
     return fs_.Stat(path, follow);
   }

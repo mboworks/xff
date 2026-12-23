@@ -325,6 +325,75 @@ TEST_F(WalkParallelTest, SingleChildReadPreservesOrderAndDefersErrorsUntilDescen
   EXPECT_THAT(fs.reader, Eq(std::this_thread::get_id()));
 }
 
+TEST_F(WalkParallelTest, CompactNamesKeepSparseStatResultsAlignedAcrossSegments) {
+  struct CompactFs final : WideFs {
+    bool SupportsNameOnlyListings() const override { return true; }
+
+    absl::StatusOr<vfs::DirectoryNames> ReadCompactNames(std::string_view) const override {
+      vfs::DirectoryNames names;
+      for (std::size_t index = 0; index < 514; ++index) {
+        auto& entry = names.emplace_back();
+        entry.name = std::to_string(index);
+        const bool unknown = index == 255 || index == 256 || index == 511 || index == 512;
+        entry.type = unknown ? vfs::FileType::kUnknown : vfs::FileType::kRegular;
+      }
+      return names;
+    }
+  };
+
+  CompactFs fs;
+  fs.failures = {{"root/256", absl::StatusCode::kPermissionDenied}, {"root/511", absl::StatusCode::kNotFound}};
+  const WalkOptions options{.workers = 3, .metadata = MetadataDemand::kNever};
+  const auto result = Record(fs, options);
+  ASSERT_THAT(result.visits, SizeIs(513));
+  EXPECT_THAT(result.visits.at(256), Eq(std::make_pair(std::string("root/255"), std::uint64_t{8})));
+  EXPECT_THAT(result.visits.at(257), Eq(std::make_pair(std::string("root/257"), std::uint64_t{0})));
+  EXPECT_THAT(result.visits.at(511), Eq(std::make_pair(std::string("root/512"), std::uint64_t{8})));
+  EXPECT_THAT(result.visits.back().first, Eq("root/513"));
+  EXPECT_THAT(
+      result.errors, ElementsAre(
+                         std::make_pair(std::string("root/256"), absl::StatusCode::kPermissionDenied),
+                         std::make_pair(std::string("root/511"), absl::StatusCode::kNotFound)));
+  EXPECT_THAT(fs.trace->children, Eq(4));
+  EXPECT_THAT(Record(fs, options, 257).errors, IsEmpty());
+}
+
+TEST_F(WalkParallelTest, DirectoryHintsYieldToActualTypesAndArchiveEntriesStayOnTheCoordinator) {
+  struct ChangedTypesFs final : WideFs {
+    bool SupportsNameOnlyListings() const override { return true; }
+
+    absl::StatusOr<vfs::DirectoryNames> ReadCompactNames(std::string_view path) const override {
+      // A directory can be replaced by a file between listing and stat.
+      // WideFs reports the current regular-file type and a path-specific size.
+      if (path != "root") {
+        return absl::InternalError("attempted to descend into a former directory");
+      }
+      vfs::DirectoryNames names;
+      for (std::size_t i = 0; i < 513; ++i) {
+        names.emplace_back(std::to_string(i), vfs::FileType::kDirectory, source);
+      }
+      return names;
+    }
+  };
+
+  const ChangedTypesFs serial;
+  const auto expected = Record(serial, {.metadata = MetadataDemand::kNever, .read_only_listing = true});
+  ASSERT_THAT(expected.visits, SizeIs(514));
+  EXPECT_THAT(expected.errors, IsEmpty());
+  const WalkOptions options{.workers = 3, .metadata = MetadataDemand::kNever, .read_only_listing = true};
+  const ChangedTypesFs parallel;
+  const auto actual = Record(parallel, options);
+  EXPECT_THAT(actual.visits, Eq(expected.visits));
+  EXPECT_THAT(actual.errors, IsEmpty());
+  EXPECT_THAT(parallel.trace->children, Eq(513));
+  ChangedTypesFs archive;
+  archive.source = vfs::Source::kArchiveMember;
+  const auto archived = Record(archive, options);
+  EXPECT_THAT(archived.visits, Eq(expected.visits));
+  EXPECT_THAT(archived.errors, IsEmpty());
+  EXPECT_THAT(archive.trace->threads, ElementsAre(std::this_thread::get_id()));
+}
+
 TEST_F(WalkParallelTest, EagerStatsOverlapAndKeepCoordinatorVisitOrderAndFields) {
   constexpr auto kFields = std::to_array({vfs::MetadataFields::kBasic, vfs::MetadataFields::kBirthTime});
   for (const auto fields : kFields) {

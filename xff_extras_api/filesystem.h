@@ -26,6 +26,7 @@
 
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
+#include "mbo/container/segmented_vector.h"
 #include "xff/vfs/entry.h"
 #include "xff/vfs/read_source.h"
 
@@ -36,6 +37,18 @@ struct MutationPolicy;
 // Basic stat fields suffice unless a consumer explicitly needs creation time.
 // Backends may supply additional fields when they are available at no extra cost.
 enum class MetadataFields { kBasic, kBirthTime };
+
+// A direct child in a names-only listing. The walker can reconstruct the full
+// path from the parent and this component for the duration of each visit.
+struct DirectoryName {
+  std::string name;
+  FileType type = FileType::kUnknown;
+  Source source = Source::kLocalFs;
+};
+
+// Keep the segments through traversal. A small last segment bounds the unused
+// capacity when several listings are waiting for their turn to be visited.
+using DirectoryNames = mbo::container::SegmentedVector<DirectoryName, {.segment_size = 256, .segment_reservation = 0}>;
 
 // An owned metadata observation. In a directory listing, a non-OK status requests ordinary stat;
 // that lookup, rather than the observation status, determines the visible per-entry error.
@@ -100,6 +113,11 @@ class FileSystem {
   virtual bool SupportsNameOnlyListings() const { return false; }
 
   virtual absl::StatusOr<std::vector<Entry>> ReadDirNames(std::string_view dir) const;
+
+  // For SupportsNameOnlyListings() backends, return the same owned names, order,
+  // type and source hints and errors as ReadDirNames. The default adapts that
+  // listing. Native readers can construct the final segments directly.
+  virtual absl::StatusOr<DirectoryNames> ReadCompactNames(std::string_view dir) const;
 
   // Explicit optional capability for eager metadata. Consumers must not request it for lazy or
   // metadata-free traversal. Implementations preserve ReadDir/ReadDirNames path conventions and

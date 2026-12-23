@@ -272,6 +272,9 @@ TEST_F(LocalFsTest, NameOnlyListingPreservesNamesTypesAndErrorsWithoutPaths) {
   }
   EXPECT_THAT(local_fs_.ReadDirNames(Path("missing")), StatusIs(absl::StatusCode::kNotFound));
   EXPECT_THAT(local_fs_.ReadDirNames(Path("file.txt")), Not(IsOk()));
+  EXPECT_THAT(local_fs_.ReadCompactNames(Path("missing")), StatusIs(absl::StatusCode::kNotFound));
+  EXPECT_THAT(local_fs_.ReadCompactNames(Path("file.txt")), Not(IsOk()));
+  EXPECT_THAT(local_fs_.ReadCompactNames(Path("sub")), IsOkAndHolds(IsEmpty()));
 }
 
 TEST_F(LocalFsTest, WideListingsRetainShortAndHeapBackedNamesAndEntryAttributes) {
@@ -286,10 +289,13 @@ TEST_F(LocalFsTest, WideListingsRetainShortAndHeapBackedNamesAndEntryAttributes)
   std::ranges::sort(expected_names);
   MBO_ASSERT_OK_AND_ASSIGN(auto entries, local_fs_.ReadDir(root_.string()));
   MBO_ASSERT_OK_AND_ASSIGN(auto names_only, local_fs_.ReadDirNames(root_.string()));
+  MBO_ASSERT_OK_AND_ASSIGN(auto compact, local_fs_.ReadCompactNames(root_.string() + "/"));
   std::ranges::sort(entries, {}, &Entry::name);
   std::ranges::sort(names_only, {}, &Entry::name);
+  std::ranges::sort(compact, {}, &DirectoryName::name);
   ASSERT_THAT(entries, SizeIs(expected_names.size()));
   ASSERT_THAT(names_only, SizeIs(expected_names.size()));
+  ASSERT_THAT(compact, SizeIs(expected_names.size()));
   std::vector<std::string> actual_names;
   actual_names.reserve(entries.size());
   for (std::size_t index = 0; index < entries.size(); ++index) {
@@ -304,6 +310,9 @@ TEST_F(LocalFsTest, WideListingsRetainShortAndHeapBackedNamesAndEntryAttributes)
     EXPECT_THAT(name_only.type, entry.type);
     EXPECT_THAT(name_only.source, entry.source);
     EXPECT_THAT(name_only.read_only, IsFalse());
+    EXPECT_THAT(compact.at(index).name, EqualsText(entry.name));
+    EXPECT_THAT(compact.at(index).type, entry.type);
+    EXPECT_THAT(compact.at(index).source, entry.source);
     const FileType expected_type = entry.name == "sub"    ? FileType::kDirectory
                                    : entry.name == "link" ? FileType::kSymlink
                                                           : FileType::kRegular;

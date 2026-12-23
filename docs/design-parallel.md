@@ -42,15 +42,25 @@ of the design below; each has a noted follow-up:
 
 A bounded directory-read worker pool with a single coordinator:
 
-- Workers perform only `ReadDir` plus metadata lookup and return complete listings.
-  The coordinator keeps at most four sibling-directory listing requests per requested worker
-  at each active recursion level, then consumes their futures in the order required by `--sort`.
-  This limits speculative listings rather than total bytes: nested levels and large individual
-  listings still contribute memory. Directory workers start only when at least
-  two sibling directories provide independent work. For a coordinator-read directory with at least
-  512 children and eagerly required metadata, 128-entry stat chunks use the same pool. At most one
-  chunk per worker is pending; worker jobs never wait on nested jobs. Metadata-free, lazy and
-  owned/archive-source listings keep their serial per-directory path.
+- Workers read directories and fetch metadata. The coordinator keeps up to four sibling
+  requests per requested worker at each recursion level and consumes them in traversal order.
+  Nested levels and the size of each listing still affect total memory. A sufficiently wide
+  read-only listing can overlap its remaining visits with a single child's directory read.
+  On Linux, a wide set of siblings can [leave a CPU for the coordinator](benchmarks/directory-fanout-20261223.md)
+  until reads start blocking.
+- For native child order with lazy or no file metadata, a names-only backend can return
+  [owned name segments](benchmarks/segmented-listings-20261223.md) directly. The walker gathers
+  required metadata before visits and releases the segments before pending descents. The glibc
+  reader retains one 32 KiB scratch buffer per reading thread until thread exit. Both listing
+  formats copy the component bytes before the next block read.
+- A coordinator listing with at least 512 missing eager observations can use 128-entry stat
+  chunks in the same pool. The Linux read-only path can also use these chunks for at least
+  512 directory hints with no other entry types. Each job fills a distinct range of metadata
+  in the original order. At most one chunk per worker is pending. The coordinator joins them
+  before their borrowed storage goes out of scope. Workers never wait for nested jobs.
+  Owned mounts and archive members stay out of this path.
+- The coordinator alone recycles consumed request slots. Abandoned directory requests can
+  finish on a worker, so their slots return through a separate list under the queue lock.
 - The coordinator applies traversal controls and writes the output sink in traversal order.
   Independent content predicates and rg content searches can evaluate in a separate bounded worker
   pool; all stateful expressions, mutations and execution actions retain the coordinator evaluator.

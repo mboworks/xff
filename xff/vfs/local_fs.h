@@ -45,6 +45,7 @@ class LocalFs final : public FileSystem {
   bool SupportsNameOnlyListings() const override { return true; }
 
   absl::StatusOr<std::vector<Entry>> ReadDirNames(std::string_view dir) const override;
+  absl::StatusOr<DirectoryNames> ReadCompactNames(std::string_view dir) const override;
 
   bool SupportsDirectoryMetadata(std::size_t stat_workers) const override;
   absl::StatusOr<DirectoryMetadata> ReadDirMetadata(std::string_view dir, MetadataFields fields) const override;
@@ -77,7 +78,6 @@ class LocalFs final : public FileSystem {
       const override;
 
  private:
-  // XFF_HOST_IO: shared native directory iterator; only reads entry names and type hints.
   static absl::StatusOr<std::vector<Entry>> ReadDirectory(std::string_view dir, bool include_paths);
 };
 

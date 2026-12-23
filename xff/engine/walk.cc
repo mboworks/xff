@@ -119,7 +119,7 @@ struct ChildBatch {
   ChildBatch& operator=(ChildBatch&&) noexcept = default;
 
   std::vector<Stated> entries;
-  std::vector<vfs::Entry> names;
+  vfs::DirectoryNames names;
   std::vector<CompleteMetadata> eager;
   std::vector<std::vector<CompleteMetadata>> chunks;
   mutable LazyMetadataPool lazy;
@@ -181,9 +181,10 @@ class StatPath final {
   StatPath(std::string_view directory, bool names_only) : directory_(directory), names_only_(names_only) {}
 
   std::string_view For(const vfs::Entry& entry) {
-    if (!names_only_) {
-      return entry.path;
-    }
+    return names_only_ ? ForName(entry.name) : std::string_view(entry.path);
+  }
+
+  std::string_view ForName(std::string_view name) {
     if (prefix_size_ == std::string::npos) {
       scratch_.assign(directory_);
       if (!scratch_.empty() && scratch_.back() != '/') {
@@ -192,7 +193,7 @@ class StatPath final {
       prefix_size_ = scratch_.size();
     }
     scratch_.resize(prefix_size_);
-    scratch_.append(entry.name);
+    scratch_.append(name);
     return scratch_;
   }
 
@@ -223,10 +224,8 @@ class Walker {
       std::size_t index = 0;
       Kind kind = Kind::kDirectory;
       std::string directory;
-      absl::Span<vfs::Entry> entries;
-      absl::Span<const CompleteMetadata> observations;
+      std::function<void()> stat;
       Listing listing;
-      ChildBatch stated;
       std::atomic<TaskState> state{TaskState::kPending};
     };
 
@@ -236,14 +235,17 @@ class Walker {
       ReadPool& pool;
       std::deque<Task> tasks;
       std::deque<std::size_t> pending;
-      std::vector<std::size_t> free;
+      // Only the coordinator takes results and submits new work. Either
+      // party can recycle an abandoned request under the dispatch lock.
+      std::vector<std::size_t> consumed;
+      std::vector<std::size_t> abandoned;
     };
 
    public:
     template<Kind kKind>
     class Request {
      public:
-      using Result = std::conditional_t<kKind == Kind::kDirectory, Listing, ChildBatch>;
+      using Result = std::conditional_t<kKind == Kind::kDirectory, Listing, void>;
       Request() = default;
 
       explicit Request(Task& task) : task_(task) {}
@@ -269,16 +271,22 @@ class Walker {
       bool Valid() const { return task_.has_value(); }
 
       Result Take() {
-        auto result = task_->storage.pool.template Take<kKind>(*task_);
+        Task& task = *task_;
         task_.reset();
-        return result;
+        return task.storage.pool.template Take<kKind>(task);
       }
 
      private:
       void Reset() {
         if (task_) {
-          task_->storage.pool.Abandon(*task_);
-          task_.reset();
+          if constexpr (kKind == Kind::kDirectory) {
+            task_->storage.pool.Abandon(*task_);
+            task_.reset();
+          } else {
+            // Stat jobs borrow their input range and result storage. Even
+            // when unwinding, join before the coordinator releases either.
+            Take();
+          }
         }
       }
 
@@ -319,37 +327,32 @@ class Walker {
       return Request<Kind::kDirectory>(Submit(Kind::kDirectory, directory, {}));
     }
 
-    Request<Kind::kStat> SubmitStats(
-        absl::Span<vfs::Entry> entries,
-        std::string_view directory,
-        absl::Span<const CompleteMetadata> observations = {}) {
-      return Request<Kind::kStat>(Submit(Kind::kStat, directory, entries, observations));
+    Request<Kind::kStat> SubmitStats(std::function<void()> stat) {
+      return Request<Kind::kStat>(Submit(Kind::kStat, {}, std::move(stat)));
     }
 
    private:
-    Task& Submit(
-        Kind kind,
-        std::string_view directory,
-        absl::Span<vfs::Entry> entries,
-        absl::Span<const CompleteMetadata> observations = {}) {
+    Task& Submit(Kind kind, std::string_view directory, std::function<void()> stat) {
       Task& task = [&] -> Task& {
         const absl::MutexLock lock(mutex_);
         if (!storage_) {
           storage_.emplace(*this);
         }
         std::size_t index = 0;
-        if (storage_->free.empty()) {
+        if (!storage_->consumed.empty()) {
+          index = storage_->consumed.back();
+          storage_->consumed.pop_back();
+        } else if (storage_->abandoned.empty()) {
           index = storage_->tasks.size();
           storage_->tasks.emplace_back(*storage_, index);
         } else {
-          index = storage_->free.back();
-          storage_->free.pop_back();
+          index = storage_->abandoned.back();
+          storage_->abandoned.pop_back();
         }
         auto& selected = storage_->tasks.at(index);
         selected.kind = kind;
         selected.directory = directory;
-        selected.entries = entries;
-        selected.observations = observations;
+        selected.stat = std::move(stat);
         selected.state.store(TaskState::kPending, std::memory_order_relaxed);
         if (!threads_.empty()) {
           storage_->pending.push_back(index);
@@ -363,13 +366,11 @@ class Walker {
     }
 
     // NOLINTNEXTLINE(readability-convert-member-functions-to-static): lock contract uses this pool's mutex.
-    void Recycle(Task& task) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_) {
+    void RecycleAbandoned(Task& task) ABSL_EXCLUSIVE_LOCKS_REQUIRED(mutex_) {
       std::string{}.swap(task.directory);
-      task.entries = {};
-      task.observations = {};
+      task.stat = {};
       task.listing = absl::UnknownError("");
-      task.stated = ChildBatch{};
-      task.storage.free.push_back(task.index);
+      task.storage.abandoned.push_back(task.index);
     }
 
     // Only the coordinator observes waits and starts workers. Time a pending
@@ -403,35 +404,29 @@ class Walker {
       if (task.state.load(std::memory_order_acquire) == TaskState::kPending) {
         Wait(task);
       }
-      auto result = [&] {
-        if constexpr (kKind == Kind::kDirectory) {
-          return std::move(task.listing);
-        } else {
-          return std::move(task.stated);
-        }
-      }();
-      {
-        const absl::MutexLock lock(mutex_);
-        Recycle(task);
+      // The worker published the result and will only notify from here.
+      // Keep the slot private until Submit publishes it under the queue lock.
+      task.directory.clear();
+      task.stat = {};
+      task.storage.consumed.push_back(task.index);
+      if constexpr (kKind == Kind::kDirectory) {
+        return std::move(task.listing);
       }
-      return result;
     }
 
     void ReleaseCompleted(Task& task) {
       struct Payload {
         std::string directory;
         Listing listing;
-        ChildBatch stated;
       };
 
       // Declare the moved payload before the lock so its allocations die after unlocking.
       const Payload released{
           .directory = std::move(task.directory),
           .listing = std::move(task.listing),
-          .stated = std::move(task.stated),
       };
       const absl::MutexLock lock(mutex_);
-      Recycle(task);
+      RecycleAbandoned(task);
     }
 
     void Abandon(Task& task) {
@@ -443,7 +438,7 @@ class Walker {
         const auto pos = std::ranges::find(pending, task.index);
         if (pos != pending.end()) {
           pending.erase(pos);
-          Recycle(task);
+          RecycleAbandoned(task);
           return;
         }
       }
@@ -454,12 +449,11 @@ class Walker {
       }
     }
 
-    template<typename Result>
-    void Complete(Task& task, Result result) {
-      if constexpr (std::is_same_v<Result, Listing>) {
-        task.listing = std::move(result);
+    void Execute(Task& task) {
+      if (task.kind == Kind::kDirectory) {
+        task.listing = walker_.ReadDir(task.directory);
       } else {
-        task.stated = std::move(result);
+        task.stat();
       }
       if (task.state.exchange(TaskState::kReady, std::memory_order_acq_rel) == TaskState::kAbandoned) {
         ReleaseCompleted(task);
@@ -467,14 +461,6 @@ class Walker {
         // Storage remains stable until every worker joins. A late notification after
         // recycling is harmless: wait rechecks the new generation's atomic value.
         task.state.notify_one();
-      }
-    }
-
-    void Execute(Task& task) {
-      if (task.kind == Kind::kDirectory) {
-        Complete(task, walker_.ReadDir(task.directory));
-      } else {
-        Complete(task, walker_.StatEntries(task.entries, task.directory, task.observations));
       }
     }
 
@@ -667,9 +653,9 @@ class Walker {
     return {.value = *metadata};
   }
 
-  bool NeedsEagerMetadata(const vfs::Entry& entry) const {
-    return options_.metadata == MetadataDemand::kAlways || entry.type == vfs::FileType::kUnknown
-           || entry.type == vfs::FileType::kDirectory || (follow_children_ && entry.type == vfs::FileType::kSymlink);
+  bool NeedsEagerMetadata(vfs::FileType type) const {
+    return options_.metadata == MetadataDemand::kAlways || type == vfs::FileType::kUnknown
+           || type == vfs::FileType::kDirectory || (follow_children_ && type == vfs::FileType::kSymlink);
   }
 
   ChildBatch StatOrdinaryEntries(absl::Span<vfs::Entry> entries, std::string_view directory = {}) const {
@@ -679,11 +665,11 @@ class Walker {
         options_.metadata == MetadataDemand::kAlways
             ? entries.size()
             : static_cast<std::size_t>(std::ranges::count_if(
-                  entries, [this](const vfs::Entry& entry) { return NeedsEagerMetadata(entry); }));
+                  entries, [this](const vfs::Entry& entry) { return NeedsEagerMetadata(entry.type); }));
     children.eager.reserve(eager_count);
     StatPath stat_path(directory, name_only_listings_);
     for (vfs::Entry& entry : entries) {
-      if (!NeedsEagerMetadata(entry)) {
+      if (!NeedsEagerMetadata(entry.type)) {
         children.entries.emplace_back(std::move(entry.path), std::move(entry.name), entry.type, entry.source);
       } else {
         const std::string_view path = stat_path.For(entry);
@@ -749,21 +735,26 @@ class Walker {
     return result;
   }
 
-  ChildBatch FinishOrdinary(std::vector<vfs::Entry> entries, std::string_view dir) const {
-    if (!name_only_listings_ || options_.metadata == MetadataDemand::kAlways || options_.post_order
-        || (options_.sort != SortOrder::kNone && options_.sort != SortOrder::kRoots)) {
-      return StatOrdinaryEntries(absl::MakeSpan(entries), dir);
-    }
+  bool NativeNameOrder() const {
+    return name_only_listings_ && !options_.post_order
+           && (options_.sort == SortOrder::kNone || options_.sort == SortOrder::kRoots);
+  }
+
+  bool UseCompactNames() const { return NativeNameOrder() && options_.metadata != MetadataDemand::kAlways; }
+
+  ChildBatch FinishCompactNames(vfs::DirectoryNames names, std::string_view dir) const {
     // Keep the original names in encounter order. Finish the required stats
     // before the first visit, just as for a sortable batch.
     ChildBatch batch;
+    batch.names = std::move(names);
     StatPath path(dir, true);
-    for (const auto& entry : entries) {
-      if (NeedsEagerMetadata(entry)) {
-        batch.eager.emplace_back(StatNode(path.For(entry), follow_children_));
+    for (const auto segment : batch.names.segments()) {
+      for (const auto& entry : segment) {
+        if (NeedsEagerMetadata(entry.type)) {
+          batch.eager.emplace_back(StatNode(path.ForName(entry.name), follow_children_));
+        }
       }
     }
-    batch.names = std::move(entries);
     return batch;
   }
 
@@ -772,8 +763,12 @@ class Walker {
       MBO_ASSIGN_OR_RETURN(auto listing, ReadObservedEntries(dir));
       return FinishEntries(std::move(listing), dir);
     }
+    if (UseCompactNames()) {
+      MBO_ASSIGN_OR_RETURN(auto names, fs_.ReadCompactNames(dir));
+      return FinishCompactNames(std::move(names), dir);
+    }
     MBO_ASSIGN_OR_RETURN(auto entries, name_only_listings_ ? fs_.ReadDirNames(dir) : fs_.ReadDir(dir));
-    return FinishOrdinary(std::move(entries), dir);
+    return StatOrdinaryEntries(absl::MakeSpan(entries), dir);
   }
 
   // Measured on Linux for native-order, read-only listings. Leave other
@@ -784,9 +779,10 @@ class Walker {
 #else
     constexpr bool kEnabled = false;
 #endif
-    return kEnabled && options_.read_only_listing && name_only_listings_ && !fs_owner_ && !options_.post_order
-           && (options_.sort == SortOrder::kNone || options_.sort == SortOrder::kRoots);
+    return kEnabled && options_.read_only_listing && NativeNameOrder() && !fs_owner_;
   }
+
+  static constexpr std::size_t kStatChunk = 128;
 
   // Only the coordinator dispatches and joins stat chunks. Directory read-ahead jobs
   // stay leaves: no worker ever waits for jobs submitted to its own pool.
@@ -795,75 +791,111 @@ class Walker {
   }
 
   Listing ReadOrdinaryNow(const std::string& dir) {
-    MBO_ASSIGN_OR_RETURN(auto entries, name_only_listings_ ? fs_.ReadDirNames(dir) : fs_.ReadDir(dir));
-    constexpr std::size_t kChunk = 128;
-    // Directory hints require stats even in metadata-free walks. An all-directory
-    // parent can use the normal stat chunks without materializing regular files.
-    if (options_.workers <= 1 || entries.size() < 4 * kChunk || fs_owner_
-        || (options_.metadata != MetadataDemand::kAlways
-            && (!CanShareListingCpu()
-                || !std::ranges::all_of(
-                    entries, [](const vfs::Entry& entry) { return entry.type == vfs::FileType::kDirectory; })))
-        || absl::c_any_of(
-            entries, [](const vfs::Entry& entry) { return entry.source == vfs::Source::kArchiveMember; })) {
-      return FinishOrdinary(std::move(entries), dir);
+    if (UseCompactNames()) {
+      MBO_ASSIGN_OR_RETURN(auto names, fs_.ReadCompactNames(dir));
+      if (options_.workers > 1 && names.size() >= 4 * kStatChunk && CanShareListingCpu()
+          && std::ranges::all_of(names, [](const vfs::DirectoryName& name) {
+               return name.type == vfs::FileType::kDirectory && name.source != vfs::Source::kArchiveMember;
+             })) {
+        return StatDirectoryNames(std::move(names), dir);
+      }
+      return FinishCompactNames(std::move(names), dir);
     }
-    const auto chunks = (entries.size() + kChunk - 1) / kChunk;
-    const auto pending = std::min(chunks, options_.workers);
-    return StatChunks(entries, dir, {}, chunks, pending);
+    MBO_ASSIGN_OR_RETURN(auto entries, name_only_listings_ ? fs_.ReadDirNames(dir) : fs_.ReadDir(dir));
+    if (options_.workers <= 1 || entries.size() < 4 * kStatChunk || fs_owner_
+        || options_.metadata != MetadataDemand::kAlways || absl::c_any_of(entries, [](const vfs::Entry& entry) {
+             return entry.source == vfs::Source::kArchiveMember;
+           })) {
+      return StatOrdinaryEntries(absl::MakeSpan(entries), dir);
+    }
+    return StatChunks(absl::MakeSpan(entries), dir, {});
   }
 
   Listing ReadObservedNow(const std::string& dir) {
     MBO_ASSIGN_OR_RETURN(auto listing, ReadObservedEntries(dir));
     auto& entries = listing.entries;
     const auto observations = absl::MakeConstSpan(listing.observations);
-    constexpr std::size_t kChunk = 128;
-    const auto chunks = (entries.size() / kChunk) + static_cast<std::size_t>(entries.size() % kChunk != 0);
-    const auto pending = std::min(chunks, options_.workers);
     const auto missing = observations.empty()
                              ? entries.size()
                              : static_cast<std::size_t>(std::ranges::count_if(
                                    observations, [](const auto& value) { return !value.status.ok(); }));
-    if (pending <= 1 || options_.metadata != MetadataDemand::kAlways || entries.size() < 4 * kChunk
-        || missing < 4 * kChunk || fs_owner_
+    if (options_.workers <= 1 || options_.metadata != MetadataDemand::kAlways || entries.size() < 4 * kStatChunk
+        || missing < 4 * kStatChunk || fs_owner_
         || absl::c_any_of(
             entries, [](const vfs::Entry& entry) { return entry.source == vfs::Source::kArchiveMember; })) {
       return FinishEntries(std::move(listing), dir);
     }
-    return StatChunks(entries, dir, observations, chunks, pending);
+    return StatChunks(absl::MakeSpan(entries), dir, observations);
   }
 
-  ChildBatch StatChunks(
-      std::vector<vfs::Entry>& entries,
-      std::string_view dir,
-      absl::Span<const CompleteMetadata> observations,
-      std::size_t chunks,
-      std::size_t pending) {
-    constexpr std::size_t kChunk = 128;
+  static std::size_t ChunkCount(std::size_t size) {
+    return (size / kStatChunk) + static_cast<std::size_t>(size % kStatChunk != 0);
+  }
+
+  // Each stat job owns a distinct range. Join in encounter order before
+  // reusing that slot or leaving the scope of either callback.
+  template<typename Work, typename Collect>
+  void RunStatChunks(std::size_t chunks, std::size_t pending, const Work& work, const Collect& collect) {
     pool_.Start(pending, options_.metadata != MetadataDemand::kAlways);
-    const auto all_entries = absl::MakeSpan(entries);
-    const auto submit = [&](std::size_t index) {
-      const auto offset = index * kChunk;
-      const auto chunk = all_entries.subspan(offset, std::min(kChunk, entries.size() - offset));
-      return pool_.SubmitStats(
-          chunk, name_only_listings_ ? std::string_view(dir) : std::string_view{},
-          observations.empty() ? observations : observations.subspan(offset, chunk.size()));
-    };
+    const auto submit = [&](std::size_t index) { return pool_.SubmitStats([&work, index] { work(index); }); };
     std::vector<StatRequest> reads;
     reads.reserve(pending);
     for (std::size_t index = 0; index < pending; ++index) {
       reads.push_back(submit(index));
     }
-    ChildBatch children;
-    children.entries.reserve(entries.size());
-    children.chunks.reserve(chunks - 1);
     for (std::size_t index = 0; index < chunks; ++index) {
       auto& read = reads.at(index % pending);
-      children.Append(read.Take());
+      read.Take();
+      collect(index);
       if (index + pending < chunks) {
         read = submit(index + pending);
       }
     }
+  }
+
+  ChildBatch StatDirectoryNames(vfs::DirectoryNames names, std::string_view dir) {
+    // All hints are directories, so the nth name needs exactly the nth
+    // observation. Keep the original segments and fill disjoint slots.
+    ChildBatch batch;
+    batch.names = std::move(names);
+    batch.eager.resize(batch.names.size());
+    batch.entries.reserve(batch.names.size());
+    const auto& inputs = std::as_const(batch.names);
+    const auto chunks = ChunkCount(inputs.size());
+    RunStatChunks(
+        chunks, std::min(chunks, options_.workers),
+        [&](std::size_t index) {
+          const auto first = index * kStatChunk;
+          const auto end = first + std::min(kStatChunk, inputs.size() - first);
+          StatPath path(dir, true);
+          for (auto i = first; i < end; ++i) {
+            batch.eager.at(i) = StatNode(path.ForName(inputs.at(i).name), follow_children_);
+          }
+        },
+        [](std::size_t) {});
+    return batch;
+  }
+
+  ChildBatch StatChunks(
+      absl::Span<vfs::Entry> entries,
+      std::string_view dir,
+      absl::Span<const CompleteMetadata> observations) {
+    const auto chunks = ChunkCount(entries.size());
+    const auto pending = std::min(chunks, options_.workers);
+    ChildBatch children;
+    children.entries.reserve(entries.size());
+    children.chunks.reserve(chunks - 1);
+    std::vector<ChildBatch> results(pending);
+    RunStatChunks(
+        chunks, pending,
+        [&](std::size_t index) {
+          const auto offset = index * kStatChunk;
+          const auto chunk = entries.subspan(offset, std::min(kStatChunk, entries.size() - offset));
+          results.at(index % pending) = StatEntries(
+              chunk, name_only_listings_ ? dir : std::string_view{},
+              observations.empty() ? observations : observations.subspan(offset, chunk.size()));
+        },
+        [&](std::size_t index) { children.Append(std::move(results.at(index % pending))); });
     return children;
   }
 
@@ -1091,10 +1123,10 @@ class Walker {
       return {};
     }
     const auto child =
-        std::ranges::find_if(batch.names, [this](const auto& entry) { return NeedsEagerMetadata(entry); });
+        std::ranges::find_if(batch.names, [this](const auto& entry) { return NeedsEagerMetadata(entry.type); });
     StatPath path(directory, true);
     pool_.Start(1);
-    return pool_.SubmitDirectory(path.For(*child));
+    return pool_.SubmitDirectory(path.ForName(child->name));
   }
 
   // Recurses a directory's (already sorted) children. The sort modes differ only
@@ -1128,19 +1160,21 @@ class Walker {
     if (!batch.names.empty()) {
       auto read = ReadOnlyChild(batch, depth, directory);
       std::size_t next = 0;
-      for (auto& entry : batch.names) {
-        Stated child = NeedsEagerMetadata(entry) ? Stated({}, std::move(entry.name), batch.eager.at(next++))
-                                                 : Stated({}, std::move(entry.name), entry.type, entry.source);
-        const WalkAction action = visit_child(child);
-        if (stopped_) {
-          return;
-        }
-        if (action != WalkAction::kPrune && Descendable(child, depth)) {
-          child.path = path_scratch;
-          children.push_back(std::move(child));
+      for (const auto segment : batch.names.segments()) {
+        for (auto& entry : segment) {
+          Stated child = NeedsEagerMetadata(entry.type) ? Stated({}, std::move(entry.name), batch.eager.at(next++))
+                                                        : Stated({}, std::move(entry.name), entry.type, entry.source);
+          const WalkAction action = visit_child(child);
+          if (stopped_) {
+            return;
+          }
+          if (action != WalkAction::kPrune && Descendable(child, depth)) {
+            child.path = path_scratch;
+            children.push_back(std::move(child));
+          }
         }
       }
-      std::vector<vfs::Entry>().swap(batch.names);
+      batch.names.release();
       if (read.Valid() && children.size() == 1 && &*children.front().complete == &batch.eager.front()) {
         Descend(children.front(), depth, read);
       } else {

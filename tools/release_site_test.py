@@ -55,6 +55,19 @@ class ReleaseSiteTest(unittest.TestCase):
                    generated_root=self.generated)
         return self.retained / "site/tag" / tag
 
+    def test_only_live_markdown_requests_are_spaced_apart(self):
+        calls = mock.Mock()
+        calls.render.side_effect = self.render
+        with (mock.patch.object(site, "render", calls.render),
+              mock.patch.object(site.time, "sleep", calls.sleep)):
+            site.build(self.source, self.retained, "mboworks/mbo", "v1.2.3")
+            self.build(tag="v1.2.4")
+        self.assertEqual(calls.mock_calls, [
+            mock.call.render("release readme", "mboworks/mbo"),
+            mock.call.sleep(1),
+            mock.call.render("release guide", "mboworks/mbo"),
+        ])
+
     def test_configured_destinations_resolve_local_and_github_links(self):
         output = self.build()
         home = (output / "index.html").read_text()

@@ -53,6 +53,10 @@ absl::StatusOr<std::vector<vfs::Entry>> ReadObserver::ReadDirNames(std::string_v
   return backend_.ReadDirNames(path);
 }
 
+absl::StatusOr<vfs::DirectoryNames> ReadObserver::ReadCompactNames(std::string_view path) const {
+  return backend_.ReadCompactNames(path);
+}
+
 absl::StatusOr<vfs::DirectoryMetadata> ReadObserver::ReadDirMetadata(std::string_view path, vfs::MetadataFields fields)
     const {
   return backend_.ReadDirMetadata(path, fields);
