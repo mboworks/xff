@@ -35,6 +35,10 @@ The [per-directory sort comparison](benchmarks/sorted-names-20261223.md)
 measures sorting references to segmented names in xff's default order. It checks
 flat and deep trees, sibling groups, shuffled names and long common prefixes.
 
+The [listing visitor comparison](benchmarks/listing-visitor-20261223.md)
+isolates the cost of checking for inactive pruning and discovery rules on every entry.
+It includes one-CPU comparisons with GNU find from 2,000 to 100,000 files.
+
 ## Pending directory and archive descents
 
 The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of

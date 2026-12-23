@@ -68,6 +68,10 @@ A bounded directory-read worker pool with a single coordinator:
 - The coordinator alone recycles consumed request slots. Abandoned directory requests can
   finish on a worker, so their slots return through a separate list under the queue lock.
 - The coordinator applies traversal controls and writes the output sink in traversal order.
+  For a prepared path listing with no pruning or discovery filters, it
+  [selects the listing visitor once](benchmarks/listing-visitor-20261223.md) before the walk.
+  File type rules such as `--file-type=cpp` can still reject individual files even when the walk
+  cannot prune a directory. Filtered walks apply those rules before calling the same listing code.
   Independent content predicates and rg content searches can evaluate in a separate bounded worker
   pool; all stateful expressions, mutations and execution actions retain the coordinator evaluator.
 - Content matching schedules chunks of four owned entries, so clustered expensive files can use

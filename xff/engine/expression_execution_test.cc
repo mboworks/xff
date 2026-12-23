@@ -235,7 +235,12 @@ TEST_F(ProductionExpressionTest, CoordinatorAndWorkerKeepCapturesIndependentAfte
 TEST_P(ExpressionExecutionTest, PathListingsPreserveSelectionAndRecordBoundaries) {
   const std::vector<std::vector<std::string>> cases{
       {"root", "-print0"},
-      {"--sort=none", "root", "-type", "f", "-name", "*.txt", "-print0"},
+      {"--sort=none", "--hidden", "--gitignore=off", "root", "-type", "f", "-name", "*.txt", "-print0"},
+      {"--hidden", "--gitignore=off", "root", "-name", "file*.cc", "-print"},
+      // File type discovery can reject individual files without pruning a directory.
+      {"--hidden", "--gitignore=off", "--file-type=cpp", "root", "-type", "f", "-print0"},
+      {"--hidden", "--gitignore=off", "--file-type=cpp", "root", "-name", "*.txt", "-print0"},
+      {"--hidden", "--gitignore=off", "--exclude=*.txt", "root", "-type", "f", "-print"},
       {"root", "-type", "f", "-print0"},
       {"root", "-type", "d,f", "-name", "*.txt", "-print"},
       {"root", "-iname", "*.TXT", "-path", "root/sub/*", "-print0"},
