@@ -2870,9 +2870,8 @@ The current rejected policies are also constraints on new experiments:
   and macOS listings by 7.3-8.8%.
 - #1001 is closed: the remaining-work planner regressed nested content by 54.8% Linux / 35.2% macOS.
 - #1000 is closed as superseded by the diagnostics in #1035, not as a failed measurement technique.
-- #992/#996/#997/#998 remain unqualified. Shared execution, caller participation, cancellation,
-  byte reservations and fairness are not categorically rejected, but their current integrations
-  cannot be promoted past the recorded workload regressions.
+- #992/#996/#997/#998 regressed on some workloads. #1203 isolated queued read
+  cancellation. Caller participation reduced overlap on slow reads (#1202).
 - The narrower read-ahead window, generic larger output batches, per-batch asynchronous overlap,
   default allocator replacement and the previous recycling API have unfavorable or insufficient
   evidence. Revisit only with a specific changed mechanism and new controls.
@@ -2918,7 +2917,7 @@ virtual layers and generic executor hierarchies need an actual lifetime or exten
 | O14 | Build immutable catalogs once         | MIME/language core vocabularies and lookups have runtime construction paths         | Startup TODO; EP-S01                       | Generated flat tables plus lazy user overlays                |
 | O15 | Prepare remaining invariant operands  | Hash specs, diff options and template families retain qualification gaps            | EP03/EP07 operand inventory                | Audit actual production binding before adding a record       |
 | O16 | Stream the two-tree comparison merge  | Both complete trees remain retained before comparison and first status output       | Original directory-at-a-time design; P05   | Paired completed frontiers, ordering and ignore equivalence  |
-| O17 | Reuse stage workers within a command  | Traversal/matching/comparison have separate persistent pools and stage budgets      | JC01-JC08; open #992/#996/#997/#998        | Persistent role queues versus pools; shared CPU accounting   |
+| O17 | Reuse stage workers within a command  | Traversal/matching/comparison have separate persistent pools and stage budgets      | JC01-JC08; past #992/#996/#997/#998        | Persistent role queues versus pools; shared CPU accounting   |
 | O18 | Add byte-bounded pipeline overlap     | Coordinator waits for matching batches; I/O and matching can have idle phases       | JC03/04; rejected per-batch async pilot    | Persistent workers, bounded completed output, backpressure   |
 | O19 | Amortize archive decoding/indexing    | Reopening/replaying members is expensive, especially the recorded ZIP cases         | P07 archive admission/indexing TODOs       | Indexed or serial decode feeding admitted byte queues        |
 | O20 | Bulk metadata where supported         | Metadata-heavy macOS directories could amortize per-entry syscalls                  | Existing bulk-stat investigation           | Optional VFS capability with basic/followed-link fallback    |
