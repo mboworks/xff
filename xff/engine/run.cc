@@ -263,11 +263,13 @@ bool ResolveRankByScore(const std::vector<std::string>& globals) {
   return rank;
 }
 
+}  // namespace
+
 // xff -j N / -j=N / --jobs=N: worker threads for the parallel directory read-ahead (see
 // docs/design-parallel.md). When absent, the count is style-scoped (DefaultWorkers).
 // Last occurrence wins; a non-positive or unparseable value is a usage error.
 absl::StatusOr<std::size_t> ResolveJobs(const std::vector<std::string>& globals, std::optional<registry::Style> style) {
-  std::size_t jobs = DefaultWorkers(style);
+  std::optional<std::size_t> jobs;
   for (const std::string& global : globals) {
     std::string_view value;
     if (global.starts_with("--jobs=")) {
@@ -286,8 +288,10 @@ absl::StatusOr<std::size_t> ResolveJobs(const std::vector<std::string>& globals,
     }
     jobs = parsed;
   }
-  return jobs;
+  return jobs.has_value() ? *jobs : DefaultWorkers(style);
 }
+
+namespace {
 
 // xff --summary[=overall|type|ext|lang|mime|user|group]: reduce the matches to a count +
 // total size table instead of printing each one. Bare --summary / =overall is one total row;

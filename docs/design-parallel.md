@@ -215,6 +215,21 @@ design-config.md):
 - `-j N` overrides the worker count in every style; `--sort=...` overrides the
   default ordering in every style.
 
+## Batching non-interactive stdout
+
+The CLI streams initial output through the existing stdout buffer. A record
+that reaches the 16 KiB budget activates a separate heap buffer for eligible
+non-interactive output. Use 64 KiB with a single worker or at least eight
+workers to cut pipe handoffs. With two through seven workers, 4 KiB batches
+let the coordinator resume feeding a smaller reader pool sooner. The choice
+uses the resolved job count, including style defaults.
+
+Records of 4 KiB or more flush pending bytes and bypass the extra buffer.
+Explicit flushes and diagnostics tied to stdout also flush it. Later small
+records can stay pending longer in the larger batches. Terminals, pagers,
+interactive expressions and quiet runs keep their existing paths. See the
+[serial listing measurements](benchmarks/serial-listing-output-20261223.md).
+
 ## Follow-up insight: stage-specific concurrency controls
 
 Status: design insight and open work, not implemented flags or a change to the
