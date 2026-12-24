@@ -28,13 +28,17 @@ await build({
   target: "es2022",
   define: { "import.meta.url": "self.location.href" },
 });
-await build({
-  entryPoints: [new URL("database_app.js", import.meta.url).pathname],
-  outfile: new URL("dist/database-app.js", import.meta.url).pathname,
-  bundle: true,
-  format: "esm",
-  target: "es2022",
-});
+for (const [source, target] of [
+  ["database_app.js", "database-app.js"],
+  ["coverage_zstd.js", "coverage-zstd.js"],
+])
+  await build({
+    entryPoints: [new URL(source, import.meta.url).pathname],
+    outfile: new URL("dist/" + target, import.meta.url).pathname,
+    bundle: true,
+    format: "esm",
+    target: "es2022",
+  });
 for (const [source, destination] of [
   ["database.css", "database.css"],
   ["node_modules/sql.js/dist/sql-wasm.js", "sql-wasm.js"],

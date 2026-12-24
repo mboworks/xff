@@ -68,7 +68,7 @@ jobs:
           python3 source/tools/benchmark_database_storage.py stage-deployment public/benchmarks \
             --renderer-dir=source/tools/benchmark_web/dist --repository="${GITHUB_REPOSITORY}" \
             --revision="$(git -C site rev-parse HEAD)"
-          python3 source/tools/compact_site.py public
+          python3 source/tools/compact_site.py public --coverage-renderer=source/tools/benchmark_web/dist
           bytes="$(jq '.total_bytes' public/storage-report.json)"
           if (( bytes > 1000000000 )); then
             echo "Published site exceeds the 1 GB Pages site limit: ${bytes} bytes" >&2

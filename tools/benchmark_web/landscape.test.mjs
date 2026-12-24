@@ -1342,9 +1342,11 @@ compact(root,datetime.datetime.now(datetime.timezone.utc))
           "Content-Type",
           path.endsWith(".js")
             ? "text/javascript"
-            : path.endsWith(".gz")
-              ? "application/octet-stream"
-              : "text/html",
+            : path.endsWith(".wasm")
+              ? "application/wasm"
+              : path.endsWith(".gz") || path.endsWith(".zst")
+                ? "application/octet-stream"
+                : "text/html",
         );
         response.end(readFileSync(file));
       } catch {
@@ -1377,6 +1379,46 @@ compact(root,datetime.datetime.now(datetime.timezone.utc))
       await page.frameLocator("iframe").locator("#L2").textContent(),
       "       2return 42;",
     );
+    // The same links and anchors must survive projection of the retained
+    // gzip inputs into independently addressable zstd source files.
+    execFileSync(process.env.PYTHON || "python3", [
+      "-c",
+      `
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import coverage_projection
+coverage_projection.publish(Path(sys.argv[2])/'coverage', Path(sys.argv[1])/'benchmark_web/dist')
+`,
+      tools,
+      temporary,
+    ]);
+    const files = [];
+    page.on("request", (request) => {
+      if (request.url().endsWith(".json.zst")) files.push(request.url());
+    });
+    const latest = base + "/coverage/view.html?report=runs%2F2%2F1";
+    await page.goto(latest);
+    await page
+      .frameLocator("iframe")
+      .getByText("Source", { exact: true })
+      .click();
+    await page.waitForURL(/file=file.cc.gcov.html#L2/);
+    assert.equal(
+      await page.frameLocator("iframe").locator("#L2").textContent(),
+      "       2return 42;",
+    );
+    assert.equal(new Set(files).size, 2);
+    await page.route("**/*.json.zst", (route) =>
+      route.fulfill({ status: 200, body: "corrupt" }),
+    );
+    await page.goto(latest);
+    await page.waitForFunction(() =>
+      document
+        .getElementById("status")
+        .textContent.includes("checksum mismatch"),
+    );
+    assert.equal(await page.locator("iframe").isHidden(), true);
     await page.goto(base + "/coverage/view.html?report=runs%2F1%2F1");
     await page.waitForFunction(() =>
       document.getElementById("status").textContent.includes("seven days"),

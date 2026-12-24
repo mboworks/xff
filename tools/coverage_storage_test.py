@@ -4,11 +4,15 @@
 
 import datetime
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import tempfile
 import unittest
 
+import zstandard
+
+import coverage_projection as projection
 import coverage_storage as storage
 
 
@@ -63,6 +67,77 @@ class CoverageStorageTest(unittest.TestCase):
         lines = base.splitlines(keepends=True)
         actual = ''.join(edit if isinstance(edit, str) else ''.join(lines[edit[0]:edit[1]]) for edit in record['edits'])
         self.assertEqual(actual, changed['file.cc.gcov.html'][1])
+
+    def renderer(self):
+        renderer = self.root.parent / 'dist'
+        renderer.mkdir()
+        for name in ('zstd.wasm', 'coverage-zstd.js', 'database-NOTICES.txt'):
+            (renderer / name).write_text('fixture ' + name)
+        return renderer
+
+    def test_public_files_preserve_content_membership_aliases_and_expiration(self):
+        new = self.report('runs/14/1', 1)
+        old = self.report('runs/11/1', 7)
+        alias = self.report('pr/7', 7)
+        expired = self.report('runs/8/1', 8)
+        name = 'file.cc.gcov.html'
+        (new / 'lcov' / name).write_text('<span id="L1"><span class="lineNum">1</span>new</span>\n')
+        (new / 'lcov/new.html').write_text('added')
+        (new / 'lcov/style.css').write_text('body { color: blue }')
+        (new / 'lcov/logo.png').write_bytes(b'png')
+        original = (old / 'lcov' / name).read_text()
+        storage.compact(self.root, self.now)
+        summaries = {path: path.read_bytes() for path in self.root.rglob('*') if path.is_file()
+                     and path.name in ('coverage-meta.json', 'coverage-summary.json', 'index.html')}
+        expired_info = (expired / 'details.json').read_bytes()
+        renderer = self.renderer()
+        shared = self.root.parent / 'benchmarks/assets/zstd.wasm'
+        shared.parent.mkdir(parents=True)
+        shared.write_bytes((renderer / 'zstd.wasm').read_bytes())
+        projection.publish(self.root, renderer)
+        self.assertFalse((self.root / 'zstd.wasm').exists())
+        self.assertEqual(expired_info, (expired / 'details.json').read_bytes())
+        self.assertEqual((old / 'details.json').read_bytes(), (alias / 'details.json').read_bytes())
+        for path, contents in summaries.items():
+            self.assertEqual(path.read_bytes(), contents)
+        first, last = [json.loads((p / 'details.json').read_bytes()) for p in (old, new)]
+        self.assertEqual(first['archive'], last['archive'])
+        index = json.loads(gzip.decompress((self.root / first['archive']).read_bytes()))
+        self.assertEqual(index['reports'], 2)
+        self.assertTrue(index['shared'])
+        self.assertEqual(index['files']['new.html'][2], [first['slot']])
+        self.assertEqual(index['files']['logo.png'][0], 'image/png')
+        self.assertEqual(index['files']['style.css'][0], 'text/css')
+        mime, digest, missing = index['files'][name]
+        self.assertEqual((mime, missing), ('text/html', []))
+        packed = (self.root / 'assets/reports' / (digest + '.json.zst')).read_bytes()
+        self.assertEqual(hashlib.sha256(packed).hexdigest(), digest)
+        lines, versions = json.loads(zstandard.ZstdDecompressor().decompress(packed))
+        numbered, order = versions[str(first['slot'])]
+        self.assertFalse(numbered)
+        self.assertEqual(''.join(lines[i] for i in order), original)
+        numbered, order = versions[str(last['slot'])]
+        self.assertTrue(numbered)
+        self.assertIn('@LINE@</span>new', ''.join(lines[i] for i in order))
+
+    def test_public_dictionary_omits_expired_base_lines_and_checks_archive_integrity(self):
+        old = self.report('runs/1/1', 7)
+        (old / 'lcov/index.html').write_text('expired only\n')
+        storage.compact(self.root, self.now)
+        recent = self.report('runs/2/1', 1)
+        storage.compact(self.root, self.now + datetime.timedelta(days=1))
+        archive = self.root / json.loads((recent / 'details.json').read_text())['archive']
+        good = archive.read_bytes()
+        archive.write_bytes(gzip.compress(b'{}'))
+        renderer = self.renderer()
+        with self.assertRaisesRegex(ValueError, 'archive identity'):
+            projection.publish(self.root, renderer)
+        archive.write_bytes(good)
+        projection.publish(self.root, renderer)
+        self.assertEqual((self.root / 'zstd.wasm').read_bytes(), (renderer / 'zstd.wasm').read_bytes())
+        self.assertTrue((self.root / 'database-NOTICES.txt').exists())
+        for file in (self.root / 'assets/reports').glob('*.json.zst'):
+            self.assertNotIn(b'expired only', zstandard.ZstdDecompressor().decompress(file.read_bytes()))
 
 
 if __name__ == '__main__':
