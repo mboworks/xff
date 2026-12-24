@@ -22,9 +22,16 @@
     if (!/^assets\/reports\/[a-f0-9]{64}\.json\.gz$/.test(details.archive))
       throw new Error("Invalid archive path");
     const archive = await window.XffSiteStorage.gzip(details.archive);
+    if (![1, 2].includes(archive.schema))
+      throw new Error("Unsupported coverage schema");
+    let selected;
+    if (archive.schema === 2) {
+      const { selectReport } = await import("./coverage-zstd.js");
+      selected = await selectReport(archive, details.slot);
+    }
+    const files = selected?.files ?? new Map(Object.entries(archive.files));
     const cache = new Map();
-    async function content(entry) {
-      const record = entry[1];
+    async function legacy(record) {
       if (!/^[a-f0-9]{64}$/.test(record.base))
         throw new Error("Invalid source base");
       if (!cache.has(record.base))
@@ -36,14 +43,20 @@
         );
       const base = await cache.get(record.base);
       const lines = base.match(/[^\n]*\n|[^\n]+$/g) || [];
-      let text = record.edits
+      const text = record.edits
         ? record.edits
             .map((edit) =>
               typeof edit === "string" ? edit : lines.slice(...edit).join(""),
             )
             .join("")
         : base;
-      if (record.numbered) {
+      return { numbered: record.numbered, text };
+    }
+    async function content(entry) {
+      let { numbered, text } = selected
+        ? await selected.read(entry[1])
+        : await legacy(entry[1]);
+      if (numbered) {
         let number = 0;
         text = text.replace(
           /<span data-source-line><span class="lineNum">@LINE@<\/span>/g,
@@ -54,7 +67,7 @@
       return text;
     }
     const file = query.get("file") || "index.html";
-    const entry = archive.files[file];
+    const entry = files.get(file);
     if (!entry || entry[0] !== "text/html")
       throw new Error("Source page not available in this report");
     const page = new DOMParser().parseFromString(
@@ -67,7 +80,7 @@
       const attribute = element.hasAttribute("src") ? "src" : "href";
       const url = new URL(element.getAttribute(attribute), original);
       const path = decodeURIComponent(url.pathname.slice(1));
-      const resource = archive.files[path];
+      const resource = files.get(path);
       if (url.origin === original.origin && resource) {
         if (resource[0] === "text/html") {
           const target = new URL("view.html", location.href);

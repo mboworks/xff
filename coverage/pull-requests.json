@@ -3,19 +3,19 @@
     "number": 1218,
     "state": "open",
     "merged_at": null,
-    "merge_commit_sha": "9531b4489f0364f5b394494f472cedb16fbb485c"
+    "merge_commit_sha": "d3e8cd45c4048779d7521b4b5ad3eef9bc43ec80"
   },
   {
     "number": 1217,
-    "state": "open",
-    "merged_at": null,
-    "merge_commit_sha": "79456a5af5f318ce3c0c08415532b44cd47d5c92"
+    "state": "closed",
+    "merged_at": "2026-12-24T20:21:22Z",
+    "merge_commit_sha": "843685686e3170999ed79541fb342cad53f5333f"
   },
   {
     "number": 1216,
-    "state": "open",
-    "merged_at": null,
-    "merge_commit_sha": "1e5f75a1d298cf9a7261a3f45d88c07762fc76fa"
+    "state": "closed",
+    "merged_at": "2026-12-24T20:21:21Z",
+    "merge_commit_sha": "88b5071248235d3cf43910ee25d82f057bada696"
   },
   {
     "number": 1215,
