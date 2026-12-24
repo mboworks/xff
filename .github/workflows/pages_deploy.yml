@@ -51,13 +51,23 @@ jobs:
       - uses: ./source/.github/actions/benchmark-storage
         with:
           source: source
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Build the viewer matching the deployment schema
+        working-directory: source/tools/benchmark_web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
       - name: Stage complete site
         run: |
           set -euo pipefail
           mkdir -p public
           rsync --archive --exclude='.git' site/ public/
           python3 source/tools/site_artwork.py source/docs/assets public
-          python3 source/tools/benchmark_database_storage.py stage-deployment public/benchmarks
+          python3 source/tools/benchmark_database_storage.py stage-deployment public/benchmarks \
+            --renderer-dir=source/tools/benchmark_web/dist --repository="${GITHUB_REPOSITORY}" \
+            --revision="$(git -C site rev-parse HEAD)"
           python3 source/tools/compact_site.py public
           bytes="$(jq '.total_bytes' public/storage-report.json)"
           if (( bytes > 1000000000 )); then

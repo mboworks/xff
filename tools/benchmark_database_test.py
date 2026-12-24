@@ -21,6 +21,7 @@ import io
 import shutil
 import benchmark_offline_store as offline
 import benchmark_database_update as update
+import benchmark_viewer_coverage as coverage
 from benchmark_extended_test_support import ExtendedFixture
 
 
@@ -516,6 +517,10 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         self.assertFalse(path.exists())
         self.assertEqual(campaign.checkpoints(self.root, records), expected)
 
+    def stage(self, root):
+        storage.stage_deployment(root, renderer=self.renderer, repository='mboworks/xff', revision='c' * 40)
+        return storage.read_manifest(root, allow_viewer=True)
+
     def test_deployment_omits_previous_generations_without_losing_retained_rollback(self):
         database.publish(self.root, self.renderer)
         storage.expand(self.root)
@@ -524,18 +529,56 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         previous = manifest["series"][0]["generations"][0]["file"]
         public = self.fixture.root / "public"
         shutil.copytree(self.root, public)
-        storage.stage_deployment(public)
+        original = (self.root / storage.MANIFEST).read_bytes()
+        (public / 'assets/database-worker.js').write_text('outdated renderer')
+        viewer = self.stage(public)
+        self.assertEqual((public / 'assets/database-worker.js').read_bytes(),
+                         (self.renderer / 'database-worker.js').read_bytes())
         self.assertTrue((self.root / previous).is_file())
+        self.assertEqual((self.root / storage.MANIFEST).read_bytes(), original)
+        self.assertEqual(viewer['retained']['sha256'], storage.digest(original))
         self.assertFalse((public / previous).exists())
-        for series in manifest["series"]:
-            self.assertTrue((public / series["file"]).is_file())
-        storage.expand(public)
-        self.assertEqual(
-            json.loads((public / self.original.relative_to(self.root)).read_text())["kind"],
-            "extended-production",
-        )
+        self.assertEqual(viewer['catalog'], manifest['catalog'])
+        self.assertEqual(viewer['legacy_paths'], manifest['legacy_paths'])
+        self.assertEqual(viewer['aliases'], manifest['aliases'])
+        for series in manifest['series']:
+            self.assertFalse((public / series['file']).exists())
+        with self.assertRaisesRegex(ValueError, 'unsupported benchmark database manifest'):
+            storage.expand(public)
+        storage.expand(self.root)
+        self.assertEqual(json.loads(self.original.read_text())['kind'], 'extended-production')
 
-    def test_large_database_transport_parts_reassemble_to_one_verified_public_file(self):
+    def test_pages_uses_typed_comparisons_and_no_evidence_or_json_models(self):
+        manifest = database.publish(self.root, self.renderer)
+        public = self.fixture.root / 'public'
+        shutil.copytree(self.root, public)
+        viewer = self.stage(public)
+        self.assertEqual(viewer['schema'], 2)
+        self.assertNotIn('paths', viewer['series'][0])
+        self.assertNotIn('generations', viewer['series'][0])
+        source = self.fixture.root / 'source.sqlite'
+        target = self.fixture.root / 'target.sqlite'
+        storage.unpack(self.root, manifest['series'][0], source)
+        storage.unpack(public, viewer['series'][0], target)
+        with closing(sqlite3.connect(source)) as archive, closing(sqlite3.connect(target)) as db:
+            db.row_factory = sqlite3.Row
+            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_schema WHERE type='table'")}
+            self.assertFalse(tables.intersection(('documents', 'reports', 'files', 'paths')))
+            for table in tables:
+                for column in db.execute('PRAGMA table_info("' + table + '")'):
+                    self.assertIn(column['type'], ('TEXT', 'INTEGER', 'REAL'))
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+            for key, raw in archive.execute('SELECT id,model FROM reports'):
+                report_id, = db.execute('SELECT id FROM report WHERE report_hash=?', (key,)).fetchone()
+                model = json.loads(raw)
+                rows = db.execute('SELECT * FROM comparison WHERE report_id=? ORDER BY position', (report_id,))
+                for entry, row in zip(model['rows'], rows, strict=True):
+                    self.assertEqual({k: row[k] for k in entry if k != 'workload'},
+                                     {k: v for k, v in entry.items() if k != 'workload'})
+                self.assertEqual(db.execute('SELECT count(*) FROM normalization WHERE report_id=?',
+                                            (report_id,)).fetchone()[0], len(model['normalization']))
+
+    def test_split_retained_series_becomes_one_verified_viewer_file(self):
         with mock.patch.object(storage, "PART_BYTES", 1024):
             manifest = database.publish(self.root, self.renderer)
         series = manifest["series"][0]
@@ -546,9 +589,74 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         self.assertEqual(json.loads(self.original.read_text())["kind"], "extended-production")
         public = self.fixture.root / "transport-public"
         shutil.copytree(self.root, public)
-        storage.stage_deployment(public)
-        self.assertEqual(storage.digest((public / series["file"]).read_bytes()), series["compressed_sha256"])
+        projected = self.stage(public)['series'][0]
+        self.assertEqual(storage.digest((public / projected['file']).read_bytes()), projected['compressed_sha256'])
         self.assertFalse(any((public / chunk["file"]).exists() for chunk in series["chunks"]))
+        chunk = self.root / series['chunks'][-1]['file']
+        chunk.write_bytes(b'damaged')
+        with self.assertRaisesRegex(ValueError, 'transport part identity'):
+            self.stage(self.root)
+        self.assertEqual(storage.read_manifest(self.root), manifest)
+
+    def test_pages_discovery_reads_only_the_pinned_retained_series_and_checks_chunks(self):
+        with mock.patch.object(storage, 'PART_BYTES', 2048):
+            manifest = database.publish(self.root, self.renderer)
+        public = self.fixture.root / 'public'
+        shutil.copytree(self.root, public)
+        viewer = self.stage(public)
+        catalog = json.loads((public / 'datasets.json').read_text())
+        self.assertEqual(catalog['storage']['retained'], viewer['retained'])
+        args = argparse.Namespace(root=self.fixture.root, catalog_url='https://example.invalid/benchmarks/datasets.json',
+                                  dataset_catalog=catalog,
+                                  dataset_selection={'same_machine': True, 'dataset': catalog['datasets'][0]})
+        prefix = 'https://raw.githubusercontent.com/mboworks/xff/' + 'c' * 40 + '/benchmarks/'
+        chunks = manifest['series'][0]['chunks']
+        fetched = []
+
+        def download(url, timeout):
+            self.assertTrue(url.startswith(prefix))
+            name = url.removeprefix(prefix)
+            fetched.append(name)
+            response = mock.MagicMock()
+            response.__enter__.return_value = response
+            response.geturl.return_value = url
+            response.read.side_effect = io.BytesIO((self.root / name).read_bytes()).read
+            return response
+
+        with mock.patch.object(discovery.urllib.request, 'urlopen', side_effect=download):
+            discovery.download_observations(args, self.fixture.root / 'recovered')
+            self.assertEqual(fetched, [storage.MANIFEST, *(c['file'] for c in chunks)])
+            fetched.clear()
+            discovery.download_observations(args, self.fixture.root / 'cached')
+            self.assertEqual(fetched, [storage.MANIFEST])
+            args.root = self.fixture.root / 'fresh'
+            (self.root / chunks[0]['file']).write_bytes(b'broken')
+            with self.assertRaisesRegex(ValueError, 'transport differs'):
+                discovery.download_observations(args, self.fixture.root / 'broken')
+            self.assertFalse(list((args.root / 'production').glob('*.sqlite.zst')))
+            (self.root / storage.MANIFEST).write_text('{}')
+            with self.assertRaisesRegex(ValueError, 'manifest differs'):
+                discovery.download_observations(args, self.fixture.root / 'stale')
+            catalog['storage']['retained']['repository'] = '../unexpected'
+            with self.assertRaisesRegex(ValueError, 'invalid retained benchmark snapshot'):
+                discovery.download_observations(args, self.fixture.root / 'unsafe')
+
+    def test_recovery_sees_the_same_merged_reports_from_archive_and_viewer(self):
+        self.fixture.contract['recipe'] = suite.DENSE_RECIPE
+        records.retain(self.root, self.fixture.record(origin='ci', comparison='parent'), self.fixture.source())
+        site.publish(self.root)
+        database.publish(self.root, self.renderer)
+        public = self.fixture.root / 'public'
+        shutil.copytree(self.root, public)
+        self.stage(public)
+
+        def decisions(root):
+            return [(entry['commit'], entry['platform_name'], bool(entry.get('extended')), complete)
+                    for entry, complete in coverage.read(['linux'], history=root)]
+
+        before = decisions(self.root)
+        self.assertTrue(before)
+        self.assertEqual(decisions(public), before)
 
     def test_deployment_omits_working_inputs_and_preserves_pending_upload_on_branch(self):
         manifest = database.publish(self.root, self.renderer)
@@ -564,15 +672,15 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         (self.root / "assets/plotly-landscape.js").write_text("obsolete renderer")
         public = self.fixture.root / "working-input-public"
         shutil.copytree(self.root, public)
-        storage.stage_deployment(public)
+        viewer = self.stage(public)
         expected = {storage.MANIFEST, "index.html", "catalog.json", "datasets.json"}
         expected.update("assets/" + name for name in storage.VIEWER_ASSETS)
-        expected.update(series["file"] for series in manifest["series"])
+        expected.update(series["file"] for series in viewer["series"])
         self.assertEqual({path.relative_to(public).as_posix() for path in public.rglob("*")
                           if path.is_file()}, expected)
         self.assertEqual(pending.read_bytes(), original)
         self.assertTrue(legacy.is_file())
-        self.assertEqual(storage.read_manifest(public)["storage"]["files"], len(expected))
+        self.assertEqual(viewer["storage"]["files"], len(expected))
         # A later publisher still finds the unmodified incoming observation.
         site.publish(self.root)
         latest = database.publish(self.root, self.renderer)
@@ -583,7 +691,7 @@ class BenchmarkDatabaseTest(unittest.TestCase):
     def test_deployment_preserves_legacy_tree_until_database_migration_exists(self):
         before = {path.relative_to(self.root): path.read_bytes()
                   for path in self.root.rglob("*") if path.is_file()}
-        storage.stage_deployment(self.root)
+        self.stage(self.root)
         after = {path.relative_to(self.root): path.read_bytes()
                  for path in self.root.rglob("*") if path.is_file()}
         self.assertEqual(after, before)

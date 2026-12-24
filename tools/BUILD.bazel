@@ -1871,6 +1871,7 @@ py_library(
         ":benchmark_discovery_lib",
         ":benchmark_extended_lib",
         ":benchmark_recovery_platforms_lib",
+        ":benchmark_viewer_lib",
     ],
 )
 
@@ -2090,16 +2091,28 @@ py_library(
 exports_files(["benchmark-requirements.txt"])
 
 py_library(
+    name = "benchmark_viewer_lib",
+    srcs = ["benchmark_viewer.py"],
+    imports = ["."],
+)
+
+py_library(
     name = "benchmark_database_storage_lib",
     srcs = ["benchmark_database_storage.py"],
     imports = ["."],
-    deps = ["@benchmark_pypi//zstandard"],
+    deps = [
+        ":benchmark_viewer_lib",
+        "@benchmark_pypi//zstandard",
+    ],
 )
 
 py_binary(
     name = "benchmark_database_storage",
     srcs = ["benchmark_database_storage.py"],
-    deps = ["@benchmark_pypi//zstandard"],
+    deps = [
+        ":benchmark_viewer_lib",
+        "@benchmark_pypi//zstandard",
+    ],
 )
 
 py_library(
@@ -2141,6 +2154,7 @@ py_test(
         ":benchmark_extended_site_lib",
         ":benchmark_extended_test_support_lib",
         ":benchmark_offline_store_lib",
+        ":benchmark_viewer_coverage_lib",
     ],
 )
 

@@ -363,6 +363,46 @@ fixture.close()
       .waitFor({ state: "hidden", timeout: 60000 });
     assert.equal(await freshPage.locator("#report-table tbody tr").count(), 8);
     assert.ok(requests.includes("/data/superseded.sqlite.zst"));
+
+    // Stage a real public copy with the same renderer, including the parent
+    // report. No detailed samples or file index are available to the worker.
+    execFileSync(process.env.PYTHON || "python3", [
+      join(tools, "benchmark_database_storage.py"),
+      "stage-deployment",
+      temporary,
+      "--renderer-dir",
+      join(tools, "benchmark_web/dist"),
+      "--repository",
+      "mboworks/xff",
+      "--revision",
+      "c".repeat(40),
+    ]);
+    const deployed = await browser.newPage();
+    deployed.on("pageerror", (error) => errors.push(error.message));
+    await deployed.goto(url);
+    await deployed.locator("#database-loading").waitFor({ state: "hidden" });
+    assert.equal(await deployed.locator("#report-table tbody tr").count(), 8);
+    assert.equal(await deployed.locator("#report-actions button").count(), 0);
+    assert.equal(
+      await deployed
+        .getByRole("link", { name: "Retained measurements" })
+        .getAttribute("href"),
+      "https://github.com/mboworks/xff/tree/" + "c".repeat(40) + "/benchmarks",
+    );
+    await deployed.getByLabel("Filter measured cases").fill("unmatched");
+    assert.equal(await deployed.locator("#report-table tbody tr").count(), 0);
+    await deployed.getByLabel("Filter measured cases").fill("");
+    assert.equal(await deployed.locator("#report-table tbody tr").count(), 8);
+    await deployed.locator("[data-control=source]").selectOption("parent");
+    await deployed.waitForFunction(
+      (id) => new URL(location.href).searchParams.get("report") === id,
+      paired.record_id,
+    );
+    assert.match(
+      await deployed.locator("[data-overview]").textContent(),
+      /Same-job comparison/,
+    );
+    assert.ok(await deployed.locator("[data-chart] canvas").count());
     assert.equal(errors.length, 0, errors.join("\n"));
   } finally {
     await browser.close();

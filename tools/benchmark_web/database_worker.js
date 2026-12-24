@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { init as initZstd, decompress } from "@bokuweb/zstd-wasm";
 
+import { readReport } from "./database_rows.js";
+
 importScripts("sql-wasm.js");
 let SQL, zstdReady;
 const databases = new Map();
@@ -126,23 +128,53 @@ async function database(series) {
   };
   // The file index is immutable for the lifetime of this database. Avoid
   // scanning it once per source document and again for every related file.
-  const files = query(db, "SELECT path, document FROM files ORDER BY path");
+  const viewer = query(db, "PRAGMA user_version")[0].user_version === 2;
+  const files = viewer
+    ? []
+    : query(db, "SELECT path, document FROM files ORDER BY path");
   const paths = new Map();
   for (const { path, document } of files) {
     if (!paths.has(document)) paths.set(document, []);
     paths.get(document).push(path);
   }
-  const value = { db, metrics, sha: series.sha256, files, paths };
+  const value = { db, metrics, sha: series.sha256, files, paths, viewer };
   databases.set(series.id, value);
   while (databases.size > 2) evict();
   tell({ ...metrics, resident: databases.size });
   return value;
 }
 
+// Standalone local previews can still export their own original files.
+function readArchiveReport(db, record, files, paths) {
+  const row = query(
+    db,
+    "SELECT catalog,model,documents FROM reports WHERE id=?",
+    [record],
+  )[0];
+  if (!row) throw new Error("Report is absent from series database");
+  const model = JSON.parse(row.model),
+    catalog = JSON.parse(row.catalog);
+  const primary = JSON.parse(row.documents),
+    related = [...primary],
+    directories = new Set();
+  for (const sha of primary)
+    for (const path of paths.get(sha) || [])
+      directories.add(path.slice(0, path.lastIndexOf("/") + 1));
+  for (const directory of directories)
+    for (const file of files)
+      if (file.path.startsWith(directory)) related.push(file.document);
+  const documents = [...new Set(related)].map((sha) => ({
+    sha,
+    paths: paths.get(sha) || [],
+    ...query(db, "SELECT original_bytes FROM documents WHERE id=?", [sha])[0],
+  }));
+  return { catalog, model, documents };
+}
+
 async function handle({ id, action, series, record, document }) {
   try {
     if (cancelled.has(id)) return;
-    const { db, files, paths } = await database(series);
+    const { db, files, paths, viewer } = await database(series);
     if (cancelled.has(id)) return;
     if (action === "document") {
       const row = query(
@@ -165,34 +197,14 @@ async function handle({ id, action, series, record, document }) {
     }
     const started = performance.now();
     tell({ series: series.id, stage: "Reading measurements\u2026" });
-    const row = query(
-      db,
-      "SELECT catalog,model,documents FROM reports WHERE id=?",
-      [record],
-    )[0];
-    if (!row) throw new Error("Report is absent from series database");
-    const model = JSON.parse(row.model),
-      catalog = JSON.parse(row.catalog);
-    const primary = JSON.parse(row.documents),
-      related = [...primary],
-      directories = new Set();
-    for (const sha of primary)
-      for (const path of paths.get(sha) || [])
-        directories.add(path.slice(0, path.lastIndexOf("/") + 1));
-    for (const directory of directories)
-      for (const file of files)
-        if (file.path.startsWith(directory)) related.push(file.document);
-    const documents = [...new Set(related)].map((sha) => ({
-      sha,
-      paths: paths.get(sha) || [],
-      ...query(db, "SELECT original_bytes FROM documents WHERE id=?", [sha])[0],
-    }));
-    const result = { catalog, model, documents };
+    const result = viewer
+      ? readReport((sql, params) => query(db, sql, params), record, series.id)
+      : readArchiveReport(db, record, files, paths);
     tell({
       series: series.id,
       stage: "Ready",
       queryMs: performance.now() - started,
-      comparisons: model.rows.length,
+      comparisons: result.model.rows.length,
       resident: databases.size,
     });
     postMessage({ id, value: result });

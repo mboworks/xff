@@ -647,7 +647,7 @@ class Builder:
 <details id="storage"><summary>Storage &amp; loading <span id="storage-summary"></span></summary><div id="storage-body"></div></details></header>
 <main>"""
             + panel
-            + """<section id="report"><h2>Measurement report</h2><p id="report-status">Select a measured version to view its comparisons and original observations.</p>
+            + """<section id="report"><h2>Measurement report</h2><p id="report-status">Select a measured version to view its comparisons.</p>
 <div id="report-actions"></div><div id="report-table"></div></section></main>
 <script src="assets/three-landscape.js"></script><script type="module" src="assets/database-app.js"></script></body></html>"""
         )
@@ -660,18 +660,7 @@ class Builder:
 
 
 def publish(root, renderer, *, defer_cleanup=False, verification_report=None, pulls=None, repository="mboworks/xff"):
-    required = (
-        "landscape.js",
-        "database-app.js",
-        "database-worker.js",
-        "database.css",
-        "sql-wasm.js",
-        "sql-wasm.wasm",
-        "zstd.wasm",
-        "database-NOTICES.txt",
-    )
-    if any(not (renderer / name).is_file() for name in required):
-        raise ValueError("build the pinned benchmark renderer before packing databases")
+    assets = storage.renderer_assets(renderer)
     if verification_report is not None:
         verification_report = verification_report.resolve()
         if verification_report.is_relative_to(root.resolve()):
@@ -722,13 +711,7 @@ def publish(root, renderer, *, defer_cleanup=False, verification_report=None, pu
     # Every benchmark page now uses the shared Three.js renderer. The older
     # Plotly bundle has no remaining benchmark HTML consumers.
     (root / "assets/plotly-landscape.js").unlink(missing_ok=True)
-    for path in renderer.iterdir():
-        if path.is_file():
-            destination = (
-                root / "assets" / ("three-landscape.js" if path.name == "landscape.js" else path.name)
-            )
-            destination.parent.mkdir(exist_ok=True)
-            shutil.copyfile(path, destination)
+    storage.install_renderer(root, assets)
     manifest = storage.read_manifest(root)
     manifest["storage"]["files"] = sum(path.is_file() for path in root.rglob("*"))
     (root / storage.MANIFEST).write_text(encoded(manifest) + "\n")

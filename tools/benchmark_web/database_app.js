@@ -67,7 +67,7 @@ async function start() {
     body.replaceChildren();
     const explanation = document.createElement("p");
     explanation.textContent =
-      "Only the selected dataseries is downloaded and decoded. Revision and view changes query its local SQLite database. Original report bytes and their SHA-256 identities are retained.";
+      "Only the selected dataseries is downloaded and decoded. Revision and view changes query its local SQLite database. Full measurements are kept in the archive.";
     body.append(explanation);
     const table = document.createElement("table");
     for (const s of manifest.series) {
@@ -93,12 +93,12 @@ async function start() {
     body.append(table);
     if (manifest.storage) {
       const retained = document.createElement("p");
-      retained.textContent = `Current aggregates: ${mb(total)}. Previous generations retained on the publication branch: ${mb(manifest.storage.previous_database_bytes)}. ${manifest.catalog.length} selectable reports share one renderer. Only current databases are downloaded by the viewer.`;
+      retained.textContent = `${manifest.catalog.length} selectable reports share one renderer. Only current databases are downloaded by the viewer.`;
       body.append(retained);
     }
     const notes = document.createElement("p");
     notes.textContent =
-      "Original JSON and complete aggregates use zstd. At most two series databases remain open in the worker. Timings describe this browser\u2019s loading, not the measured workloads.";
+      "Series databases use zstd. At most two series databases remain open in the worker. Timings describe this browser\u2019s loading, not the measured workloads.";
     body.append(notes);
   }
   storage();
@@ -152,16 +152,7 @@ async function start() {
     });
   }
 
-  function report(result) {
-    clearTimeout(tableTimer);
-    const { catalog, model, documents } = result;
-    document.getElementById("report-status").textContent =
-      `${catalog.platform} \u00b7 ${catalog.label} \u00b7 ${model.rows.length.toLocaleString()} measured comparisons \u00b7 ${catalog.binary?.state || "Not recorded"}`;
-    if (catalog.source === "parent")
-      document.getElementById("report-status").textContent +=
-        " \u00b7 " + catalog.comparison_role;
-    const actions = document.getElementById("report-actions");
-    actions.replaceChildren();
+  function downloads(actions, catalog, documents) {
     const selector = document.createElement("select");
     selector.setAttribute("aria-label", "Original observation document");
     documents.forEach((doc, index) =>
@@ -198,11 +189,35 @@ async function start() {
         download.textContent = "Download original JSON";
       }
     };
+    actions.append(selector, download);
+  }
+
+  function report(result) {
+    clearTimeout(tableTimer);
+    const { catalog, model, documents } = result;
+    document.getElementById("report-status").textContent =
+      `${catalog.platform} \u00b7 ${catalog.label} \u00b7 ${model.rows.length.toLocaleString()} measured comparisons \u00b7 ${catalog.binary?.state || "Not recorded"}`;
+    if (catalog.source === "parent")
+      document.getElementById("report-status").textContent +=
+        " \u00b7 " + catalog.comparison_role;
+    const actions = document.getElementById("report-actions");
+    actions.replaceChildren();
+    if (documents) {
+      downloads(actions, catalog, documents);
+    } else {
+      const archive = document.createElement("a");
+      const { repository, revision } = manifest.retained;
+      archive.href = `https://github.com/${repository}/tree/${revision}/benchmarks`;
+      archive.textContent = "Retained measurements";
+      archive.target = "_blank";
+      archive.rel = "noopener";
+      actions.append(archive);
+    }
     const search = document.createElement("input");
     search.type = "search";
     search.placeholder = "Filter measured cases";
     search.setAttribute("aria-label", "Filter measured cases");
-    actions.append(selector, download, search);
+    actions.append(search);
     const host = document.getElementById("report-table");
     function renderRows() {
       host.replaceChildren();
