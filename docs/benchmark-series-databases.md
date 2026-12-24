@@ -1,19 +1,36 @@
 # Benchmark databases and shared viewer
 
-The benchmark publisher builds one lossless SQLite aggregate per dataseries and one shared
-viewer. It combines each new publication with the latest retained aggregate. Switching versions,
-workloads, order, scale or worker allocation queries the selected database; it does not download
-another generated report. While the version slider moves, the viewer finishes the current
-frame and then draws the latest requested version. It builds only the selected chart and
-formats hover details when a point is picked. The full comparison table and URL update
-after 120 ms without a new result. Measurement contracts, normalization and the original sample bytes
-remain unchanged.
+The publisher keeps full measurements on `coverage-pages`. Deployment projects one compact
+SQLite database per series for the public viewer. Switching versions, workloads, order, scale
+or worker allocation queries the selected database. While the slider moves, the viewer finishes
+the current frame and then draws the latest requested version. It builds only the selected
+chart and formats hover details when a point is picked. The comparison table and URL update
+after 120 ms without a new result.
 
 ## Retained and deployed files
 
-`benchmarks/database-manifest.json` contains the navigation catalog, dataseries identities,
-database hashes and sizes, canonical input paths, report aliases and historical URL mappings.
-Content-addressed database names make browser caching independent of publication timing.
+Both trees have a `benchmarks/database-manifest.json` with a navigation catalog, dataseries
+identities, hashes, sizes, aliases and historical URL mappings. Content-addressed names make
+browser caching independent of publication timing.
+
+### Public viewer
+
+Schema 2 uses typed SQLite rows. `measurement` stores elapsed times and the main baseline
+ratio. `dimension` identifies each dataset, task, CPU count, file count and reference.
+The `comparison` view calculates differences, ratios and normalized changes from those values.
+The report and position preserve order, including repeated points. Tables for workloads,
+binary evidence, task order, reference windows, normalization, regression summaries, allocator
+comparisons and links provide the remaining chart and hover data.
+
+Deployment checks the inputs against the retained manifest. It compares every projected
+coordinate and metric with the corresponding retained result before compressing the viewer
+database. A missing selection, inconsistent ratio, invalid foreign key or corrupt transport
+stops the deployment. No sample files, JSON models, rollback generations or pending imports
+are included in the viewer databases.
+
+### Retained measurements
+
+The schema 1 archive additionally indexes canonical input paths and source associations.
 
 - `documents` stores each original JSON document once by its byte SHA-256, compressed with zstd.
 - `files` maps canonical input paths to the current document. `paths` retains source/path/document
@@ -23,20 +40,14 @@ Content-addressed database names make browser caching independent of publication
 - `aliases` preserves report selection when a combined or newer view supersedes a read model.
 - `metadata` records storage migrations. It is separate from measurement contracts.
 
-The whole SQLite file is zstd compressed. Source documents remain individually compressed inside
-it, so opening a series does not expand every historical raw sample in browser memory. Python
-restoration and browser downloads verify the original byte SHA-256. Database opening verifies the
-expanded database SHA-256 from the manifest.
+The retained branch keeps the current archive and one verified rollback generation per
+series. Current archives include historical evidence even when a newer report supersedes an
+old selection. Git history remains intact. A deployment reads only the current generation.
 
-Keep the current and one previous generation for each series on `coverage-pages`. Only current
-generations go into the public deployment. Previous generations are rollback copies, not another
-source of measurements. Git history is unchanged.
-
-Large compressed databases use immutable 48 MiB transport parts on the retained branch. This
-stays below GitHub's [100 MiB Git file limit](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github).
-Deployment verifies and joins those parts into one `.sqlite.zst` file per series, then excludes
-the transport parts and previous generations from the public copy. The browser still fetches one
-file for a selected dataseries. No database binaries belong in the source-code PR.
+Large retained databases use immutable 48 MiB transport parts, below the
+[100 MiB Git file limit](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github).
+The public viewer fetches one compact `.sqlite.zst` file per selected series. Generated
+database binaries stay outside the source-code PR.
 
 ## Publishing and reading
 
@@ -62,15 +73,11 @@ Packing completes before the manifest is replaced and before any redundant input
 writer lock and push/reconcile retry remain in force.
 
 `Deploy retained site` runs `benchmark_database_storage.py stage-deployment` on its public copy.
-It assembles the current databases and enforces the 1,000,000,000-byte whole-site budget before
-uploading Pages. The retained tree may be larger because it includes rollback generations.
-
-Deployment exports only the shared viewer, its pinned assets, navigation indexes and current
-databases. Expanded working JSON, pending uploads, old report pages and chart copies are omitted
-from the disposable public copy. Pending observations remain on the retained branch until the
-publisher incorporates them into the next database generation. Legacy sites remain unchanged
-until a database manifest exists. Local uploads remove byte-identical inventory files restored
-from SQLite before committing; new, changed and previously pending inputs are preserved.
+It builds the renderer from the same trusted source checkout as the converter. This supports
+a rollout from an existing retained snapshot without waiting for another measurement job.
+The complete public copy must pass the 1,000,000,000-byte site check before artifact upload.
+A failure leaves the last successful deployment in place. Completed imports and newly collected
+observations on the retained branch are independent of this size check.
 
 The shared viewer uses locally served SQL.js and zstd WebAssembly in a worker. A spinner covers
 download, decompression, integrity checking, database opening and chart preparation. It appears
@@ -80,10 +87,17 @@ most two open databases with a combined 384 MiB cache budget; a single larger se
 allowed and evicts other open series. Downloads may also use browser Cache Storage. Switching a
 selection discards obsolete results. A stale database URL causes a manifest refresh and retry.
 
-The report table supports filtering and exact original JSON downloads, including adjacent proof
-sidecars. Historical report, PR and release URLs route through the shared viewer. Local inventory,
-upload discovery, baseline selection, recovery and planning restore the canonical JSON needed by
-their existing validators. Legacy JSON/gzip sites remain readable.
+The public report table supports filtering and links to the immutable retained snapshot.
+The standalone archive preview also offers exact original JSON downloads, including adjacent
+proof sidecars. Historical report, PR and release URLs route through the shared viewer.
+
+Local discovery reads the archive location and manifest SHA-256 from `datasets.json`.
+It verifies the commit-pinned manifest on GitHub, fetches only the series containing the selected
+machine's observations, verifies each transport part and the assembled file, then applies the
+existing dataset identity checks. `--no-fetch --history-ref=origin/coverage-pages` works with a
+locally available retained ref. Local collection in progress and the Git upload protocol are
+unchanged. Recovery checks the same comparison rows as the public chart. Both readers also
+support the previous deployment format.
 
 ## Offline SQLite collection and import
 
@@ -146,8 +160,8 @@ Every aggregate update follows the same sequence:
    verified Git commit reached `coverage-pages`.
 5. After that remote check, remove older database files and publish the cleanup. The former
    current generation remains as the one rollback backup per series. A failed push or check
-   leaves additional backups rather than deleting them early. Deployed Pages receives only
-   the current generations.
+   leaves additional backups in place. Pages derives the public databases from the verified
+   current generations.
 
 Standalone local publication verifies the updated copy before activating its local manifest
 and cleaning older generations. CI uses `--defer-cleanup` to wait for the remote commit check.
@@ -191,6 +205,17 @@ benchmark population. See [the extended history procedure](benchmark-dense-histo
 
 ## Qualification and limits
 
+The 2026-12-24 replay of
+[snapshot cb3efb1675](https://github.com/mboworks/xff/tree/cb3efb1675aaee788b87b1041a01b652ce1d451f/benchmarks)
+reduced the seven databases from 903,721,741 to 23,201,168 compressed bytes. The benchmark
+section used 34,311,276 bytes and the entire site used 154,582,781 bytes. The check covered
+all 663,644 comparisons in 1,215 reports, 12,234 rendered chart variants, 90,656 hover strings,
+2,248 legacy URL mappings and the core and extended coverage decisions for 547 merged CI
+reports. Chromium exercised all seven series. A real local discovery run recovered and verified
+72 Linux observations from the pinned GitHub snapshot.
+
+### Historical archive checks
+
 The initial [real-data qualification](benchmarks/series-databases-20261119.json) uses retained snapshot
 `03bd081a292526df117cfcae8160d833e941d508`, including the first completed extended backfill.
 All 3,110 input JSON paths, totaling 8,168,894,339 expanded bytes, were checked after migration.
@@ -212,7 +237,7 @@ baseline/shard tests pass.
 
 The full 2026-12-15 audit, recorded in the same qualification JSON, freezes published snapshot
 `f9230a4218ee78b1284e6236a8c11d30922b87bf`. An independently restored, hash-verified backup
-contains all 20,735 original files. Both retained and deployed databases restore all 3,490
+contains all 20,735 original files. Both schema 1 databases in that audit restore all 3,490
 non-chart JSON inputs (9,407,934,296 expanded bytes), including every original observation,
 normalization input and proof sidecar. All 3,115 stored documents pass independent byte checks.
 
@@ -243,10 +268,6 @@ That audit used the previous HTML and chart regeneration path, which took about 
 macOS and Linux passed 302 focused Python checks. A real rerun-artifact recovery check also retained
 both successful core platforms under their original attempt after an extended-only retry.
 
-This is not a fully normalized sample schema. Original documents are stored byte-for-byte rather
-than replaced by reconstructed JSON. The publisher currently restores the legacy JSON working set
-and generates existing read models before packing: the audited snapshot requires over 9 GB of scratch
-space, beyond database and working-copy storage. Direct database readers and column-oriented sample
-storage remain possible follow-ups. CI series in the latest audited snapshot require a 220 MB or 174 MB first download
-and roughly 619 MB or 525 MB of SQLite data; the spinner makes that work visible but does not remove
-its network or memory cost. Safari and Firefox have not been qualified by the local Chrome tests.
+The schema 1 publisher still restores a temporary working set of JSON for reconciliation
+and comparison. Public projection reads only the comparison models. The December replay
+qualified the browser on Chromium. Safari and Firefox remain untested.

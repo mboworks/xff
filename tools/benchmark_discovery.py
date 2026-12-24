@@ -23,7 +23,7 @@ import benchmark_database_storage as database
 CATALOG_URL = 'https://mboworks.github.io/xff/benchmarks/datasets.json'
 
 
-def read_url(url, limit=64 * 1024 * 1024):
+def read_url(url, limit=64 * 1024 * 1024, *, sha256=None):
     parsed = urllib.parse.urlsplit(url)
     if parsed.scheme != 'https' or not parsed.netloc:
         raise ValueError('benchmark metadata requires an HTTPS URL')
@@ -33,6 +33,8 @@ def read_url(url, limit=64 * 1024 * 1024):
         data = response.read(limit + 1)
     if len(data) > limit:
         raise ValueError('benchmark download exceeds size limit')
+    if sha256 and database.digest(data) != sha256:
+        raise ValueError('retained benchmark manifest differs from the published snapshot')
     if url.endswith('.gz'):
         with gzip.GzipFile(fileobj=io.BytesIO(data)) as stream:
             data = stream.read(limit + 1)
@@ -206,8 +208,15 @@ def download_observations(args, root):
 
 def restore_database_observations(args, root, observations):
     """Download only aggregates containing the selected machine's original JSON."""
-    manifest_url = urllib.parse.urljoin(args.catalog_url, database.MANIFEST)
-    manifest = read_url(manifest_url, 32 * 1024 * 1024)
+    retained = args.dataset_catalog.get('storage', {}).get('retained')
+    if not retained:
+        manifest_url = urllib.parse.urljoin(args.catalog_url, database.MANIFEST)
+        manifest = read_url(manifest_url, 32 * 1024 * 1024)
+        # An older dataset index may have been cached during deployment.
+        retained = manifest.get('retained')
+    if retained:
+        manifest_url = database.retained_url(retained)
+        manifest = read_url(manifest_url, 32 * 1024 * 1024, sha256=retained['sha256'])
     wanted = {observation[field] for observation in observations for field in ('batch', 'report')
               if observation.get(field)}
     selected = [series for series in manifest['series'] if wanted.intersection(series.get('paths', []))]
@@ -236,13 +245,8 @@ def download_series(root, series, manifest_url, cache):
         if len(data) == series['compressed_bytes'] and database.digest(data) == checksum:
             target.write_bytes(data)
             return
-    url = urllib.parse.urljoin(manifest_url, series['file'])
-    if urllib.parse.urlsplit(url).scheme != 'https':
-        raise ValueError('benchmark database requires HTTPS')
-    with urllib.request.urlopen(url, timeout=120) as response:
-        if urllib.parse.urlsplit(response.geturl()).scheme != 'https':
-            raise ValueError('benchmark database redirected away from HTTPS')
-        data = response.read(series['compressed_bytes'] + 1)
+    parts = series.get('chunks') or [dict(file=series['file'], bytes=series['compressed_bytes'], sha256=checksum)]
+    data = b''.join(download_part(manifest_url, part) for part in parts)
     if len(data) != series['compressed_bytes'] or database.digest(data) != checksum:
         raise ValueError('benchmark database transport differs from manifest')
     with tempfile.TemporaryDirectory(dir=cache) as directory:
@@ -250,3 +254,16 @@ def download_series(root, series, manifest_url, cache):
         partial.write_bytes(data)
         partial.replace(saved)
     target.write_bytes(data)
+
+
+def download_part(manifest_url, part):
+    url = urllib.parse.urljoin(manifest_url, database.relative(part['file']).as_posix())
+    if urllib.parse.urlsplit(url).scheme != 'https':
+        raise ValueError('benchmark database requires HTTPS')
+    with urllib.request.urlopen(url, timeout=120) as response:
+        if urllib.parse.urlsplit(response.geturl()).scheme != 'https':
+            raise ValueError('benchmark database redirected away from HTTPS')
+        data = response.read(part['bytes'] + 1)
+    if len(data) != part['bytes'] or database.digest(data) != part['sha256']:
+        raise ValueError('benchmark database transport differs from manifest')
+    return data

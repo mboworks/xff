@@ -30,18 +30,17 @@ HTML. Garbage collection removes only detail archives and bases no longer refere
 seven-day report. The shared viewer loads the selected report and source page on demand.
 Historical detail URLs route through this viewer; expired details show an explanation.
 
-Benchmarks use [one zstd-compressed SQLite aggregate per dataseries](benchmark-series-databases.md)
-and one shared renderer. Original JSON documents, samples and proof sidecars remain byte-exact and
-downloadable from the viewer. Chart order, scale and CPU views are derived from numeric comparison
-rows without rounding, resampling or changing normalization. The retained branch keeps current and
-previous database generations; the public site includes only current generations. Large databases
-use small Git transport parts which are assembled into one file per series during deployment.
+Benchmarks use [one compact SQLite database per series](benchmark-series-databases.md) and
+a shared renderer. Deployment reads the current verified archive and exports typed comparison
+rows, normalization inputs, display metadata and navigation links. Original observations and
+proof sidecars remain on the retained branch along with a rollback generation. The report table
+links to the pinned snapshot. Local discovery verifies and reads only the relevant retained
+series. See the [December replay](benchmark-series-databases.md#qualification-and-limits).
 
-Coverage summaries and legacy reports retain gzip downloads and the browser's built-in
-`DecompressionStream` reader. The database viewer uses locally served SQL.js and zstd WebAssembly
-in a worker, with a loading spinner through decompression and chart preparation. Viewing and
-extracting original benchmark JSON require JavaScript. No remote renderer or server execution is
-required. Historical links route through the shared viewer.
+Coverage summaries and legacy reports use gzip and the browser's built-in `DecompressionStream`
+reader. The database viewer uses locally served SQL.js and zstd WebAssembly in a worker, with a
+loading spinner through decompression and chart preparation. Historical links route through
+the shared viewer.
 
 All publishers compact the retained `coverage-pages` branch **before committing**, then inspect
 and deploy the complete site. Benchmark publication expands its stored inputs in the disposable

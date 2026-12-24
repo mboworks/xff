@@ -7,10 +7,13 @@ import gzip
 from contextlib import closing
 import json
 from pathlib import Path, PurePosixPath
+import shutil
 import sqlite3
 import tempfile
 import re
 import argparse
+
+import benchmark_viewer as viewer
 
 MANIFEST = "database-manifest.json"
 MAX_DATABASE = 2 * 1024 * 1024 * 1024
@@ -57,12 +60,13 @@ def relative(value):
     return path
 
 
-def read_manifest(root):
+def read_manifest(root, *, allow_viewer=False):
     path = root / MANIFEST
     if not path.exists():
         return None
     value = json.loads(path.read_text())
-    if value.get("schema") != 1 or value.get("format") != "sqlite-zstd":
+    schemas = (1, viewer.SCHEMA) if allow_viewer else (1,)
+    if value.get("schema") not in schemas or value.get("format") != "sqlite-zstd":
         raise ValueError("unsupported benchmark database manifest")
     seen = set()
     for series in value["series"]:
@@ -251,58 +255,90 @@ def expand(root, prefixes=()):
     return count
 
 
-def stage_deployment(root):
-    """Serve current aggregates and shared assets from a disposable public copy."""
+def renderer_assets(renderer):
+    assets = {name: renderer / ('landscape.js' if name == 'three-landscape.js' else name) for name in VIEWER_ASSETS}
+    if any(not path.is_file() for path in assets.values()):
+        raise ValueError('build the pinned benchmark renderer before packing databases')
+    return assets
+
+
+def install_renderer(root, assets):
+    (root / 'assets').mkdir(exist_ok=True)
+    for name, path in assets.items():
+        shutil.copyfile(path, root / 'assets' / name)
+
+
+def retained_url(retained):
+    """Resolve a pinned GitHub repository and commit, never an arbitrary download URL."""
+    repo, revision = retained['repository'], retained['revision']
+    if (not re.fullmatch(r'[A-Za-z0-9_-]+/[A-Za-z0-9_-][A-Za-z0-9_.-]*', repo)
+            or not re.fullmatch('[a-f0-9]{40}', revision)
+            or not re.fullmatch('[a-f0-9]{64}', retained['sha256'])):
+        raise ValueError('invalid retained benchmark snapshot')
+    return f'https://raw.githubusercontent.com/{repo}/{revision}/benchmarks/{MANIFEST}'
+
+
+def project_series(root, series, catalog):
+    with tempfile.TemporaryDirectory(prefix='xff-benchmark-viewer-') as temporary:
+        archive = Path(temporary) / 'archive.sqlite'
+        public = Path(temporary) / 'viewer.sqlite'
+        unpack(root, series, archive)
+        viewer.project(archive, public, series, catalog)
+        raw = public.read_bytes()
+    sha = digest(raw)
+    filename = f"data/{series['id']}-{sha[:16]}.sqlite.zst"
+    packed = compress(raw)
+    (root / filename).write_bytes(packed)
+    return dict(id=series['id'], label=series['label'], reports=series['reports'], file=filename,
+                expanded_bytes=len(raw), compressed_bytes=len(packed), sha256=sha, compressed_sha256=digest(packed))
+
+
+def stage_deployment(root, *, renderer, repository, revision):
+    """Project the retained series in the disposable Pages checkout only."""
     manifest = read_manifest(root)
     if manifest is None:
         return
-    current = {series["file"] for series in manifest["series"]}
-    for series in manifest["series"]:
-        if series.get("chunks"):
-            target = root.joinpath(*relative(series["file"]).parts)
-            temporary = target.with_suffix(target.suffix + ".tmp")
-            checksum = hashlib.sha256()
-            total = 0
-            with temporary.open("wb") as output:
-                for chunk in series["chunks"]:
-                    part = root.joinpath(*relative(chunk["file"]).parts).read_bytes()
-                    if len(part) != chunk["bytes"] or digest(part) != chunk["sha256"]:
-                        raise ValueError("benchmark transport part identity changed")
-                    output.write(part)
-                    checksum.update(part)
-                    total += len(part)
-            if total != series["compressed_bytes"] or checksum.hexdigest() != series["compressed_sha256"]:
-                raise ValueError("assembled benchmark database identity changed")
-            temporary.replace(target)
-            series["retained_chunks"] = series.pop("chunks")
-            for chunk in series["retained_chunks"]:
-                root.joinpath(*relative(chunk["file"]).parts).unlink()
-        for previous in series.get("generations", []):
-            path = previous.get("file")
-            if path and path not in current:
-                for name in transport_files(previous):
-                    root.joinpath(*relative(name).parts).unlink(missing_ok=True)
-                previous["retained_file"] = previous.pop("file")
-                previous["retained_in"] = "coverage-pages"
-    allowed = current | {MANIFEST, "index.html", "catalog.json", "datasets.json"} | {
-        "assets/" + name for name in VIEWER_ASSETS
-    }
-    # Working JSON and pending local uploads belong to the retained input tree.
-    # They become public only after the publisher merges them into an aggregate.
-    for path in root.rglob("*"):
+    assets = renderer_assets(renderer)
+    retained = dict(repository=repository, revision=revision, sha256=digest((root / MANIFEST).read_bytes()))
+    retained_url(retained)
+    ids = {item['id'] for item in manifest['series']}
+    if any(entry['database'] not in ids for entry in manifest['catalog']):
+        raise ValueError('viewer navigation references an absent series')
+    current = [project_series(root, item, manifest['catalog']) for item in manifest['series']]
+    public = {key: manifest[key] for key in ('catalog', 'aliases', 'legacy_paths', 'task_orders') if key in manifest}
+    public.update(schema=viewer.SCHEMA, format='sqlite-zstd', series=current, retained=retained)
+    # Pin local discovery to the same archive even if Pages changes during a collection.
+    datasets = root / 'datasets.json'
+    if datasets.exists():
+        value = json.loads(datasets.read_text())
+        value['storage'] = dict(format='sqlite-zstd', manifest=MANIFEST, retained=retained)
+        datasets.write_text(json.dumps(value, separators=(',', ':'), allow_nan=False) + '\n')
+    install_renderer(root, assets)
+    allowed = {MANIFEST, 'index.html', 'catalog.json', 'datasets.json'}
+    allowed.update('assets/' + name for name in assets)
+    allowed.update(item['file'] for item in current)
+    for path in root.rglob('*'):
         if path.is_file() and path.relative_to(root).as_posix() not in allowed:
             path.unlink()
-    manifest["storage"]["files"] = sum(path.is_file() for path in root.rglob("*"))
-    (root / MANIFEST).write_text(json.dumps(manifest, separators=(",", ":"), allow_nan=False) + "\n")
+    size = sum(item['compressed_bytes'] for item in current)
+    public['storage'] = dict(current_database_bytes=size, files=sum(path.is_file() for path in root.rglob('*')))
+    (root / MANIFEST).write_text(json.dumps(public, separators=(',', ':'), allow_nan=False) + '\n')
+    print(f"Staged {len(current)} viewer databases with {len(public['catalog'])} reports in {size} bytes")
 
 
-if __name__ == "__main__":
+if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("stage-deployment", "expand"))
-    parser.add_argument("root", type=Path)
-    parser.add_argument("--prefix", action="append", default=[])
+    commands = parser.add_subparsers(dest='operation', required=True)
+    restore = commands.add_parser('expand')
+    restore.add_argument('root', type=Path)
+    restore.add_argument('--prefix', action='append', default=[])
+    stage = commands.add_parser('stage-deployment')
+    stage.add_argument('root', type=Path)
+    stage.add_argument('--renderer-dir', type=Path, required=True)
+    stage.add_argument('--repository', required=True)
+    stage.add_argument('--revision', required=True)
     args = parser.parse_args()
-    if args.operation == "expand":
+    if args.operation == 'expand':
         expand(args.root, tuple(args.prefix))
     else:
-        stage_deployment(args.root)
+        stage_deployment(args.root, renderer=args.renderer_dir, repository=args.repository, revision=args.revision)

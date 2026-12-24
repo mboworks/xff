@@ -14,6 +14,7 @@ import benchmark_campaign as campaign
 import benchmark_database_storage as storage
 import benchmark_discovery as discovery
 import benchmark_extended as extended
+import benchmark_viewer
 import benchmark_recovery_platforms as series
 
 
@@ -46,15 +47,29 @@ def read_series(path, navigation, platform, expected):
         db.execute('PRAGMA trusted_schema=OFF')
         if db.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
             raise ValueError('invalid benchmark SQLite database')
+        typed = db.execute('PRAGMA user_version').fetchone()[0] == benchmark_viewer.SCHEMA
+        db.row_factory = sqlite3.Row
         for entry in navigation:
-            row = db.execute('SELECT catalog,model FROM reports WHERE id=?', (entry['record_id'],)).fetchone()
+            key = (entry['record_id'],)
+            if typed:
+                row = db.execute('SELECT id, revision AS [commit], source, platform, database_id AS [database], '
+                                 'report_hash AS record_id, local, extended, platform_name '
+                                 'FROM report WHERE report_hash=?', key).fetchone()
+            else:
+                row = db.execute('SELECT catalog,model FROM reports WHERE id=?', key).fetchone()
             if not row:
                 raise ValueError('viewer selection references an absent SQLite report')
-            catalog = json.loads(row[0])
+            if typed:
+                catalog = dict(entry, **dict(row))
+                cursor = db.execute('SELECT * FROM comparison WHERE report_id=?', (row['id'],))
+                rows = (dict(values) for values in cursor)
+            else:
+                catalog = json.loads(row['catalog'])
+                rows = json.loads(row['model'])['rows']
             if (any(catalog[k] != entry[k] for k in ('commit', 'source', 'platform', 'database', 'record_id'))
                     or catalog.get('local') or catalog['platform'] != platform + ' / ' + series.RUNNERS[platform][1]):
                 raise ValueError('viewer selection does not match the published series')
-            yield catalog, complete(json.loads(row[1])['rows'], expected)
+            yield catalog, complete(rows, expected)
 
 
 def read(platforms, *, history=None, url=None, cache=None):
@@ -66,7 +81,7 @@ def read(platforms, *, history=None, url=None, cache=None):
             manifest = discovery.read_url(url, 32 * 1024 * 1024)
             (root / storage.MANIFEST).write_text(json.dumps(manifest))
         source = history or root
-        manifest = storage.read_manifest(source)
+        manifest = storage.read_manifest(source, allow_viewer=True)
         if not manifest:
             raise ValueError('missing benchmark database manifest')
         for platform in platforms:
