@@ -15,6 +15,7 @@ import benchmark_database_storage as storage
 import benchmark_discovery as discovery
 import benchmark_extended as extended
 import benchmark_viewer
+import benchmark_evidence as evidence
 import benchmark_recovery_platforms as series
 
 
@@ -47,7 +48,7 @@ def read_series(path, navigation, platform, expected):
         db.execute('PRAGMA trusted_schema=OFF')
         if db.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
             raise ValueError('invalid benchmark SQLite database')
-        typed = db.execute('PRAGMA user_version').fetchone()[0] == benchmark_viewer.SCHEMA
+        typed = db.execute('PRAGMA user_version').fetchone()[0] in (benchmark_viewer.SCHEMA, evidence.SCHEMA)
         db.row_factory = sqlite3.Row
         for entry in navigation:
             key = (entry['record_id'],)

@@ -573,9 +573,11 @@ def upload(args):
             else:
                 if benchmark_database_storage.import_roots(checkout / 'benchmarks'):
                     manifest = benchmark_database_storage.read_manifest(checkout / 'benchmarks')
-                    if (manifest or {}).get('capabilities', {}).get('offline_sqlite_imports') != 1:
-                        raise ValueError('the retained publisher has not enabled offline SQLite imports; '
-                                         'publish with the updated main-branch publisher before uploading')
+                    supported = (manifest or {}).get('capabilities', {}).get('offline_sqlite_imports')
+                    if supported != benchmark_database_storage.ARCHIVE_SCHEMA:
+                        raise ValueError('the retained publisher has not enabled offline SQLite imports '
+                                         f'for schema {benchmark_database_storage.ARCHIVE_SCHEMA}. '
+                                         'Wait for the updated main-branch publisher before uploading.')
                 print('Upload completed observations from:')
                 for directory, destination in zip(directories, destinations):
                     print(f'  {directory} -> {destination.relative_to(checkout)}')

@@ -36,13 +36,19 @@ campaign, the trusted publisher validates and imports the whole campaign before 
 
 New automatic collections use one `measurements.sqlite` below `--root`, shared by their local
 batches. Standalone batches use one database in `--output`. Frozen plans, revision status and
-raw reports are SQLite records rather than loose JSON/HTML reports. Build logs, executables and
-build proof sidecars remain regular files. Existing JSON batches remain readable; no existing
-measurements need collecting again for this storage change.
+raw timings are SQLite records. Build logs, executables and build proof sidecars remain regular
+files. Existing JSON and older SQLite batches remain readable.
 
-Upload stages validated measurements as compressed SQLite imports, which the publisher merges
-into the matching per-series aggregate. It preserves original document hashes and raw timing
-samples. See [offline collection, preview and verified publication](benchmark-series-databases.md#offline-sqlite-collection-and-import).
+Let an active backfill finish with its current collector. There is no need to stop it, export
+the data or repeat measurements. When a newer collector resumes an older SQLite database, it
+converts the saved reports and attempted samples on the first write. The conversion and the
+new checkpoint commit together. Reading a batch or preparing an upload leaves its database
+unchanged.
+
+Upload stages validated measurements as zstd-compressed SQLite imports. The publisher merges
+them into the matching series and verifies the original document hashes. Wait until the
+publisher advertises schema 3 imports before using the new uploader. A version mismatch stops
+the upload before Git commit or push. See [offline collection, preview and verified publication](benchmark-series-databases.md#offline-sqlite-collection-and-import).
 
 ## Recover only missing 3D measurements
 

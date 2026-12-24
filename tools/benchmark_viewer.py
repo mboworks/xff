@@ -6,6 +6,8 @@ from contextlib import closing
 import json
 import sqlite3
 
+import benchmark_evidence as evidence
+
 
 SCHEMA = 2
 
@@ -107,14 +109,50 @@ def fields(record, names):
 class Series:
     """Share dimensions, workloads and overlapping reference windows across revisions."""
 
-    def __init__(self, db):
+    def __init__(self, db, *, existing=False):
         self.db = db
-        db.executescript(_TABLES)
-        db.execute(f"PRAGMA user_version={SCHEMA}")
-        self.dimensions = {}
-        self.workloads = {}
-        self.baselines = {}
-        self.windows = {}
+        if not existing:
+            db.executescript(_TABLES)
+            db.execute(f"PRAGMA user_version={SCHEMA}")
+        else:
+            db.execute('PRAGMA foreign_keys=ON')
+        self.dimensions = {tuple(row): key for key, *row in db.execute('SELECT * FROM dimension')}
+        self.workloads = {tuple(row): key for key, *row in db.execute('SELECT * FROM workload')}
+        self.baselines = {tuple(row): key for key, *row in db.execute('SELECT * FROM baseline')}
+        windows = {key: [] for key, in db.execute('SELECT id FROM baseline_window')}
+        for key, member in db.execute('SELECT window_id,baseline_id FROM window_member ORDER BY window_id,position'):
+            windows[key].append(member)
+        self.windows = {tuple(members): key for key, members in windows.items()}
+
+    def order(self, report):
+        recipe, revisions = self.db.execute(
+            'SELECT order_recipe,order_revisions FROM report WHERE id=?', (report,)).fetchone()
+        pairs = [list(row) for row in self.db.execute(
+            'SELECT task,reference FROM task_order WHERE report_id=? ORDER BY position', (report,))]
+        if recipe is None and revisions is None and not pairs:
+            return {}
+        return dict(recipe=recipe, revisions=revisions, pairs=pairs)
+
+    def remove(self, report, *, keep_measurements=False):
+        tables = ['task_order', 'normalization', 'binary', 'link', 'allocator', 'allocator_summary']
+        if not keep_measurements:
+            tables.extend(('measurement', 'cpu', 'file_count', 'summary', 'regression'))
+        for table in tables:
+            self.db.execute(f'DELETE FROM {table} WHERE report_id=?', (report,))
+        if not keep_measurements:
+            self.db.execute('DELETE FROM report WHERE id=?', (report,))
+
+    def finish(self):
+        """Discard only dictionary entries left behind by replaced display rows."""
+        self.db.execute('DELETE FROM workload WHERE id NOT IN '
+                        '(SELECT workload_id FROM measurement WHERE workload_id IS NOT NULL)')
+        self.db.execute('DELETE FROM dimension WHERE id NOT IN '
+                        '(SELECT cell FROM measurement UNION SELECT cell FROM normalization)')
+        self.db.execute('DELETE FROM window_member WHERE window_id NOT IN '
+                        '(SELECT window_id FROM normalization WHERE window_id IS NOT NULL)')
+        self.db.execute('DELETE FROM baseline_window WHERE id NOT IN '
+                        '(SELECT window_id FROM normalization WHERE window_id IS NOT NULL)')
+        self.db.execute('DELETE FROM baseline WHERE id NOT IN (SELECT baseline_id FROM window_member)')
 
     def dimension(self, key):
         if key not in self.dimensions:
@@ -148,43 +186,49 @@ class Series:
             self.windows[key] = window
         return self.windows[key]
 
-    def add(self, key, catalog, model):
+    def add(self, key, catalog, model, *, reuse=None):
+        if reuse is not None:
+            self.remove(reuse, keep_measurements=True)
         order = model.get('order') or {}
         header = dict.fromkeys(('label', 'source_label', 'platform_name', 'platform_details', 'dataset_type',
                                 'identity', 'measurement_date', 'measured', 'comparison_role', 'parent_sha256',
                                 'run', 'attempt', 'cpu_capped'))
         header.update(catalog)
-        header.update(key=key, revision=catalog['commit'], source=catalog.get('source', 'merged'),
+        header.update(id=reuse, key=key, revision=catalog['commit'], source=catalog.get('source', 'merged'),
                       local=bool(catalog.get('local')), extended=bool(catalog.get('extended')), title=model['title'],
                       order_recipe=order.get('recipe'), order_revisions=order.get('revisions'))
         report = self.db.execute("""
-            INSERT INTO report VALUES(NULL, :key, :database, :revision, :date, :source, :platform, :local, :extended,
+            INSERT OR REPLACE INTO report VALUES(:id, :key, :database, :revision, :date, :source, :platform, :local, :extended,
                 :label, :source_label, :platform_name, :platform_details, :dataset_type, :identity, :measurement_date,
                 :measured, :comparison_role, :parent_sha256, :run, :attempt, :cpu_capped, :title,
                 :order_recipe, :order_revisions)
         """, header).lastrowid
-        self.db.executemany('INSERT INTO cpu VALUES(?,?,?,?)',
-                            ((report, i, cpu, model['allocations'][str(cpu)]) for i, cpu in enumerate(model['cpus'])))
-        self.db.executemany('INSERT INTO file_count VALUES(?,?,?)',
-                            ((report, i, n) for i, n in enumerate(model['counts'])))
         self.db.executemany('INSERT INTO task_order VALUES(?,?,?,?)',
                             ((report, i, *pair) for i, pair in enumerate(order.get('pairs', []))))
-        self.db.executemany('INSERT INTO measurement VALUES(?,?,?,?,?,?,?)', (
-            (report, i, self.dimension(tuple(row[k] for k in _AXES)), row['xff_seconds'], row['reference_seconds'],
-             row['main_ratio'], self.workload(row)) for i, row in enumerate(model['rows'])))
         self.db.executemany('INSERT INTO normalization VALUES(?,?,?,?,?,?,?,?)', (
             (report, self.dimension(tuple(json.loads(label))), value['status'], value.get('factor'),
              value.get('reference_mean_seconds'), value.get('xff_seconds'), self.window(value.get('window')),
              value.get('reason')) for label, value in model['normalization'].items()))
-        self.details(report, catalog, model.get('overview') or {})
+        self.details(report, catalog)
+        if reuse is not None:
+            return report
+        self.db.executemany('INSERT INTO cpu VALUES(?,?,?,?)',
+                            ((report, i, cpu, model['allocations'][str(cpu)]) for i, cpu in enumerate(model['cpus'])))
+        self.db.executemany('INSERT INTO file_count VALUES(?,?,?)',
+                            ((report, i, n) for i, n in enumerate(model['counts'])))
+        self.db.executemany('INSERT INTO measurement VALUES(?,?,?,?,?,?,?)', (
+            (report, i, self.dimension(tuple(row[k] for k in _AXES)), row['xff_seconds'], row['reference_seconds'],
+             row['main_ratio'], self.workload(row)) for i, row in enumerate(model['rows'])))
+        self.summary(report, model.get('overview') or {})
         # Refuse to publish if a past report used different ratio semantics.
         actual = self.db.execute('SELECT ' + ','.join(_AXES + _METRICS) +
                                  ' FROM comparison WHERE report_id=? ORDER BY position', (report,))
         for row, values in zip(model['rows'], actual, strict=True):
             if tuple(row[k] for k in _AXES + _METRICS) != values:
                 raise ValueError('viewer comparison differs from retained report ' + key)
+        return report
 
-    def details(self, report, catalog, summary):
+    def details(self, report, catalog):
         binary = catalog.get('binary')
         if binary:
             self.db.executemany('INSERT INTO binary VALUES(?,?,?,?,?,?,?,?)', (
@@ -192,14 +236,6 @@ class Series:
                 for i, item in enumerate([binary, *binary.get('binaries', [])])))
         self.db.executemany('INSERT INTO link VALUES(?,?,?,?)', (
             (report, i, link['label'], link['href']) for i, link in enumerate(catalog.get('links', []))))
-        self.db.execute('INSERT INTO summary VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
-            report, summary.get('status', 'unavailable'),
-            *fields(summary, 'warning_count threshold_percent total_comparisons unmatched_comparisons'),
-            *fields(summary.get('all') or {}, 'comparisons faster slower within_threshold change_percent'),
-            *fields(summary.get('baseline') or {}, 'head run attempt policy')))
-        self.db.executemany('INSERT INTO regression VALUES(?,?,?,?,?,?,?,?)', (
-            (report, i, *fields(item, 'task dataset cpus files reference normalized_change_percent'))
-            for i, item in enumerate(summary.get('largest_regressions', []))))
         self.db.executemany('INSERT INTO allocator VALUES(?,?,?,?,?,?)', (
             (report, cell, value['paired_ratio'], *value['paired_interval'], value['rss_ratio'])
             for cell, value in catalog.get('allocator_stats', {}).items()))
@@ -209,6 +245,33 @@ class Series:
                 self.db.execute('INSERT INTO allocator_summary VALUES(?,?,?,?,?,?,?)',
                                 (report, scope, *fields(value, 'cells time_ratio rss_ratio faster slower')))
 
+    def summary(self, report, summary):
+        self.db.execute('INSERT INTO summary VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', (
+            report, summary.get('status', 'unavailable'),
+            *fields(summary, 'warning_count threshold_percent total_comparisons unmatched_comparisons'),
+            *fields(summary.get('all') or {}, 'comparisons faster slower within_threshold change_percent'),
+            *fields(summary.get('baseline') or {}, 'head run attempt policy')))
+        self.db.executemany('INSERT INTO regression VALUES(?,?,?,?,?,?,?,?)', (
+            (report, i, *fields(item, 'task dataset cpus files reference normalized_change_percent'))
+            for i, item in enumerate(summary.get('largest_regressions', []))))
+
+
+def copy_tables(archive, db, entries):
+    """Copy only the trusted viewer schema, never source DDL or evidence."""
+    for key, series, platform, source, revision, local in archive.execute(
+            'SELECT report_hash,database_id,platform,source,revision,local FROM report'):
+        entry = entries.pop(key, None)
+        if not entry or (series, platform, source, revision, local) != (
+                entry['database'], entry['platform'], entry.get('source', 'merged'),
+                entry['commit'], bool(entry.get('local'))):
+            raise ValueError('viewer report does not match navigation catalog')
+    # The fresh destination defines the allowlist and foreign-key order.
+    tables = db.execute("SELECT name FROM sqlite_schema WHERE type='table' ORDER BY rowid").fetchall()
+    for (table,) in tables:
+        columns = [row[1] for row in db.execute(f'PRAGMA table_info({table})')]
+        rows = archive.execute(f"SELECT {','.join(columns)} FROM {table}")
+        db.executemany(f"INSERT INTO {table} VALUES({','.join('?' * len(columns))})", rows)
+
 
 def project(source, destination, series, navigation):
     """Read only active models. Original documents stay on the retained branch."""
@@ -217,13 +280,16 @@ def project(source, destination, series, navigation):
         archive.execute('PRAGMA trusted_schema=OFF')
         writer = Series(db)
         entries = {e['record_id']: e for e in navigation if e['database'] == series['id']}
-        for key, raw_catalog, raw_model in archive.execute('SELECT id,catalog,model FROM reports ORDER BY id'):
-            catalog = json.loads(raw_catalog)
-            entry = entries.pop(key, None)
-            if (not entry or any(entry.get(k) != catalog.get(k) for k in
-                                 ('database', 'record_id', 'platform', 'source', 'commit', 'local'))):
-                raise ValueError('viewer report does not match navigation catalog')
-            writer.add(key, catalog, json.loads(raw_model))
+        if archive.execute('PRAGMA user_version').fetchone()[0] == evidence.SCHEMA:
+            copy_tables(archive, db, entries)
+        else:
+            for key, raw_catalog, raw_model in archive.execute('SELECT id,catalog,model FROM reports ORDER BY id'):
+                catalog = json.loads(raw_catalog)
+                entry = entries.pop(key, None)
+                if (not entry or any(entry.get(k) != catalog.get(k) for k in
+                                     ('database', 'record_id', 'platform', 'source', 'commit', 'local'))):
+                    raise ValueError('viewer report does not match navigation catalog')
+                writer.add(key, catalog, json.loads(raw_model))
         if entries or db.execute('SELECT count(*) FROM report').fetchone()[0] != series['reports']:
             raise ValueError('viewer series is missing retained reports')
         db.commit()

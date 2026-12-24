@@ -46,19 +46,25 @@ def aggregate_binary(observations):
                                  for value in observations))
 
 
-def workload(root, directory, path, wrapper, name, namespace, normalization):
+def source_evidence(path, wrapper):
+    identity = hashlib.sha256(json.dumps(wrapper, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    return identity, landscape.binary_evidence(path, wrapper)
+
+
+def workload(root, directory, path, wrapper, name, namespace, normalization, *, evidence=None):
+    identity, binary = evidence or source_evidence(path, wrapper)
     report = wrapper['tool_comparisons']
     contract = report['contract']
     relative = path.relative_to(root).as_posix()
     observation = dict(name=name, report=relative,
-                       identity=hashlib.sha256(json.dumps(wrapper, sort_keys=True, allow_nan=False).encode()).hexdigest(),
+                       identity=identity,
                        href=os.path.relpath(path.parent, directory) + '/',
                        recipe=contract.get('suite', landscape.layout_details(contract)),
                        target=contract.get('production_target', '//xff/cli:xff'),
                        sha256=report.get('tools', {}).get('xff', {}).get('sha256'),
                        sampling=matrix.policy(report), platform=contract.get('platform', 'Not recorded'),
                        measured=wrapper.get('completed_at') or 'Not recorded',
-                       contract=copy.deepcopy(contract), binary=landscape.binary_evidence(path, wrapper))
+                       contract=copy.deepcopy(contract), binary=binary)
     adjusted = {}
     for key, value in normalization.items():
         coordinate = json.loads(key)
@@ -105,7 +111,11 @@ def publish(root, catalog, extended, *, database_orders=None):
             continue
         version = key, item['commit']
         if version not in selected or rank(item) > rank(selected[version][0]):
-            selected[version] = (item, path, wrapper)
+            # Compute the original identity before releasing detailed samples.
+            evidence = source_evidence(path, wrapper)
+            if database_orders is not None:
+                wrapper = landscape.timing_record(wrapper)
+            selected[version] = (item, path, wrapper, evidence)
     extended_by_version = {(group_key(wrapper), item['commit']): (item, path, wrapper, normalization)
                            for item, path, wrapper, normalization in extended}
     versions = sorted(set(selected) | set(extended_by_version))
@@ -118,10 +128,10 @@ def publish(root, catalog, extended, *, database_orders=None):
         components, normalization = [], {}
         core = selected.get((key, commit))
         if core:
-            item, path, wrapper = core
+            item, path, wrapper, evidence = core
             norm_path = path.with_name('normalization.json')
             norm = records.read(norm_path) if records.exists(norm_path) else {}
-            part, values = workload(root, directory, path, wrapper, 'Core workloads', '', norm)
+            part, values = workload(root, directory, path, wrapper, 'Core workloads', '', norm, evidence=evidence)
             components.append(part)
             normalization.update(values)
         extra = extended_by_version.get((key, commit))

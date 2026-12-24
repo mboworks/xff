@@ -79,6 +79,41 @@ class BenchmarkLandscapeTest(unittest.TestCase):
             landscape.publish_history(root, catalog)
             self.assertEqual(catalog[0]['binary']['state'], 'Not verified')
 
+    def test_publisher_releases_diagnostics_after_verifying_the_full_measurement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / 'runs/42/1/linux/report.json'
+            path.parent.mkdir(parents=True)
+            executable = b'original executable'
+            sha = hashlib.sha256(executable).hexdigest()
+            data = report()
+            data['contract'].update(retained=2, repetitions=3)
+            data['tools'] = {'xff': {'sha256': sha}}
+            for task in data['tasks']:
+                for entry in task['participants'].values():
+                    seconds = entry['samples'][0]['elapsed_seconds']
+                    entry['samples'] = [dict(elapsed_seconds=seconds * factor, stderr='diagnostics', round=i)
+                                        for i, factor in enumerate((4, 1, 2))]
+            record = dict(head='a' * 40, platform='linux', tool_comparisons=data,
+                          samples={'head': [dict(binary_sha256=sha)]},
+                          source=dict(id=42, run_attempt=1, head_sha='a' * 40, head_branch='main',
+                                      created_at='2026-10-09T12:00:00Z'))
+            original = json.dumps(record)
+            path.write_text(original)
+            proof = landscape.benchmark_provenance.verify_retention(record, io.BytesIO(executable), 'retention')
+            path.with_name('binary-verification.json').write_text(json.dumps(proof))
+            projected = landscape.timing_record(record)
+            self.assertNotIn('samples', projected)
+            timing = projected['tool_comparisons']
+            self.assertEqual(timing['tasks'][0]['participants']['xff']['samples'],
+                             [{'elapsed_seconds': seconds} for seconds in (4, 1, 2)])
+            self.assertEqual(landscape.matrix.relative_results(timing), landscape.matrix.relative_results(data))
+            self.assertEqual(json.dumps(record), original)
+            landscape.publish(root, None, database_orders={})
+            entry, = json.loads((root / 'catalog.json').read_bytes())
+            self.assertEqual(entry['binary']['state'], 'Verified against Retention')
+            self.assertEqual(path.read_text(), original)
+
     def test_platform_details_remove_redundant_macos_architecture(self):
         self.assertEqual(landscape.platform_details('macOS-26.6-arm64-arm-64bit-Mach-O'), 'macOS 26.6 / arm64')
         self.assertEqual(landscape.platform_details('macOS-15.5-x86_64-i386-64bit'), 'macOS 15.5 / x86_64')

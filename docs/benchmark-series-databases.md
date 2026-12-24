@@ -30,15 +30,52 @@ are included in the viewer databases.
 
 ### Retained measurements
 
-The schema 1 archive additionally indexes canonical input paths and source associations.
+The current archive uses schema 3. Its viewer tables have the same definitions as schema 2.
+The additional tables preserve the data used to compute the charts and the exact original
+inputs needed to verify a measurement.
 
-- `documents` stores each original JSON document once by its byte SHA-256, compressed with zstd.
-- `files` maps canonical input paths to the current document. `paths` retains source/path/document
-  associations, including earlier document versions.
-- `reports` stores disposable numeric comparison models, catalog metadata and source document IDs.
-  Chart coordinates are generated in the browser from these rows using the existing conventions.
-- `aliases` preserves report selection when a combined or newer view supersedes a read model.
-- `metadata` records storage migrations. It is separate from measurement contracts.
+- `sample` stores one observation per position within a trial, including wall time, first
+  output, CPU use, RSS and validation details. `pipeline_child` adds exit status and memory
+  for the second and subsequent processes. `trial` identifies the workload and tool.
+  `invocation` and `argument` separate the working directory from the reusable command.
+- `observation` joins samples to the source document, workload and output hash. A preview
+  artifact and its annotated report can refer to the same sample set. Filter by document
+  or use `sample` directly when counting stored rows. The `role` column distinguishes
+  `tasks` (tool comparisons), `rows` and `controls` (extended runs), `measurements` (resource
+  trials) and `logical_read_run` (the separate VFS read counter). For a read counter,
+  `parent_trial` points to the timed trial in the same section. A resource trial uses its own
+  shape and scenario, with the job count and files per root from its fixture.
+- `recorded_result`, `recorded_baseline` and `coordinate` keep the reported results and
+  normalization inputs, including historical windows. The current viewer's `comparison` and
+  `normalization` can change independently as new observations arrive.
+- `section` shares repeated task definitions, command lines, build configurations, reference
+  windows and sample sets. Ordered `attribute` rows preserve supplementary data such as
+  environment snapshots, contracts, proof sidecars and fields added by other collectors.
+  `record_field` preserves the field order and distinguishes an absent field from null.
+- `documents` records the original SHA-256, byte count, root section and text formatting.
+  The few inputs with unusual indentation use whitespace-only adjustments. The publisher
+  reconstructs every original and checks its hash. An unsupported spelling fails publication.
+- `files` maps each path to its current document. `paths` also keeps previous versions and
+  source associations. `report_document` links a chart to its input documents. `aliases`
+  preserves old report links. `metadata` records cache fingerprints and migration state.
+
+For example, after unpacking a series, this query inspects the raw samples for a particular
+revision. Bind `:hash` to the report's `record_id` in the manifest.
+
+```sql
+SELECT o.document, o.dataset, o.cpus, o.files, o.tool,
+       count(*) AS repetitions, avg(o.elapsed_seconds) AS mean_seconds,
+       max(o.peak_child_rss_bytes) AS peak_bytes
+  FROM report AS r
+  JOIN report_document AS rd ON rd.report_id = r.id
+  JOIN observation AS o ON o.document = rd.document
+ WHERE r.report_hash = :hash AND o.task = 'files'
+   AND o.role = 'tasks' AND o.tool IN ('xff', 'find')
+ GROUP BY o.document, o.dataset, o.cpus, o.files, o.tool
+ ORDER BY o.dataset, o.cpus, o.files, o.tool;
+```
+
+This example includes every repetition. The chart uses its own retention recipe.
 
 The retained branch keeps the current archive and one verified rollback generation per
 series. Current archives include historical evidence even when a newer report supersedes an
@@ -46,8 +83,11 @@ old selection. Git history remains intact. A deployment reads only the current g
 
 Large retained databases use immutable 48 MiB transport parts, below the
 [100 MiB Git file limit](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github).
-The public viewer fetches one compact `.sqlite.zst` file per selected series. Generated
-database binaries stay outside the source-code PR.
+The publisher streams newly changed archives through zstd level 17 with two compression
+threads. Public databases and offline imports use level 9 to keep staging quick. The reader
+checks the compressed files and expected expanded size before decompressing to a temporary
+file. It verifies the expanded hash before replacing a working copy. The limit remains 2 GiB
+per expanded series. The browser fetches one compact `.sqlite.zst` file per selected series.
 
 ## Publishing and reading
 
@@ -88,16 +128,18 @@ allowed and evicts other open series. Downloads may also use browser Cache Stora
 selection discards obsolete results. A stale database URL causes a manifest refresh and retry.
 
 The public report table supports filtering and links to the immutable retained snapshot.
-The standalone archive preview also offers exact original JSON downloads, including adjacent
-proof sidecars. Historical report, PR and release URLs route through the shared viewer.
+The explicit local preview also exports exact original JSON and adjacent proof sidecars to
+a private `downloads/` directory. The worker fetches a zstd file only on request and checks
+its SHA-256. Neither the retained publisher nor the Pages deployment ships these exports.
+Historical report, PR and release URLs route through the shared viewer.
 
 Local discovery reads the archive location and manifest SHA-256 from `datasets.json`.
 It verifies the commit-pinned manifest on GitHub, fetches only the series containing the selected
 machine's observations, verifies each transport part and the assembled file, then applies the
 existing dataset identity checks. `--no-fetch --history-ref=origin/coverage-pages` works with a
 locally available retained ref. Local collection in progress and the Git upload protocol are
-unchanged. Recovery checks the same comparison rows as the public chart. Both readers also
-support the previous deployment format.
+independent of Pages deployment. Recovery checks the same comparison rows as the public chart.
+The current reader supports both retained formats and the previous deployment format.
 
 ## Offline SQLite collection and import
 
@@ -108,28 +150,23 @@ collectors also use one `measurements.sqlite` per collection. They commit checke
 completion checkpoints and failures after the measured interval. Retained executables and their
 independently verifiable build sidecars remain beside the database.
 
-The database retains exact original JSON bytes by SHA-256 and compresses document payloads
-with zstd. Its canonical file index keeps the existing batch/revision identities; a history
-index retains earlier checkpoint versions. Extended collection commits each checked sample to
-an ordered event table, so an interrupted cell keeps its attempted samples without claiming
-completion. Completed cells resume without measuring them again. Existing JSON/gzip batches
-remain readable and also upload through SQLite imports. A storage change does not waive frozen measurement-contract
-checks or manufacture missing build proofs.
+New checkpoints use the same typed observation tables as the archive. Extended collection
+commits each checked sample to an ordered event index, so an interrupted cell keeps its
+attempted samples without claiming completion. Existing JSON, gzip and schema 1 SQLite
+batches remain readable. Reading or staging an upload leaves the collection database alone.
+When a collector resumes an old SQLite database, its first new write converts the old rows
+and events in the same transaction. A failed conversion or write rolls back the entire
+transaction. Wait for a running collector to finish before resuming with updated code.
+Frozen measurement contracts and build proof requirements still apply.
 
-Uploads validate the complete original measurement contract and stage an immutable compressed
-SQLite import under `benchmarks/imports/`. Large imports use the existing 48 MiB transport parts.
-The publisher copies verified document, file and source-association rows directly into the
-matching per-series aggregate. Original bytes and hashes survive the merge. Additional completions from an already uploaded
-partial batch extend that batch; completion checkpoints merge monotonically, and existing
-measurements cannot be replaced. The current renderer
-still restores a disposable JSON working set to regenerate normalization and chart models;
-that scratch representation is temporary. Identical
-imports are idempotent; conflicting observations fail. Import transports are removed only after
-the aggregate passes verification. The original offline database is preserved. The uploader requires the retained publisher to
-advertise `offline_sqlite_imports: 1` before pushing these imports, so using the new collector
-against an older publisher fails clearly instead of submitting data it cannot ingest. Merge
-this support and allow one publisher to finish before uploading from the new tool. Older JSON
-producers and running backfills remain compatible.
+The uploader stages an immutable SQLite import under `benchmarks/imports/` after validating
+the original contract. Each part is at most 48 MiB. The publisher accepts pending schema 1
+imports and new schema 3 packages. It verifies inputs as it transfers them into the matching
+series. New completions extend a partial batch, including its earlier checkpoints. Conflicting
+observations fail. Identical uploads are idempotent. The publisher removes an import only after
+checking the resulting aggregate. The first updated publisher must advertise
+`offline_sqlite_imports: 3` before a new uploader can push. Once schema 3 is active, use the
+updated client for discovery and uploads, including uploads from older collectors.
 
 To create a local preview from a collected batch, first build the pinned renderer, then run:
 
@@ -148,8 +185,10 @@ Every aggregate update follows the same sequence:
 
 1. Copy the current compressed databases and manifest into a backup, verify the copied bytes,
    expanded database hashes and SQLite integrity.
-2. Make an independent working copy from that verified backup. Apply imports and regenerate
-   comparison models in this copy; the current database files remain immutable.
+2. Make an independent working copy from that verified backup. For schema 1, read the old
+   database in read-only mode, convert all documents and reports into a fresh schema 3 database,
+   and preserve their associations. Apply imports and refresh the comparison models in the
+   working copy. The existing generations stay immutable.
 3. Verify the updated transports and SQLite integrity, every original document checksum,
    report dependencies and navigation links. Require all earlier original documents and source
    associations, every dataseries and every merged history selection to survive. Active original
@@ -214,6 +253,60 @@ all 663,644 comparisons in 1,215 reports, 12,234 rendered chart variants, 90,656
 reports. Chromium exercised all seven series. A real local discovery run recovered and verified
 72 Linux observations from the pinned GitHub snapshot.
 
+### Typed archive qualification
+
+The archive replay used the later
+[0a0da58b11 snapshot](https://github.com/mboworks/xff/tree/0a0da58b11451487e32eac1e78461c2dfacdee35/benchmarks).
+It contained 5,266 document records (5,166 distinct SHA-256 hashes), 1,223 selectable
+reports and 667,596 comparisons. Conversion restored all 16,182,994,470 original bytes
+with matching sizes and hashes. Each series retained its prior generation. The same
+viewer projection produced byte-identical SQLite databases before and after conversion.
+The sizes below are compressed bytes for the current generation on disposable copies.
+
+| Series                         |    Schema 1 |    Schema 3 | Public viewer |
+| :----------------------------- | ----------: | ----------: | ------------: |
+| Local Linux Zen 5, v1 datasets | 165,142,684 | 104,360,953 |     6,953,063 |
+| Local Linux Zen 5, v2 datasets |  41,550,696 |  25,276,256 |     1,913,757 |
+| Local macOS M5 Pro             |  42,329,611 |  27,078,692 |     1,891,660 |
+| CI macOS ARM64                 | 254,126,812 | 194,632,156 |     4,208,634 |
+| CI Linux x86-64                | 336,793,097 | 265,145,935 |     6,737,944 |
+| CI Linux portable x86-64       |  38,412,086 |  36,650,140 |       865,795 |
+| CI Linux ARM64                 |  32,336,140 |  30,670,700 |       764,653 |
+| Total                          | 910,691,126 | 683,814,832 |    23,335,506 |
+
+The compressed archives shrank by 24.9%. The expanded SQLite files grew from
+2,492,293,120 to 3,254,583,296 bytes. The largest series occupied 1,263,239,168 bytes
+of the 2 GiB limit. Publisher scratch space also includes the restored inputs, verified
+backup, working databases and staged transports. These files stay off Pages.
+
+A separate pass parsed each source and matched the coordinate, participant, role,
+measurement and repetition fields against the SQL `observation` view. The 2,152 inputs
+with measurements contained 20,009,040 observations. Shared sections stored them in
+18,036,240 sample rows. Of the observations, 60,480 were logical read counts associated
+with a timed trial. A scan of all 52,105,298 rows across the seven archives found no
+BLOB values or embedded JSON objects or arrays.
+
+On three trial databases, zstd levels 9, 12 and 15 had similar sizes. Moving from level 9
+to 17 saved 9% to 12% on each. Level 19 saved another 2% to 3% and took nearly twice as long
+to compress in the single-threaded trial. Two compression threads reduced the level 17
+ARM64 database packaging time from 28.4 to 16.6 seconds with a 13 kB size difference.
+These are local timings for compressing the databases, independent of the xff measurements.
+
+Rebuilding the chart models separately on macOS matched all comparison cells, reference
+windows and classifications. Thirteen cached geometric means differed from a fresh
+calculation by at most 2.23e-16 percentage points. The previous publisher reproduced
+each new value exactly on the same host. The migration preserves the cached values
+until a normal model refresh. The publisher checks the original proof and identity
+before keeping only the sample times needed for reference windows and task order.
+
+A private copy of a macOS checkpoint with 119 completed reports preserved 239 documents
+through the first write and resume. Both uploader versions staged the same 121 files,
+including the batch and status. Compressed size fell from 58,218,537 to 42,781,416 bytes.
+Combining either package with 72 existing reports produced the same document identities,
+paths and 134,082 comparisons. Repeating the import and running the publisher again
+kept the same transports. The combined archive occupied 72,565,831 bytes and its public
+viewer occupied 5,010,708 bytes. No live collector, Git upload or deployment was involved.
+
 ### Historical archive checks
 
 The initial [real-data qualification](benchmarks/series-databases-20261119.json) uses retained snapshot
@@ -268,6 +361,7 @@ That audit used the previous HTML and chart regeneration path, which took about 
 macOS and Linux passed 302 focused Python checks. A real rerun-artifact recovery check also retained
 both successful core platforms under their original attempt after an extended-only retry.
 
-The schema 1 publisher still restores a temporary working set of JSON for reconciliation
-and comparison. Public projection reads only the comparison models. The December replay
+The publisher still reconstructs a temporary working set of JSON files for reconciliation
+and comparison. Public projection copies only the viewer tables defined by the trusted
+source checkout. Schema 1 archives can also be projected directly during rollout. The December replay
 qualified the browser on Chromium. Safari and Firefox remain untested.

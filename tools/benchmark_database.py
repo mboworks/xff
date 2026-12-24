@@ -29,6 +29,8 @@ import benchmark_records as records
 import site_storage
 import benchmark_database_storage as storage
 import benchmark_database_update as update
+import benchmark_evidence as evidence
+import benchmark_viewer as viewer
 
 
 def encoded(value):
@@ -87,6 +89,40 @@ def identity(wrapper, entry=None, path=None):
     return digest(encoded(parts).encode())[:20], " / ".join(parts)
 
 
+def dependencies(db, report, documents):
+    db.execute('DELETE FROM report_document WHERE report_id=?', (report,))
+    db.executemany('INSERT INTO report_document VALUES(?,?,?)',
+                   ((report, i, sha) for i, sha in enumerate(dict.fromkeys(documents))))
+
+
+def create_archive(db):
+    evidence.initialize(db)
+    series = viewer.Series(db)
+    db.execute(f'PRAGMA user_version={evidence.SCHEMA}')
+    db.executescript("""
+        CREATE TABLE aliases(id TEXT PRIMARY KEY,target TEXT) WITHOUT ROWID;
+        CREATE TABLE report_document(
+            report_id INTEGER REFERENCES report, position INTEGER, document TEXT NOT NULL REFERENCES documents,
+            PRIMARY KEY(report_id,position)
+        ) WITHOUT ROWID;
+    """)
+    return series
+
+
+def migrate(legacy, db, writer, series):
+    """Translate a verified backup in a separate file. Leave the old aggregate untouched."""
+    legacy.execute('PRAGMA trusted_schema=OFF')
+    reader = evidence.Reader(legacy, storage.decompress)
+    for sha, in legacy.execute('SELECT id FROM documents ORDER BY id'):
+        writer.add(reader.read(sha), sha)
+    for table, count in (('files', 2), ('paths', 3), ('aliases', 2), ('metadata', 2)):
+        db.executemany(f"INSERT INTO {table} VALUES({','.join('?' * count)})", legacy.execute(f'SELECT * FROM {table}'))
+    for key, catalog, model, original in legacy.execute('SELECT id,catalog,model,documents FROM reports ORDER BY id'):
+        report = series.add(key, json.loads(catalog), json.loads(model))
+        dependencies(db, report, json.loads(original))
+    db.commit()
+
+
 class Builder:
     def __init__(self, output, state):
         self.output, self.state = output, state
@@ -96,6 +132,7 @@ class Builder:
         self.previous = self.backup.manifest or {}
         self.refresh_key = None
         self.connections, self.labels, self.changed = {}, {}, set()
+        self.writers, self.models = {}, {}
         self.navigation = {
             (r["platform"], r.get("source", "merged"), r["commit"]): r
             for r in self.previous.get("catalog", [])
@@ -107,61 +144,50 @@ class Builder:
         self.legacy = dict(self.previous.get("legacy_paths", {}))
         self.orders = dict(self.previous.get("task_orders", {}))
         self.legacy_raw = []
-        for item in self.previous.get("series", []):
-            self.db(item["id"], item["label"])
-        if self.previous and not self.orders:
+        try:
+            for item in self.previous.get("series", []):
+                self.db(item["id"], item["label"])
+        except BaseException:
             for db in self.connections.values():
-                for catalog, model in db.execute("SELECT catalog,model FROM reports"):
-                    platform = json.loads(catalog)["platform"]
+                db.close()
+            raise
+        if self.previous and not self.orders:
+            for series, db in self.connections.items():
+                for row, platform in db.execute('SELECT id,platform FROM report'):
                     if platform not in self.orders:
-                        self.orders[platform] = json.loads(model)["order"]
+                        self.orders[platform] = self.models[series].order(row)
 
     def db(self, series, label):
         self.labels[series] = label
         if series not in self.connections:
             path = self.state / (series + ".sqlite")
             old = next((item for item in self.previous.get("series", []) if item["id"] == series), None)
-            if not path.exists() and old:
-                self.backup.working_copy(old, path)
-            # The working copy is the latest complete aggregate. New imports merge
-            # into it transactionally; original documents and old report IDs remain.
+            legacy = self.state / (series + '-legacy.sqlite')
+            if old:
+                self.backup.working_copy(old, legacy if self.previous['schema'] == 1 else path)
             db = sqlite3.connect(path)
-            db.executescript("""
-                PRAGMA journal_mode=DELETE;
-                CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY, original_bytes INTEGER, payload BLOB) WITHOUT ROWID;
-                CREATE TABLE IF NOT EXISTS paths(source TEXT, path TEXT, document TEXT,
-                    PRIMARY KEY(source,path,document)) WITHOUT ROWID;
-                CREATE TABLE IF NOT EXISTS reports(id TEXT PRIMARY KEY, catalog TEXT, model TEXT, documents TEXT) WITHOUT ROWID;
-                CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT) WITHOUT ROWID;
-                CREATE TABLE IF NOT EXISTS aliases(id TEXT PRIMARY KEY,target TEXT) WITHOUT ROWID;
-                CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY,document TEXT) WITHOUT ROWID;
-            """)
-            if not db.execute("SELECT 1 FROM metadata WHERE key='canonical-documents-v2'").fetchone():
-                # Derived comparison wrappers can be regenerated from the source
-                # observations; they are not additional measured evidence.
-                db.execute("DELETE FROM paths WHERE path LIKE 'extended/views/%' OR path LIKE 'history/ci/%'")
-                db.execute("DELETE FROM documents WHERE id NOT IN (SELECT document FROM paths)")
-                db.execute("INSERT INTO metadata VALUES('canonical-documents-v2','1')")
-                self.changed.add(series)
-            if not db.execute("SELECT 1 FROM metadata WHERE key='logical-source-paths-v1'").fetchone():
-                db.execute(
-                    "INSERT OR IGNORE INTO paths SELECT 'retained-benchmarks',path,document FROM paths"
-                )
-                db.execute("DELETE FROM paths WHERE source!='retained-benchmarks'")
-                db.execute("INSERT INTO metadata VALUES('logical-source-paths-v1','1')")
-                self.changed.add(series)
             self.connections[series] = db
+            db.execute('PRAGMA trusted_schema=OFF')
+            if old and self.previous['schema'] == evidence.SCHEMA:
+                if db.execute('PRAGMA user_version').fetchone() != (evidence.SCHEMA,):
+                    raise ValueError('benchmark archive version differs from manifest')
+                self.models[series] = viewer.Series(db, existing=True)
+            else:
+                self.models[series] = create_archive(db)
+                self.changed.add(series)
+            self.writers[series] = evidence.Writer(db)
+            if legacy.exists():
+                print('Migrating verified observations for ' + label, flush=True)
+                with closing(sqlite3.connect(legacy.resolve().as_uri() + '?mode=ro', uri=True)) as source:
+                    migrate(source, db, self.writers[series], self.models[series])
+                legacy.unlink()
         return self.connections[series]
 
     def document(self, series, label, root, path):
         data = original_bytes(path)
         sha = digest(data)
         db = self.db(series, label)
-        if db.execute("SELECT 1 FROM documents WHERE id=?", (sha,)).fetchone() is None:
-            # Preserve source bytes, including hashes, sampling and formatting.
-            # In-database compression bounds expanded browser memory. The complete
-            # SQLite generation is independently zstd compressed for transfer.
-            db.execute("INSERT INTO documents VALUES(?,?,?)", (sha, len(data), storage.compress(data)))
+        if self.writers[series].add(data, sha):
             self.changed.add(series)
             self.doc_count += 1
         db.execute(
@@ -180,33 +206,31 @@ class Builder:
                 source = self.state / ('import-' + package.name + '.sqlite')
                 storage.unpack(package, item, source)
                 with closing(sqlite3.connect(source.resolve().as_uri() + '?mode=ro', uri=True)) as incoming:
+                    incoming.execute('PRAGMA trusted_schema=OFF')
                     if incoming.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
                         raise ValueError('offline import SQLite integrity failure')
                     indexes = dict(incoming.execute('SELECT path,document FROM files'))
-                    if indexes != manifest['offline_import']:
+                    if indexes != manifest['offline_import'] or any(
+                            not incoming.execute('SELECT 1 FROM documents WHERE id=?', (sha,)).fetchone()
+                            for sha in indexes.values()):
                         raise ValueError('offline import file index changed')
                     target = self.db(item['id'], item['label'])
-                    for sha, size, payload in incoming.execute('SELECT id,original_bytes,payload FROM documents'):
-                        original = storage.decompress(payload, size)
-                        if len(original) != size or digest(original) != sha:
-                            raise ValueError('offline import document checksum changed')
-                        if target.execute('SELECT 1 FROM documents WHERE id=?', (sha,)).fetchone() is None:
-                            target.execute('INSERT INTO documents VALUES(?,?,?)', (sha, size, payload))
+                    reader = evidence.Reader(incoming, storage.decompress)
+                    writer = self.writers[item['id']]
+                    for sha, in incoming.execute('SELECT id FROM documents'):
+                        if writer.add(reader.read(sha), sha):
                             self.changed.add(item['id'])
                     for path, sha in indexes.items():
                         storage.relative(path)
                         previous = target.execute('SELECT document FROM files WHERE path=?', (path,)).fetchone()
                         selected = sha
                         if previous is not None and previous != (sha,):
-                            before_row = target.execute('SELECT original_bytes,payload FROM documents WHERE id=?', previous).fetchone()
-                            incoming_row = target.execute('SELECT original_bytes,payload FROM documents WHERE id=?', (sha,)).fetchone()
-                            merged = storage.merge_progress(path, storage.decompress(before_row[1], before_row[0]),
-                                                            storage.decompress(incoming_row[1], incoming_row[0]))
+                            before = evidence.Reader(target, storage.decompress).read(previous[0])
+                            merged = storage.merge_progress(path, before, reader.read(sha))
                             if merged is None:
                                 raise ValueError('offline import conflicts with retained input: ' + path)
                             selected = digest(merged)
-                            derived_document = target.execute('INSERT OR IGNORE INTO documents VALUES(?,?,?)',
-                                           (selected, len(merged), storage.compress(merged))).rowcount
+                            derived_document = writer.add(merged, selected)
                             if previous != (selected,):
                                 target.execute('INSERT OR REPLACE INTO files VALUES(?,?)', (path, selected))
                             derived_path = target.execute('INSERT OR IGNORE INTO paths VALUES(?,?,?)',
@@ -323,9 +347,9 @@ class Builder:
                 ).encode()
             )
             db = self.db(series, label)
-            old = db.execute("SELECT catalog,model,documents FROM reports WHERE id=?", (key,)).fetchone()
-            previous = json.loads(old[1]) if old else None
-            order = previous["order"] if previous else orders.get(entry["platform"], {})
+            models = self.models[series]
+            old = db.execute('SELECT id,title FROM report WHERE report_hash=?', (key,)).fetchone()
+            order = models.order(old[0]) if old else orders.get(entry["platform"], {})
             if entry.get("source") == "parent":
                 order = {}
             if database_orders is not None:
@@ -337,8 +361,10 @@ class Builder:
             cache_key = "model-inputs:" + key
             fingerprint = digest(encoded(inputs).encode())
             cached = db.execute("SELECT value FROM metadata WHERE key=?", (cache_key,)).fetchone()
-            if previous and cached == (fingerprint,):
-                model = dict(previous, normalization=normalization, order=order)
+            reuse = None
+            if old and cached == (fingerprint,):
+                reuse = old[0]
+                model = dict(title=old[1], normalization=normalization, order=order)
                 reused += 1
             else:
                 rows = matrix.relative_results(report)
@@ -367,10 +393,17 @@ class Builder:
                 figures="database:" + key,
                 report="?series=" + series + "&report=" + key + "#report",
             )
-            db = self.db(series, label)
-            content = (encoded(item), encoded(model), encoded(list(dict.fromkeys(documents))))
-            if old != content:
-                db.execute("INSERT OR REPLACE INTO reports VALUES(?,?,?,?)", (key, *content))
+            # Changing an older baseline or a proof must not recompute measured rows.
+            view_key = 'view-inputs:' + key
+            view = digest(encoded([item, normalization, order, documents]).encode())
+            previous = db.execute('SELECT value FROM metadata WHERE key=?', (view_key,)).fetchone()
+            if reuse is None or previous != (view,):
+                if old and reuse is None:
+                    db.execute('DELETE FROM report_document WHERE report_id=?', (old[0],))
+                    models.remove(old[0])
+                report_id = models.add(key, item, model, reuse=reuse)
+                dependencies(db, report_id, documents)
+                db.execute('INSERT OR REPLACE INTO metadata VALUES(?,?)', (view_key, view))
                 self.changed.add(series)
             nav = {
                 k: item[k]
@@ -526,34 +559,38 @@ class Builder:
         for series, db in self.connections.items():
             # Comparison models are disposable read models. Retain every original
             # observation, but keep just the selected model for each viewer key.
-            for report_id, metadata in db.execute("SELECT id,catalog FROM reports").fetchall():
-                item = json.loads(metadata)
-                active = self.navigation.get((item["platform"], item.get("source", "merged"), item["commit"]))
+            for row, report_id, platform, source, revision in db.execute(
+                    'SELECT id,report_hash,platform,source,revision FROM report').fetchall():
+                active = self.navigation.get((platform, source, revision))
                 if active and active["record_id"] != report_id:
                     db.execute("INSERT OR REPLACE INTO aliases VALUES(?,?)", (report_id, active["record_id"]))
-                    db.execute("DELETE FROM reports WHERE id=?", (report_id,))
-                    db.execute("DELETE FROM metadata WHERE key=?", ("model-inputs:" + report_id,))
+                    db.execute('DELETE FROM report_document WHERE report_id=?', (row,))
+                    self.models[series].remove(row)
+                    db.execute('DELETE FROM metadata WHERE key IN (?,?)',
+                               ('model-inputs:' + report_id, 'view-inputs:' + report_id))
                     self.changed.add(series)
             db.commit()
             old = series_meta.get(series)
             if old and series not in self.changed and old["file"].endswith(".sqlite.zst"):
                 db.close()
                 continue
+            self.models[series].finish()
+            db.commit()
             document_count, original = db.execute(
                 "SELECT count(*),coalesce(sum(original_bytes),0) FROM documents"
             ).fetchone()
-            report_count = db.execute("SELECT count(*) FROM reports").fetchone()[0]
+            report_count = db.execute("SELECT count(*) FROM report").fetchone()[0]
             db.execute("VACUUM")
             db.close()
             source = self.state / (series + ".sqlite")
-            db_hash = digest(source.read_bytes())
+            db_hash = storage.checksum(source)
             filename = series + "-" + db_hash[:16] + ".sqlite.zst"
             destination = self.output / "data" / filename
             destination.parent.mkdir(exist_ok=True)
             started = time.monotonic()
             if not destination.exists():
                 packed = destination.with_suffix(destination.suffix + ".tmp")
-                packed.write_bytes(storage.compress(source.read_bytes()))
+                storage.pack(source, packed, archive=True)
                 packed.replace(destination)
             generations = (
                 (
@@ -589,7 +626,7 @@ class Builder:
                 generations=generations,
             )
             print(
-                f"{self.labels[series]}: {report_count} reports, {document_count} raw documents; "
+                f"{self.labels[series]}: {report_count} reports, {document_count} original inputs; "
                 f"{source.stat().st_size/1e6:.1f} MB expanded / {destination.stat().st_size/1e6:.1f} MB zstd "
                 f"({time.monotonic()-started:.1f}s)",
                 flush=True,
@@ -610,9 +647,9 @@ class Builder:
             if qualification.exists():
                 source["revision"] = json.loads(qualification.read_text())["publication_base"]
         manifest = dict(
-            schema=1,
+            schema=evidence.SCHEMA,
             format="sqlite-zstd",
-            capabilities={"offline_sqlite_imports": 1},
+            capabilities={"offline_sqlite_imports": evidence.SCHEMA},
             sources=sources,
             aliases=aliases,
             series=list(series_meta.values()),
@@ -659,7 +696,41 @@ class Builder:
         )
 
 
-def publish(root, renderer, *, defer_cleanup=False, verification_report=None, pulls=None, repository="mboworks/xff"):
+def preview_downloads(root, manifest):
+    """Opt-in downloads for a standalone preview served by a static HTTP server."""
+    directory = root / 'downloads'
+    directory.mkdir(exist_ok=True)
+    for series in manifest['series']:
+        with tempfile.TemporaryDirectory(prefix='xff-preview-') as temporary:
+            path = Path(temporary) / 'series.sqlite'
+            storage.unpack(root, series, path)
+            # Use the same small viewer as Pages even when the local archive
+            # spans multiple Git transport parts. Only add the download index.
+            target = Path(temporary) / 'preview.sqlite'
+            viewer.project(path, target, series, manifest['catalog'])
+            with closing(sqlite3.connect(path.resolve().as_uri() + '?mode=ro', uri=True)) as db, \
+                    closing(sqlite3.connect(target)) as index, index:
+                db.execute('PRAGMA trusted_schema=OFF')
+                index.executescript("""
+                    CREATE TABLE files(path TEXT PRIMARY KEY,document TEXT) WITHOUT ROWID;
+                    CREATE TABLE documents(id TEXT PRIMARY KEY,original_bytes INTEGER) WITHOUT ROWID;
+                    CREATE TABLE report_document(report_id INTEGER,position INTEGER,document TEXT,
+                        PRIMARY KEY(report_id,position)) WITHOUT ROWID;
+                """)
+                index.executemany('INSERT INTO files VALUES(?,?)', db.execute('SELECT path,document FROM files'))
+                index.executemany('INSERT INTO report_document VALUES(?,?,?)',
+                                  db.execute('SELECT report_id,position,document FROM report_document'))
+                reader = evidence.Reader(db, storage.decompress)
+                for sha, in db.execute('SELECT document FROM files UNION SELECT document FROM report_document'):
+                    raw = reader.read(sha)
+                    index.execute('INSERT INTO documents VALUES(?,?)', (sha, len(raw)))
+                    (directory / (sha + '.zst')).write_bytes(storage.compress(raw))
+            series['preview'] = storage.write_viewer(root, target, series, folder='downloads')
+            series['preview']['downloads'] = True
+
+
+def publish(root, renderer, *, defer_cleanup=False, verification_report=None, pulls=None,
+            repository="mboworks/xff", preview_exports=False):
     assets = storage.renderer_assets(renderer)
     if verification_report is not None:
         verification_report = verification_report.resolve()
@@ -713,6 +784,8 @@ def publish(root, renderer, *, defer_cleanup=False, verification_report=None, pu
     (root / "assets/plotly-landscape.js").unlink(missing_ok=True)
     storage.install_renderer(root, assets)
     manifest = storage.read_manifest(root)
+    if preview_exports:
+        preview_downloads(root, manifest)
     manifest["storage"]["files"] = sum(path.is_file() for path in root.rglob("*"))
     (root / storage.MANIFEST).write_text(encoded(manifest) + "\n")
     for package in builder.imports:

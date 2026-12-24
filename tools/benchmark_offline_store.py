@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 # SPDX-License-Identifier: Apache-2.0
-"""Transactional offline observations, retaining exact source bytes in SQLite."""
+"""Transactional offline observations with byte-exact source reconstruction."""
 
 from contextlib import closing
 import fnmatch
@@ -12,25 +12,70 @@ from pathlib import Path
 import sqlite3
 
 import benchmark_database_storage as storage
+import benchmark_evidence as evidence
 
 NAME = 'measurements.sqlite'
+
+
+def _initialize(db):
+    evidence.initialize(db)
+    db.execute('CREATE TABLE events(path TEXT,sequence INTEGER,document TEXT, '
+               'PRIMARY KEY(path,sequence)) WITHOUT ROWID')
+    db.execute("INSERT INTO metadata VALUES('offline-benchmark-v3','1')")
+
+
+def _upgrade(db):
+    """Only a writer resuming a legacy collection upgrades a checkpoint.
+
+    The caller holds the collection lock and an immediate transaction. Readers
+    and uploads leave an active v1 database alone. Keep the source tables until
+    every input and every attempted sample has passed its original checksum.
+    """
+    if not db.execute("SELECT 1 FROM metadata WHERE key='offline-benchmark-v1'").fetchone():
+        raise ValueError('unknown offline measurement database')
+    db.execute('ALTER TABLE documents RENAME TO previous_documents')
+    db.execute('ALTER TABLE events RENAME TO previous_events')
+    _initialize(db)
+    writer = evidence.Writer(db)
+    for sha, size, packed in db.execute('SELECT id,original_bytes,payload FROM previous_documents'):
+        writer.add(storage.decompress(packed, size), sha)
+    for path, index, data in db.execute('SELECT path,sequence,payload FROM previous_events'):
+        sha = storage.digest(data)
+        writer.add(data, sha)
+        db.execute('INSERT INTO events VALUES(?,?,?)', (path, index, sha))
+    reader = evidence.Reader(db, storage.decompress)
+    for sha, in db.execute('SELECT id FROM documents'):
+        reader.read(sha)
+    db.execute('DROP TABLE previous_events')
+    db.execute('DROP TABLE previous_documents')
+    db.execute("DELETE FROM metadata WHERE key='offline-benchmark-v1'")
+
+
+def _document(db, value):
+    if not db.in_transaction:
+        db.execute('PRAGMA synchronous=FULL')
+        db.execute('PRAGMA trusted_schema=OFF')
+        db.execute('BEGIN IMMEDIATE')
+    version, = db.execute('PRAGMA user_version').fetchone()
+    if version == 0:
+        _upgrade(db)
+    elif version != evidence.SCHEMA:
+        raise ValueError('unsupported offline measurement version')
+    sha = storage.digest(value)
+    evidence.Writer(db).add(value, sha)
+    evidence.Reader(db, storage.decompress).read(sha)
+    return sha
 
 
 def initialize(root):
     root.mkdir(parents=True, exist_ok=True)
     with closing(sqlite3.connect(root / NAME)) as db, db:
-        db.executescript('''
-            PRAGMA journal_mode=DELETE;
-            PRAGMA synchronous=FULL;
-            CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT) WITHOUT ROWID;
-            CREATE TABLE IF NOT EXISTS documents(id TEXT PRIMARY KEY,original_bytes INTEGER,payload BLOB) WITHOUT ROWID;
-            CREATE TABLE IF NOT EXISTS files(path TEXT PRIMARY KEY,document TEXT) WITHOUT ROWID;
-            CREATE TABLE IF NOT EXISTS paths(source TEXT,path TEXT,document TEXT,
-                PRIMARY KEY(source,path,document)) WITHOUT ROWID;
-            CREATE TABLE IF NOT EXISTS events(path TEXT,sequence INTEGER,payload BLOB,
-                PRIMARY KEY(path,sequence)) WITHOUT ROWID;
-        ''')
-        db.execute("INSERT OR IGNORE INTO metadata VALUES('offline-benchmark-v1','1')")
+        # Never replace a checkpoint another collector can still have open.
+        if not db.execute("SELECT 1 FROM sqlite_schema WHERE name='metadata'").fetchone():
+            db.execute('PRAGMA journal_mode=DELETE')
+            db.execute('PRAGMA synchronous=FULL')
+            db.execute('BEGIN IMMEDIATE')
+            _initialize(db)
     return root / NAME
 
 
@@ -60,17 +105,19 @@ def read_bytes(path):
     if found is not None:
         database, name = found
         with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
-            row = db.execute('SELECT id,original_bytes,payload FROM files JOIN documents ON document=id WHERE path=?',
-                             (name,)).fetchone()
-            if row is not None:
-                sha, size, payload = row
-                value = storage.decompress(payload, size)
-                if len(value) != size or hashlib.sha256(value).hexdigest() != sha:
-                    raise ValueError('offline observation checksum changed: ' + name)
-                return value
-            rows = db.execute('SELECT payload FROM events WHERE path=? ORDER BY sequence', (name,)).fetchall()
-            if rows:
-                return b''.join(row[0] for row in rows)
+            db.execute('PRAGMA trusted_schema=OFF')
+            reader = evidence.Reader(db, storage.decompress)
+            row = db.execute('SELECT document FROM files WHERE path=?', (name,)).fetchone()
+            if row:
+                return reader.read(row[0])
+            if reader.legacy:
+                rows = db.execute('SELECT payload FROM events WHERE path=? ORDER BY sequence', (name,)).fetchall()
+                if rows:
+                    return b''.join(row[0] for row in rows)
+            else:
+                rows = db.execute('SELECT document FROM events WHERE path=? ORDER BY sequence', (name,)).fetchall()
+                if rows:
+                    return b''.join(reader.read(sha) for sha, in rows)
     # Legacy exports and retained executable sidecars remain readable.
     if path.is_file():
         return path.read_bytes()
@@ -100,9 +147,7 @@ def write_bytes(path, value):
 
 
 def _store(db, name, value):
-    sha = hashlib.sha256(value).hexdigest()
-    payload = storage.compress(value)
-    db.execute('INSERT OR IGNORE INTO documents VALUES(?,?,?)', (sha, len(value), payload))
+    sha = _document(db, value)
     db.execute('INSERT OR IGNORE INTO paths VALUES(?,?,?)', ('offline-collection', name, sha))
     db.execute('INSERT OR REPLACE INTO files VALUES(?,?)', (name, sha))
 
@@ -138,8 +183,9 @@ def append(path, value):
         return
     database, name = found
     with closing(sqlite3.connect(database)) as db, db:
+        sha = _document(db, payload)
         db.execute('INSERT INTO events SELECT ?,COALESCE(MAX(sequence)+1,0),? FROM events WHERE path=?',
-                   (name, payload, name))
+                   (name, sha, name))
 
 
 def glob(root, pattern):
@@ -179,23 +225,28 @@ def package(root, payloads, series, label):
     with tempfile.TemporaryDirectory(prefix='.import-', dir=parent) as temporary:
         stage = Path(temporary)
         database = initialize(stage)
-        for name, value in sorted(payloads.items()):
-            storage.relative(name)
-            write_bytes(stage / name, value)
         with closing(sqlite3.connect(database)) as db, db:
-            db.execute("UPDATE paths SET source='retained-benchmarks'")
+            writer = evidence.Writer(db)
+            for name, value in sorted(payloads.items()):
+                storage.relative(name)
+                sha = indexes[name]
+                writer.add(value, sha)
+                db.execute('INSERT INTO files VALUES(?,?)', (name, sha))
+                db.execute("INSERT INTO paths VALUES('retained-benchmarks',?,?)", (name, sha))
+            reader = evidence.Reader(db, storage.decompress)
+            for sha in set(indexes.values()):
+                reader.read(sha)
             db.commit()
             db.execute('VACUUM')
-        original = database.read_bytes()
         descriptor = dict(id=series, label=label, file='measurements.sqlite.zst',
-                          expanded_bytes=len(original), sha256=hashlib.sha256(original).hexdigest(),
+                          expanded_bytes=database.stat().st_size, sha256=storage.checksum(database),
                           paths=sorted(payloads))
-        packed = storage.compress(original)
-        (stage / descriptor['file']).write_bytes(packed)
-        descriptor.update(compressed_bytes=len(packed), compressed_sha256=hashlib.sha256(packed).hexdigest())
+        packed = stage / descriptor['file']
+        storage.pack(database, packed)
+        descriptor.update(compressed_bytes=packed.stat().st_size, compressed_sha256=storage.checksum(packed))
         storage.retain_transport(stage, descriptor)
         database.unlink()
-        (stage / storage.MANIFEST).write_text(json.dumps(dict(schema=1, format='sqlite-zstd',
+        (stage / storage.MANIFEST).write_text(json.dumps(dict(schema=evidence.SCHEMA, format='sqlite-zstd',
                     offline_import=indexes, series=[descriptor], catalog=[]), sort_keys=True) + '\n')
         stage.rename(destination)
     return destination

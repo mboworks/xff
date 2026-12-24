@@ -1454,8 +1454,8 @@ this as intentional accounting.
       selectable reports, five databases and verified byte-exact restoration of the real history.
 - [x] Separate the [typed SQLite viewer](docs/benchmark-series-databases.md#public-viewer) from
       the retained archive. The December replay kept 1,215 reports in 23.2 MB across seven series.
-- [ ] Measure lossless column-oriented benchmark observations/shared invocation dictionaries against
-      the 288.38 MB raw reports. Preserve every sample, original provenance, local/backfill contracts
+- [x] [Measure typed benchmark observations and shared invocations](docs/benchmark-series-databases.md#typed-archive-qualification)
+      across seven series. Preserve every sample, original provenance, local/backfill contracts
       and exact recoverability; do not round data or evict release/merged-PR observations.
 - [x] [Group active coverage by source file](docs/site-storage.md#2026-12-24-coverage-replay).
       The zstd deployment keeps aggregate history and the original seven-day detail clock.

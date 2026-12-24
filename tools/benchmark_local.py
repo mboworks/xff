@@ -111,7 +111,7 @@ def preview(root, renderer, repository='mboworks/xff'):
     javascript = (renderer / 'landscape.js').read_text()
     benchmark_landscape.publish(root, javascript, repository=repository)
     benchmark_extended_site.publish(root, repository)
-    return benchmark_database.publish(root, renderer)
+    return benchmark_database.publish(root, renderer, preview_exports=True)
 
 
 def main():

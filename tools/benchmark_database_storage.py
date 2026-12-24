@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 # SPDX-License-Identifier: Apache-2.0
-"""Lossless, verified SQLite transport for retained benchmark JSON and evidence."""
+"""Lossless, verified SQLite transport for retained benchmark observations."""
 
 import hashlib
 import gzip
@@ -13,9 +13,11 @@ import tempfile
 import re
 import argparse
 
+import benchmark_evidence as evidence
 import benchmark_viewer as viewer
 
 MANIFEST = "database-manifest.json"
+ARCHIVE_SCHEMA = evidence.SCHEMA
 MAX_DATABASE = 2 * 1024 * 1024 * 1024
 PART_BYTES = 48 * 1024 * 1024
 VIEWER_ASSETS = frozenset((
@@ -65,7 +67,7 @@ def read_manifest(root, *, allow_viewer=False):
     if not path.exists():
         return None
     value = json.loads(path.read_text())
-    schemas = (1, viewer.SCHEMA) if allow_viewer else (1,)
+    schemas = (1, evidence.SCHEMA, viewer.SCHEMA) if allow_viewer else (1, evidence.SCHEMA)
     if value.get("schema") not in schemas or value.get("format") != "sqlite-zstd":
         raise ValueError("unsupported benchmark database manifest")
     seen = set()
@@ -95,26 +97,73 @@ def read_manifest(root, *, allow_viewer=False):
     return value
 
 
+def checksum(path):
+    with path.open('rb') as data:
+        return hashlib.file_digest(data, 'sha256').hexdigest()
+
+
+def pack(source, destination, *, archive=False):
+    """Stream a series without holding the whole SQLite file in memory."""
+    import zstandard
+
+    if source.stat().st_size > MAX_DATABASE:
+        raise ValueError('benchmark database expanded size exceeds its bound')
+    with source.open('rb') as data, destination.open('wb') as packed:
+        # Favor size on the permanent branch. Local uploads and the disposable
+        # viewer use level 9 to keep preview and transfer preparation short.
+        compressor = zstandard.ZstdCompressor(level=17 if archive else 9, threads=2 if archive else 0,
+                                               write_checksum=True)
+        compressor.copy_stream(data, packed, size=source.stat().st_size)
+
+
 def unpack(root, series, destination):
-    path = root.joinpath(*relative(series["file"]).parts)
-    if path.exists():
-        packed = path.read_bytes()
-    else:
-        parts = []
-        for chunk in series.get('chunks', []):
-            value = root.joinpath(*relative(chunk['file']).parts).read_bytes()
-            if len(value) != chunk['bytes'] or digest(value) != chunk['sha256']:
-                raise ValueError('benchmark transport part identity changed')
-            parts.append(value)
-        packed = b''.join(parts)
-    if series.get('compressed_sha256') and digest(packed) != series['compressed_sha256']:
+    import zstandard
+
+    # Verify the transfer before opening or replacing any working copy. Feed
+    # the validated parts into one zstd frame without joining them in memory.
+    parts = series.get('chunks')
+    if not parts or root.joinpath(*relative(series['file']).parts).is_file():
+        # Discovery already joins verified transport parts in its local cache.
+        parts = [dict(file=series['file'], bytes=series['compressed_bytes'])]
+    compressed = hashlib.sha256()
+    size = 0
+    header = b''  # The maximum zstd frame header occupies 18 bytes.
+    for part in parts:
+        path = root.joinpath(*relative(part['file']).parts)
+        with path.open('rb') as stream:
+            chunk = hashlib.sha256()
+            while data := stream.read(1024 * 1024):
+                if len(header) < 18:
+                    header += data[:18 - len(header)]
+                size += len(data)
+                compressed.update(data)
+                chunk.update(data)
+            if stream.tell() != part['bytes'] or ('sha256' in part and chunk.hexdigest() != part['sha256']):
+                raise ValueError('benchmark transport part identity differs from manifest')
+    if series.get('compressed_sha256') and compressed.hexdigest() != series['compressed_sha256']:
         raise ValueError('benchmark transport checksum differs from manifest')
-    if len(packed) != series["compressed_bytes"]:
-        raise ValueError("benchmark transport size differs from manifest")
-    data = decompress(packed, series["expanded_bytes"])
-    if len(data) != series["expanded_bytes"] or digest(data) != series["sha256"]:
-        raise ValueError("benchmark database does not match manifest")
-    destination.write_bytes(data)
+    if size != series['compressed_bytes']:
+        raise ValueError('benchmark transport size differs from manifest')
+    expected = series['expanded_bytes']
+    if not 0 < expected <= MAX_DATABASE or zstandard.frame_content_size(header) != expected:
+        raise ValueError('benchmark database expanded size exceeds its bound')
+    with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
+        copy = Path(temporary) / 'data'
+        with copy.open('wb') as output:
+            frame = zstandard.ZstdDecompressor().decompressobj()
+            for part in parts:
+                with root.joinpath(*relative(part['file']).parts).open('rb') as stream:
+                    while data := stream.read(64 * 1024):
+                        if frame.eof:
+                            raise ValueError('unexpected data after benchmark database')
+                        output.write(frame.decompress(data))
+                        if output.tell() > expected or frame.unused_data:
+                            raise ValueError('benchmark database exceeds its bound')
+            if not frame.eof or output.tell() != expected:
+                raise ValueError("benchmark database does not match manifest")
+        if checksum(copy) != series['sha256']:
+            raise ValueError("benchmark database does not match manifest")
+        copy.replace(destination)
 
 
 def transport_files(series):
@@ -128,20 +177,19 @@ def retain_transport(root, series):
     if series.get("chunks") or "file" not in series:
         return
     path = root.joinpath(*relative(series["file"]).parts)
-    data = path.read_bytes()
-    series["compressed_sha256"] = digest(data)
-    if len(data) <= PART_BYTES:
+    series["compressed_sha256"] = checksum(path)
+    if path.stat().st_size <= PART_BYTES:
         return
     chunks = []
-    for offset in range(0, len(data), PART_BYTES):
-        part = data[offset : offset + PART_BYTES]
-        target = path.with_name(path.name + f".part{len(chunks):03d}")
-        temporary = target.with_suffix(target.suffix + ".tmp")
-        temporary.write_bytes(part)
-        temporary.replace(target)
-        chunks.append(
-            {"file": target.relative_to(root).as_posix(), "bytes": len(part), "sha256": digest(part)}
-        )
+    with path.open('rb') as stream:
+        while part := stream.read(PART_BYTES):
+            target = path.with_name(path.name + f".part{len(chunks):03d}")
+            temporary = target.with_suffix(target.suffix + ".tmp")
+            temporary.write_bytes(part)
+            temporary.replace(target)
+            chunks.append(
+                {"file": target.relative_to(root).as_posix(), "bytes": len(part), "sha256": digest(part)}
+            )
     series["chunks"] = chunks
     path.unlink()
 
@@ -223,10 +271,8 @@ def expand(root, prefixes=()):
                 with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as db:
                     db.execute("PRAGMA query_only=ON")
                     db.execute("PRAGMA trusted_schema=OFF")
-                    for path, sha, size, payload in db.execute(
-                        "SELECT files.path,documents.id,original_bytes,payload FROM files "
-                        "JOIN documents ON documents.id=files.document ORDER BY files.path"
-                    ):
+                    reader = evidence.Reader(db, decompress)
+                    for path, sha in db.execute("SELECT path,document FROM files ORDER BY path"):
                         if prefixes and not path.startswith(prefixes):
                             continue
                         target = root.joinpath(*relative(path).parts)
@@ -237,17 +283,13 @@ def expand(root, prefixes=()):
                                 existing = target.read_bytes() if target.exists() else gzip.decompress(
                                     target.with_suffix(target.suffix + '.gz').read_bytes())
                                 if digest(existing) != sha:
-                                    incoming = decompress(payload, size)
-                                    if len(incoming) != size or digest(incoming) != sha:
-                                        raise ValueError("retained benchmark JSON identity changed")
+                                    incoming = reader.read(sha)
                                     merged = merge_progress(path, existing, incoming)
                                     if merged is None:
                                         raise ValueError("offline import conflicts with an existing observation: " + path)
                                     target.write_bytes(merged)
                             continue
-                        data = decompress(payload, size)
-                        if len(data) != size or digest(data) != sha:
-                            raise ValueError("retained benchmark JSON identity changed")
+                        data = reader.read(sha)
                         target.parent.mkdir(parents=True, exist_ok=True)
                         target.write_bytes(data)
                         count += 1
@@ -284,9 +326,13 @@ def project_series(root, series, catalog):
         public = Path(temporary) / 'viewer.sqlite'
         unpack(root, series, archive)
         viewer.project(archive, public, series, catalog)
-        raw = public.read_bytes()
+        return write_viewer(root, public, series)
+
+
+def write_viewer(root, public, series, *, folder='data'):
+    raw = public.read_bytes()
     sha = digest(raw)
-    filename = f"data/{series['id']}-{sha[:16]}.sqlite.zst"
+    filename = f"{folder}/{series['id']}-{sha[:16]}.sqlite.zst"
     packed = compress(raw)
     (root / filename).write_bytes(packed)
     return dict(id=series['id'], label=series['label'], reports=series['reports'], file=filename,
