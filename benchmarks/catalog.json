@@ -18063,6 +18063,264 @@
   },
   {
     "platform": "linux / x86_64",
+    "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+    "label": "PR #1214 / 266365148e",
+    "cpu_capped": true,
+    "platform_name": "linux / x86_64",
+    "dataset_type": "Core + extended workloads / linux-x86_64-v3-optimized",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1214",
+        "href": "https://github.com/mboworks/xff/pull/1214"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": null,
+      "binaries": [
+        {
+          "name": "Core workloads",
+          "state": "Verified against Retention",
+          "sha256": "1c8cfd93a0b2bdf17d8ca62b810b7f496124ec8af97db650d6348bdf2bc21a52",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux) at 2026-12-24T13:14:03.714793+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux)",
+          "verified_at": "2026-12-24T13:14:03.714793+00:00"
+        },
+        {
+          "name": "Extended workloads",
+          "state": "Verified against Retention",
+          "sha256": "7aa1248bd42e0795469b452e16ff71735900c7e115db244ae9f371b7a5750270",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux) at 2026-12-24T12:30:25.778050+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux)",
+          "verified_at": "2026-12-24T12:30:25.778050+00:00"
+        }
+      ],
+      "reason": "Core workloads: Verified against Retention / 1c8cfd93a0b2bdf17d8ca62b810b7f496124ec8af97db650d6348bdf2bc21a52; Extended workloads: Verified against Retention / 7aa1248bd42e0795469b452e16ff71735900c7e115db244ae9f371b7a5750270"
+    },
+    "date": "2026-12-24T11:44:06Z",
+    "measurement_date": null,
+    "backfill": false,
+    "run": 51577969097,
+    "attempt": 1,
+    "report": "history/ci/1fa312a250bd3572e6419afc8e4a7e71c45911e40ed501f2f06557d3e2fad693/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+    "figures": "history/ci/1fa312a250bd3572e6419afc8e4a7e71c45911e40ed501f2f06557d3e2fad693/266365148e6de4a06a9dfcb8b92dbc13db63af15/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "ci_history_view": true,
+    "core_entry": {
+      "platform": "linux / x86_64",
+      "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+      "label": "PR #1214 / 266365148e",
+      "cpu_capped": true,
+      "platform_name": "linux / x86_64",
+      "dataset_type": "broad/v1 + deep/v1",
+      "source": "merged",
+      "source_label": "Merged history",
+      "links": [
+        {
+          "label": "PR #1214",
+          "href": "https://github.com/mboworks/xff/pull/1214"
+        }
+      ],
+      "binary": {
+        "state": "Verified against Retention",
+        "sha256": "1c8cfd93a0b2bdf17d8ca62b810b7f496124ec8af97db650d6348bdf2bc21a52",
+        "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux) at 2026-12-24T13:14:03.714793+00:00.",
+        "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux)",
+        "verified_at": "2026-12-24T13:14:03.714793+00:00"
+      },
+      "date": "2026-12-24T11:44:06Z",
+      "measurement_date": null,
+      "backfill": false,
+      "run": 51577969097,
+      "attempt": 1,
+      "report": "runs/51577969097/1/linux/",
+      "figures": "runs/51577969097/1/linux/landscape.json",
+      "identity": "xff benchmarks - Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+      "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43"
+    },
+    "workload_observations": [
+      {
+        "name": "Core workloads",
+        "report": "runs/51577969097/1/linux/report.json",
+        "identity": "c1f24e882701ccfde1e9f488a00e733c6704aacabc3a35ce6d21f990af72c25f",
+        "href": "../../../../runs/51577969097/1/linux/",
+        "recipe": "broad/v1 + deep/v1",
+        "target": "//xff/cli:xff",
+        "sha256": "1c8cfd93a0b2bdf17d8ca62b810b7f496124ec8af97db650d6348bdf2bc21a52",
+        "sampling": "mean of fastest 7/9 runs",
+        "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+        "measured": "Not recorded",
+        "contract": {
+          "file_counts": [
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            20000,
+            50000,
+            100000
+          ],
+          "cpu_counts": [
+            1,
+            3
+          ],
+          "depth": 40,
+          "storage": {
+            "parent": "/dev/shm",
+            "filesystem": "tmpfs",
+            "memory_required": true,
+            "scope": "fixture storage only; filesystem syscalls and production VFS remain measured"
+          },
+          "repetitions": 9,
+          "fixture_version": 2,
+          "retained": 7,
+          "estimator": "mean-fastest",
+          "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+          "machine": "x86_64",
+          "cpu_count": 4,
+          "order": "rotate starting participant by task and round",
+          "warmup_rounds": 1,
+          "cache": "just written, then reused; no flush; discarded correctness-checked warmup round",
+          "output": "NUL paths, unordered multiset; drained pipe; validation after timing",
+          "memory": "single-process peak RSS; pipeline sum of individual peaks is an upper bound, not simultaneous peak",
+          "resource_accounting": {
+            "sha256": "4868e4128cd8e3464d80a1b985b443b4bd44274a29c3893362b8f008bf6316d9",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded",
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown"
+          },
+          "scope": "batch discovery versus separate precomputed-list filtering; no interactive/ranking equivalence",
+          "environment": "inherited platform environment; isolated HOME; LC_ALL=C; FZF defaults removed; rg config disabled",
+          "children": "direct leaf commands only; no shell or unaccounted subprocess trees",
+          "invocation": {
+            "files": [
+              10,
+              20,
+              50,
+              100,
+              200,
+              500,
+              1000,
+              2000,
+              5000,
+              10000,
+              20000,
+              50000,
+              100000
+            ],
+            "cpus": [
+              1,
+              3
+            ],
+            "depth": 40,
+            "fixtures": []
+          },
+          "depth_rule": "deep levels = min(files, depth); broad levels = 0",
+          "release_profile": "linux-x86_64-v3-optimized",
+          "build_identity": "6d3493bedf4f2eeb415d775b176f838999b7ba8160a2b7186a1764be84b566d3",
+          "runner_class": "github-hosted ubuntu-latest",
+          "affinity_by_cpu_count": {
+            "1": [
+              0
+            ],
+            "3": [
+              0,
+              1,
+              2
+            ]
+          }
+        },
+        "binary": {
+          "state": "Verified against Retention",
+          "sha256": "1c8cfd93a0b2bdf17d8ca62b810b7f496124ec8af97db650d6348bdf2bc21a52",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux) at 2026-12-24T13:14:03.714793+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux)",
+          "verified_at": "2026-12-24T13:14:03.714793+00:00"
+        }
+      },
+      {
+        "name": "Extended workloads",
+        "report": "extended/views/55a6083bc23ab3e65825f0848c2a5502491a24d526d9edf3387718fe6498af5a/266365148e6de4a06a9dfcb8b92dbc13db63af15/report.json",
+        "identity": "f487362a1b00984a235d00bdeec5474dc25098ead11942082fd1131487ad8d1a",
+        "href": "../../../../extended/views/55a6083bc23ab3e65825f0848c2a5502491a24d526d9edf3387718fe6498af5a/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+        "recipe": "extended-production-v2",
+        "target": "//xff/cli:xff_full",
+        "sha256": "7aa1248bd42e0795469b452e16ff71735900c7e115db244ae9f371b7a5750270",
+        "sampling": "mean of fastest 7/9 runs",
+        "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+        "measured": "2026-12-24T12:23:24.647203+00:00",
+        "contract": {
+          "suite": "extended-production-v2",
+          "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+          "cpu_counts": [
+            1,
+            3
+          ],
+          "file_counts": [
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            20000,
+            50000,
+            100000
+          ],
+          "affinity_by_cpu_count": {
+            "1": [
+              0
+            ],
+            "3": [
+              0,
+              1,
+              2
+            ]
+          },
+          "repetitions": 9,
+          "retained": 7,
+          "estimator": "mean-fastest",
+          "release_profile": "linux-x86_64-v3-optimized",
+          "cpu_policy": "allowed-logical-cpus",
+          "comparison": "traditional",
+          "production_target": "//xff/cli:xff_full",
+          "machine": "x86_64",
+          "warmup_rounds": 1,
+          "storage": {
+            "filesystem": "tmpfs",
+            "memory_required": true
+          },
+          "resource_accounting": {
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded"
+          }
+        },
+        "binary": {
+          "state": "Verified against Retention",
+          "sha256": "7aa1248bd42e0795469b452e16ff71735900c7e115db244ae9f371b7a5750270",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux) at 2026-12-24T12:30:25.778050+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux)",
+          "verified_at": "2026-12-24T12:30:25.778050+00:00"
+        },
+        "parent_report": "extended/views/f85541a4b92f0a2013494f9c3e008c47193cac257978d3a082829950f5ab1737/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+        "parent_href": "../../../../extended/views/f85541a4b92f0a2013494f9c3e008c47193cac257978d3a082829950f5ab1737/266365148e6de4a06a9dfcb8b92dbc13db63af15/"
+      }
+    ]
+  },
+  {
+    "platform": "linux / x86_64",
     "commit": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
     "label": "PR #1193 / 27aca0e27c",
     "cpu_capped": true,
@@ -61584,6 +61842,264 @@
   },
   {
     "platform": "linux_arm64 / aarch64",
+    "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+    "label": "PR #1214 / 266365148e",
+    "cpu_capped": true,
+    "platform_name": "linux_arm64 / aarch64",
+    "dataset_type": "Core + extended workloads / linux-arm64-portable",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1214",
+        "href": "https://github.com/mboworks/xff/pull/1214"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": null,
+      "binaries": [
+        {
+          "name": "Core workloads",
+          "state": "Verified against Retention",
+          "sha256": "3b70fdd08560dda38d71f823924cde599ba200f22e001fd43e91a48ae006cd57",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_arm64) at 2026-12-24T13:14:05.933824+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_arm64)",
+          "verified_at": "2026-12-24T13:14:05.933824+00:00"
+        },
+        {
+          "name": "Extended workloads",
+          "state": "Verified against Retention",
+          "sha256": "17e33f797959cebd67a30a793daaba46d7e60960f4c7a98fcad5cfb6004fd24a",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_arm64) at 2026-12-24T12:28:09.098033+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_arm64)",
+          "verified_at": "2026-12-24T12:28:09.098033+00:00"
+        }
+      ],
+      "reason": "Core workloads: Verified against Retention / 3b70fdd08560dda38d71f823924cde599ba200f22e001fd43e91a48ae006cd57; Extended workloads: Verified against Retention / 17e33f797959cebd67a30a793daaba46d7e60960f4c7a98fcad5cfb6004fd24a"
+    },
+    "date": "2026-12-24T11:44:06Z",
+    "measurement_date": null,
+    "backfill": false,
+    "run": 51577969097,
+    "attempt": 1,
+    "report": "history/ci/25582d81be1df7ba88de91e34dd7f3e264bce902a4858c4e971160aba46927cc/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+    "figures": "history/ci/25582d81be1df7ba88de91e34dd7f3e264bce902a4858c4e971160aba46927cc/266365148e6de4a06a9dfcb8b92dbc13db63af15/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-1020-azure-aarch64-with-glibc2.39 / linux-arm64-portable",
+    "platform_details": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+    "ci_history_view": true,
+    "core_entry": {
+      "platform": "linux_arm64 / aarch64",
+      "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+      "label": "PR #1214 / 266365148e",
+      "cpu_capped": true,
+      "platform_name": "linux_arm64 / aarch64",
+      "dataset_type": "broad/v1 + deep/v1",
+      "source": "merged",
+      "source_label": "Merged history",
+      "links": [
+        {
+          "label": "PR #1214",
+          "href": "https://github.com/mboworks/xff/pull/1214"
+        }
+      ],
+      "binary": {
+        "state": "Verified against Retention",
+        "sha256": "3b70fdd08560dda38d71f823924cde599ba200f22e001fd43e91a48ae006cd57",
+        "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_arm64) at 2026-12-24T13:14:05.933824+00:00.",
+        "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_arm64)",
+        "verified_at": "2026-12-24T13:14:05.933824+00:00"
+      },
+      "date": "2026-12-24T11:44:06Z",
+      "measurement_date": null,
+      "backfill": false,
+      "run": 51577969097,
+      "attempt": 1,
+      "report": "runs/51577969097/1/linux_arm64/",
+      "figures": "runs/51577969097/1/linux_arm64/landscape.json",
+      "identity": "xff benchmarks - Linux-7.0.0-1020-azure-aarch64-with-glibc2.39 / linux-arm64-portable",
+      "platform_details": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39"
+    },
+    "workload_observations": [
+      {
+        "name": "Core workloads",
+        "report": "runs/51577969097/1/linux_arm64/report.json",
+        "identity": "7b389453bb44e56a723eef4caedbd3f784c1fe34e0e1b2064fe5e6ac005f4f8f",
+        "href": "../../../../runs/51577969097/1/linux_arm64/",
+        "recipe": "broad/v1 + deep/v1",
+        "target": "//xff/cli:xff",
+        "sha256": "3b70fdd08560dda38d71f823924cde599ba200f22e001fd43e91a48ae006cd57",
+        "sampling": "mean of fastest 7/9 runs",
+        "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+        "measured": "Not recorded",
+        "contract": {
+          "file_counts": [
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            20000,
+            50000,
+            100000
+          ],
+          "cpu_counts": [
+            1,
+            3
+          ],
+          "depth": 40,
+          "storage": {
+            "parent": "/dev/shm",
+            "filesystem": "tmpfs",
+            "memory_required": true,
+            "scope": "fixture storage only; filesystem syscalls and production VFS remain measured"
+          },
+          "repetitions": 9,
+          "fixture_version": 2,
+          "retained": 7,
+          "estimator": "mean-fastest",
+          "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+          "machine": "aarch64",
+          "cpu_count": 4,
+          "order": "rotate starting participant by task and round",
+          "warmup_rounds": 1,
+          "cache": "just written, then reused; no flush; discarded correctness-checked warmup round",
+          "output": "NUL paths, unordered multiset; drained pipe; validation after timing",
+          "memory": "single-process peak RSS; pipeline sum of individual peaks is an upper bound, not simultaneous peak",
+          "resource_accounting": {
+            "sha256": "d2366c82d6856790b0926a8549526935bd41dfaac0955caec161c3bd5af20ec9",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded",
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown"
+          },
+          "scope": "batch discovery versus separate precomputed-list filtering; no interactive/ranking equivalence",
+          "environment": "inherited platform environment; isolated HOME; LC_ALL=C; FZF defaults removed; rg config disabled",
+          "children": "direct leaf commands only; no shell or unaccounted subprocess trees",
+          "invocation": {
+            "files": [
+              10,
+              20,
+              50,
+              100,
+              200,
+              500,
+              1000,
+              2000,
+              5000,
+              10000,
+              20000,
+              50000,
+              100000
+            ],
+            "cpus": [
+              1,
+              3
+            ],
+            "depth": 40,
+            "fixtures": []
+          },
+          "depth_rule": "deep levels = min(files, depth); broad levels = 0",
+          "release_profile": "linux-arm64-portable",
+          "build_identity": "040c9a537cfb1bd369feb82dcc028aa913c0867c811fff273dcc93d3702fdef4",
+          "runner_class": "github-hosted ubuntu-24.04-arm",
+          "affinity_by_cpu_count": {
+            "1": [
+              0
+            ],
+            "3": [
+              0,
+              1,
+              2
+            ]
+          }
+        },
+        "binary": {
+          "state": "Verified against Retention",
+          "sha256": "3b70fdd08560dda38d71f823924cde599ba200f22e001fd43e91a48ae006cd57",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_arm64) at 2026-12-24T13:14:05.933824+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_arm64)",
+          "verified_at": "2026-12-24T13:14:05.933824+00:00"
+        }
+      },
+      {
+        "name": "Extended workloads",
+        "report": "extended/views/a5317b5828ba2f1b177c986598136a9b01c3145786bb2aaaf94b43dc4b639323/266365148e6de4a06a9dfcb8b92dbc13db63af15/report.json",
+        "identity": "2fd4156207d758c2c6eccc6cb7f7b7a815300027521cded96a4755f311f4e6cd",
+        "href": "../../../../extended/views/a5317b5828ba2f1b177c986598136a9b01c3145786bb2aaaf94b43dc4b639323/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+        "recipe": "extended-production-v2",
+        "target": "//xff/cli:xff_full",
+        "sha256": "17e33f797959cebd67a30a793daaba46d7e60960f4c7a98fcad5cfb6004fd24a",
+        "sampling": "mean of fastest 7/9 runs",
+        "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+        "measured": "2026-12-24T12:22:03.383140+00:00",
+        "contract": {
+          "suite": "extended-production-v2",
+          "platform": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+          "cpu_counts": [
+            1,
+            3
+          ],
+          "file_counts": [
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            20000,
+            50000,
+            100000
+          ],
+          "affinity_by_cpu_count": {
+            "1": [
+              0
+            ],
+            "3": [
+              0,
+              1,
+              2
+            ]
+          },
+          "repetitions": 9,
+          "retained": 7,
+          "estimator": "mean-fastest",
+          "release_profile": "linux-arm64-portable",
+          "cpu_policy": "allowed-logical-cpus",
+          "comparison": "traditional",
+          "production_target": "//xff/cli:xff_full",
+          "machine": "aarch64",
+          "warmup_rounds": 1,
+          "storage": {
+            "filesystem": "tmpfs",
+            "memory_required": true
+          },
+          "resource_accounting": {
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded"
+          }
+        },
+        "binary": {
+          "state": "Verified against Retention",
+          "sha256": "17e33f797959cebd67a30a793daaba46d7e60960f4c7a98fcad5cfb6004fd24a",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_arm64) at 2026-12-24T12:28:09.098033+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_arm64)",
+          "verified_at": "2026-12-24T12:28:09.098033+00:00"
+        },
+        "parent_report": "extended/views/28d9e803e3ca357b4144d944c2b6c54891d112c3b8fe2753df0a5406a71a6c85/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+        "parent_href": "../../../../extended/views/28d9e803e3ca357b4144d944c2b6c54891d112c3b8fe2753df0a5406a71a6c85/266365148e6de4a06a9dfcb8b92dbc13db63af15/"
+      }
+    ]
+  },
+  {
+    "platform": "linux_arm64 / aarch64",
     "commit": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
     "label": "PR #1193 / 27aca0e27c",
     "cpu_capped": true,
@@ -66481,6 +66997,264 @@
         },
         "parent_report": "extended/views/28d9e803e3ca357b4144d944c2b6c54891d112c3b8fe2753df0a5406a71a6c85/fc4e084f135c9c4b21736a6d351c760783b04ea0/",
         "parent_href": "../../../../extended/views/28d9e803e3ca357b4144d944c2b6c54891d112c3b8fe2753df0a5406a71a6c85/fc4e084f135c9c4b21736a6d351c760783b04ea0/"
+      }
+    ]
+  },
+  {
+    "platform": "linux_portable / x86_64",
+    "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+    "label": "PR #1214 / 266365148e",
+    "cpu_capped": true,
+    "platform_name": "linux_portable / x86_64",
+    "dataset_type": "Core + extended workloads / linux-x86_64-v2-portable",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1214",
+        "href": "https://github.com/mboworks/xff/pull/1214"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": null,
+      "binaries": [
+        {
+          "name": "Core workloads",
+          "state": "Verified against Retention",
+          "sha256": "433bdaff393d58a90dd02927ac1551c9b36d1e56e886d54f5d3daabc1059db14",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_portable) at 2026-12-24T13:14:04.829064+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_portable)",
+          "verified_at": "2026-12-24T13:14:04.829064+00:00"
+        },
+        {
+          "name": "Extended workloads",
+          "state": "Verified against Retention",
+          "sha256": "d1342e869a8b40ad810624433136502a08b16c799914b475c1951bb353d1ba8d",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_portable) at 2026-12-24T12:33:44.841834+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_portable)",
+          "verified_at": "2026-12-24T12:33:44.841834+00:00"
+        }
+      ],
+      "reason": "Core workloads: Verified against Retention / 433bdaff393d58a90dd02927ac1551c9b36d1e56e886d54f5d3daabc1059db14; Extended workloads: Verified against Retention / d1342e869a8b40ad810624433136502a08b16c799914b475c1951bb353d1ba8d"
+    },
+    "date": "2026-12-24T11:44:06Z",
+    "measurement_date": null,
+    "backfill": false,
+    "run": 51577969097,
+    "attempt": 1,
+    "report": "history/ci/8cd20cb913ddb864bd74aac2851c211512be2f88fbf085e78bb34162801edf09/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+    "figures": "history/ci/8cd20cb913ddb864bd74aac2851c211512be2f88fbf085e78bb34162801edf09/266365148e6de4a06a9dfcb8b92dbc13db63af15/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / linux-x86_64-v2-portable",
+    "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "ci_history_view": true,
+    "core_entry": {
+      "platform": "linux_portable / x86_64",
+      "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+      "label": "PR #1214 / 266365148e",
+      "cpu_capped": true,
+      "platform_name": "linux_portable / x86_64",
+      "dataset_type": "broad/v1 + deep/v1",
+      "source": "merged",
+      "source_label": "Merged history",
+      "links": [
+        {
+          "label": "PR #1214",
+          "href": "https://github.com/mboworks/xff/pull/1214"
+        }
+      ],
+      "binary": {
+        "state": "Verified against Retention",
+        "sha256": "433bdaff393d58a90dd02927ac1551c9b36d1e56e886d54f5d3daabc1059db14",
+        "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_portable) at 2026-12-24T13:14:04.829064+00:00.",
+        "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_portable)",
+        "verified_at": "2026-12-24T13:14:04.829064+00:00"
+      },
+      "date": "2026-12-24T11:44:06Z",
+      "measurement_date": null,
+      "backfill": false,
+      "run": 51577969097,
+      "attempt": 1,
+      "report": "runs/51577969097/1/linux_portable/",
+      "figures": "runs/51577969097/1/linux_portable/landscape.json",
+      "identity": "xff benchmarks - Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / linux-x86_64-v2-portable",
+      "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43"
+    },
+    "workload_observations": [
+      {
+        "name": "Core workloads",
+        "report": "runs/51577969097/1/linux_portable/report.json",
+        "identity": "544d803b5a30319f35d238652afe1cff1f3a0d7df26074782493a3fbaaf32141",
+        "href": "../../../../runs/51577969097/1/linux_portable/",
+        "recipe": "broad/v1 + deep/v1",
+        "target": "//xff/cli:xff",
+        "sha256": "433bdaff393d58a90dd02927ac1551c9b36d1e56e886d54f5d3daabc1059db14",
+        "sampling": "mean of fastest 7/9 runs",
+        "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+        "measured": "Not recorded",
+        "contract": {
+          "file_counts": [
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            20000,
+            50000,
+            100000
+          ],
+          "cpu_counts": [
+            1,
+            3
+          ],
+          "depth": 40,
+          "storage": {
+            "parent": "/dev/shm",
+            "filesystem": "tmpfs",
+            "memory_required": true,
+            "scope": "fixture storage only; filesystem syscalls and production VFS remain measured"
+          },
+          "repetitions": 9,
+          "fixture_version": 2,
+          "retained": 7,
+          "estimator": "mean-fastest",
+          "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+          "machine": "x86_64",
+          "cpu_count": 4,
+          "order": "rotate starting participant by task and round",
+          "warmup_rounds": 1,
+          "cache": "just written, then reused; no flush; discarded correctness-checked warmup round",
+          "output": "NUL paths, unordered multiset; drained pipe; validation after timing",
+          "memory": "single-process peak RSS; pipeline sum of individual peaks is an upper bound, not simultaneous peak",
+          "resource_accounting": {
+            "sha256": "54c5421614ab807af6dc5e86ed482ce8102e4c1eea7643c17f36c80489e7a204",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded",
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown"
+          },
+          "scope": "batch discovery versus separate precomputed-list filtering; no interactive/ranking equivalence",
+          "environment": "inherited platform environment; isolated HOME; LC_ALL=C; FZF defaults removed; rg config disabled",
+          "children": "direct leaf commands only; no shell or unaccounted subprocess trees",
+          "invocation": {
+            "files": [
+              10,
+              20,
+              50,
+              100,
+              200,
+              500,
+              1000,
+              2000,
+              5000,
+              10000,
+              20000,
+              50000,
+              100000
+            ],
+            "cpus": [
+              1,
+              3
+            ],
+            "depth": 40,
+            "fixtures": []
+          },
+          "depth_rule": "deep levels = min(files, depth); broad levels = 0",
+          "release_profile": "linux-x86_64-v2-portable",
+          "build_identity": "5c2674ccb2fa1467fa0ba45b2b8aa1be20527e297db44f33150d49befd6eae55",
+          "runner_class": "github-hosted ubuntu-latest",
+          "affinity_by_cpu_count": {
+            "1": [
+              0
+            ],
+            "3": [
+              0,
+              1,
+              2
+            ]
+          }
+        },
+        "binary": {
+          "state": "Verified against Retention",
+          "sha256": "433bdaff393d58a90dd02927ac1551c9b36d1e56e886d54f5d3daabc1059db14",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_portable) at 2026-12-24T13:14:04.829064+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-linux_portable)",
+          "verified_at": "2026-12-24T13:14:04.829064+00:00"
+        }
+      },
+      {
+        "name": "Extended workloads",
+        "report": "extended/views/25ebe4d4f7e672f7fc672ac4a088b394892fff6ff70b53a215a59d5144718842/266365148e6de4a06a9dfcb8b92dbc13db63af15/report.json",
+        "identity": "3aa65b2d37bf31a0599a044a4a12e4d502fba5f379558f01a2c1aff228845d13",
+        "href": "../../../../extended/views/25ebe4d4f7e672f7fc672ac4a088b394892fff6ff70b53a215a59d5144718842/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+        "recipe": "extended-production-v2",
+        "target": "//xff/cli:xff_full",
+        "sha256": "d1342e869a8b40ad810624433136502a08b16c799914b475c1951bb353d1ba8d",
+        "sampling": "mean of fastest 7/9 runs",
+        "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+        "measured": "2026-12-24T12:26:56.884558+00:00",
+        "contract": {
+          "suite": "extended-production-v2",
+          "platform": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+          "cpu_counts": [
+            1,
+            3
+          ],
+          "file_counts": [
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            20000,
+            50000,
+            100000
+          ],
+          "affinity_by_cpu_count": {
+            "1": [
+              0
+            ],
+            "3": [
+              0,
+              1,
+              2
+            ]
+          },
+          "repetitions": 9,
+          "retained": 7,
+          "estimator": "mean-fastest",
+          "release_profile": "linux-x86_64-v2-portable",
+          "cpu_policy": "allowed-logical-cpus",
+          "comparison": "traditional",
+          "production_target": "//xff/cli:xff_full",
+          "machine": "x86_64",
+          "warmup_rounds": 1,
+          "storage": {
+            "filesystem": "tmpfs",
+            "memory_required": true
+          },
+          "resource_accounting": {
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded"
+          }
+        },
+        "binary": {
+          "state": "Verified against Retention",
+          "sha256": "d1342e869a8b40ad810624433136502a08b16c799914b475c1951bb353d1ba8d",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_portable) at 2026-12-24T12:33:44.841834+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_portable)",
+          "verified_at": "2026-12-24T12:33:44.841834+00:00"
+        },
+        "parent_report": "extended/views/c2afb9c2889b770d843be9588d5b7e908aab08204e822ee818206e4fb1d9fda4/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+        "parent_href": "../../../../extended/views/c2afb9c2889b770d843be9588d5b7e908aab08204e822ee818206e4fb1d9fda4/266365148e6de4a06a9dfcb8b92dbc13db63af15/"
       }
     ]
   },
@@ -77259,6 +78033,252 @@
           "retention_reference": "https://github.com/mboworks/xff/actions/runs/42254867488/attempts/1 (benchmark-build-macos)",
           "verified_at": "2026-11-06T19:32:39.227587+00:00"
         }
+      }
+    ]
+  },
+  {
+    "platform": "macos / arm64",
+    "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+    "label": "PR #1214 / 266365148e",
+    "cpu_capped": false,
+    "platform_name": "macos / arm64",
+    "dataset_type": "Core + extended workloads / macos-arm64",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1214",
+        "href": "https://github.com/mboworks/xff/pull/1214"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": null,
+      "binaries": [
+        {
+          "name": "Core workloads",
+          "state": "Verified against Retention",
+          "sha256": "147d3a96f662f65e5f0cb51d2be7428e874c4d5c8d307bd5b30667328226bb9f",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-macos) at 2026-12-24T13:14:07.019764+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-macos)",
+          "verified_at": "2026-12-24T13:14:07.019764+00:00"
+        },
+        {
+          "name": "Extended workloads",
+          "state": "Verified against Retention",
+          "sha256": "caa8dcd15612e5e5aa3178037347915cb6bdfb7efaa223e30327043d27dbcdf3",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-macos) at 2026-12-24T13:04:57.295389+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-macos)",
+          "verified_at": "2026-12-24T13:04:57.295389+00:00"
+        }
+      ],
+      "reason": "Core workloads: Verified against Retention / 147d3a96f662f65e5f0cb51d2be7428e874c4d5c8d307bd5b30667328226bb9f; Extended workloads: Verified against Retention / caa8dcd15612e5e5aa3178037347915cb6bdfb7efaa223e30327043d27dbcdf3"
+    },
+    "date": "2026-12-24T11:44:06Z",
+    "measurement_date": null,
+    "backfill": false,
+    "run": 51577969097,
+    "attempt": 1,
+    "report": "history/ci/9e6ca11b53b307607fae690f2d1e9929f63674d96b10f0dae5fd4afcd604a31a/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+    "figures": "history/ci/9e6ca11b53b307607fae690f2d1e9929f63674d96b10f0dae5fd4afcd604a31a/266365148e6de4a06a9dfcb8b92dbc13db63af15/landscape.json",
+    "identity": "xff benchmarks - macOS-26.7.3-arm64-arm-64bit-Mach-O / macos-arm64",
+    "platform_details": "macOS 26.7.3 / arm64",
+    "ci_history_view": true,
+    "core_entry": {
+      "platform": "macos / arm64",
+      "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+      "label": "PR #1214 / 266365148e",
+      "cpu_capped": false,
+      "platform_name": "macos / arm64",
+      "dataset_type": "broad/v1 + deep/v1",
+      "source": "merged",
+      "source_label": "Merged history",
+      "links": [
+        {
+          "label": "PR #1214",
+          "href": "https://github.com/mboworks/xff/pull/1214"
+        }
+      ],
+      "binary": {
+        "state": "Verified against Retention",
+        "sha256": "147d3a96f662f65e5f0cb51d2be7428e874c4d5c8d307bd5b30667328226bb9f",
+        "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-macos) at 2026-12-24T13:14:07.019764+00:00.",
+        "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-macos)",
+        "verified_at": "2026-12-24T13:14:07.019764+00:00"
+      },
+      "date": "2026-12-24T11:44:06Z",
+      "measurement_date": null,
+      "backfill": false,
+      "run": 51577969097,
+      "attempt": 1,
+      "report": "runs/51577969097/1/macos/",
+      "figures": "runs/51577969097/1/macos/landscape.json",
+      "identity": "xff benchmarks - macOS-26.7.3-arm64-arm-64bit-Mach-O / macos-arm64",
+      "platform_details": "macOS 26.7.3 / arm64"
+    },
+    "workload_observations": [
+      {
+        "name": "Core workloads",
+        "report": "runs/51577969097/1/macos/report.json",
+        "identity": "e662d9d34654c8b299d4a8fafc070e23ddb8f23328194f935a3f3d082e4ff10e",
+        "href": "../../../../runs/51577969097/1/macos/",
+        "recipe": "broad/v1 + deep/v1",
+        "target": "//xff/cli:xff",
+        "sha256": "147d3a96f662f65e5f0cb51d2be7428e874c4d5c8d307bd5b30667328226bb9f",
+        "sampling": "mean of fastest 7/9 runs",
+        "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+        "measured": "Not recorded",
+        "contract": {
+          "file_counts": [
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            20000,
+            50000,
+            100000
+          ],
+          "cpu_counts": [
+            1,
+            3
+          ],
+          "depth": 40,
+          "storage": {
+            "parent": "/Users/runner/work/_temp",
+            "filesystem": "unverified host filesystem",
+            "memory_required": false,
+            "scope": "fixture storage only; filesystem syscalls and production VFS remain measured"
+          },
+          "repetitions": 9,
+          "fixture_version": 2,
+          "retained": 7,
+          "estimator": "mean-fastest",
+          "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+          "machine": "arm64",
+          "cpu_count": 3,
+          "order": "rotate starting participant by task and round",
+          "warmup_rounds": 1,
+          "cache": "just written, then reused; no flush; discarded correctness-checked warmup round",
+          "output": "NUL paths, unordered multiset; drained pipe; validation after timing",
+          "memory": "single-process peak RSS; pipeline sum of individual peaks is an upper bound, not simultaneous peak",
+          "resource_accounting": {
+            "sha256": "f4fbd62c7f773b2a87b221362ad55398d9c579ec20f771a1a66509581f1e3965",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded",
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown"
+          },
+          "scope": "batch discovery versus separate precomputed-list filtering; no interactive/ranking equivalence",
+          "environment": "inherited platform environment; isolated HOME; LC_ALL=C; FZF defaults removed; rg config disabled",
+          "children": "direct leaf commands only; no shell or unaccounted subprocess trees",
+          "invocation": {
+            "files": [
+              10,
+              20,
+              50,
+              100,
+              200,
+              500,
+              1000,
+              2000,
+              5000,
+              10000,
+              20000,
+              50000,
+              100000
+            ],
+            "cpus": [
+              1,
+              3
+            ],
+            "depth": 40,
+            "fixtures": []
+          },
+          "depth_rule": "deep levels = min(files, depth); broad levels = 0",
+          "release_profile": "macos-arm64",
+          "build_identity": "e91db16cfe447798dc807ac9d0892b26277b0105f9f119f027932a441c269187",
+          "runner_class": "github-hosted macos-latest",
+          "affinity_by_cpu_count": {
+            "1": null,
+            "3": null
+          }
+        },
+        "binary": {
+          "state": "Verified against Retention",
+          "sha256": "147d3a96f662f65e5f0cb51d2be7428e874c4d5c8d307bd5b30667328226bb9f",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-macos) at 2026-12-24T13:14:07.019764+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-build-macos)",
+          "verified_at": "2026-12-24T13:14:07.019764+00:00"
+        }
+      },
+      {
+        "name": "Extended workloads",
+        "report": "extended/views/689c8327988ff00f4a2293be416c339c1d51ac57d4c6d1d859aa277168b7c8e0/266365148e6de4a06a9dfcb8b92dbc13db63af15/report.json",
+        "identity": "b899f2927cf2ebdaba5252863fb7a35cfa3930e436a3595f4ee4dc24d7827556",
+        "href": "../../../../extended/views/689c8327988ff00f4a2293be416c339c1d51ac57d4c6d1d859aa277168b7c8e0/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+        "recipe": "extended-production-v2",
+        "target": "//xff/cli:xff_full",
+        "sha256": "caa8dcd15612e5e5aa3178037347915cb6bdfb7efaa223e30327043d27dbcdf3",
+        "sampling": "mean of fastest 7/9 runs",
+        "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+        "measured": "2026-12-24T12:46:00.656723+00:00",
+        "contract": {
+          "suite": "extended-production-v2",
+          "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+          "cpu_counts": [
+            1,
+            3
+          ],
+          "file_counts": [
+            10,
+            20,
+            50,
+            100,
+            200,
+            500,
+            1000,
+            2000,
+            5000,
+            10000,
+            20000,
+            50000,
+            100000
+          ],
+          "affinity_by_cpu_count": {
+            "1": null,
+            "3": null
+          },
+          "repetitions": 9,
+          "retained": 7,
+          "estimator": "mean-fastest",
+          "release_profile": "macos-arm64",
+          "cpu_policy": "unpinned-workers",
+          "comparison": "traditional",
+          "production_target": "//xff/cli:xff_full",
+          "machine": "arm64",
+          "warmup_rounds": 1,
+          "storage": {
+            "filesystem": "case-sensitive HFS+",
+            "memory_required": true
+          },
+          "resource_accounting": {
+            "wall_method": "monotonic wall time includes native launcher startup, output draining and teardown",
+            "memory_method": "native pipeline fork/wait4 v1; native pre-exec footprint included; launcher usage excluded"
+          }
+        },
+        "binary": {
+          "state": "Verified against Retention",
+          "sha256": "caa8dcd15612e5e5aa3178037347915cb6bdfb7efaa223e30327043d27dbcdf3",
+          "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-macos) at 2026-12-24T13:04:57.295389+00:00.",
+          "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-macos)",
+          "verified_at": "2026-12-24T13:04:57.295389+00:00"
+        },
+        "parent_report": "extended/views/fd38b1c7f92c92ab369b06e600f9e1abf2337215cec40d5a242bc61a94e66538/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+        "parent_href": "../../../../extended/views/fd38b1c7f92c92ab369b06e600f9e1abf2337215cec40d5a242bc61a94e66538/266365148e6de4a06a9dfcb8b92dbc13db63af15/"
       }
     ]
   },
@@ -119155,6 +120175,48 @@
     "platform_name": "linux / x86_64",
     "cpu_capped": true,
     "dataset_type": "extended-production-v2 / Parent XFF",
+    "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+    "label": "PR #1214 / 266365148e",
+    "date": "2026-12-24T11:44:06+00:00",
+    "measurement_date": "2026-12-24T12:23:24.647203+00:00",
+    "source": "parent",
+    "source_label": "Same-job parent",
+    "comparison_role": "Parent PR #1213 / 3f9842c3edf6",
+    "local": false,
+    "extended": true,
+    "series_id": "f85541a4b92f0a2013494f9c3e008c47193cac257978d3a082829950f5ab1737",
+    "measured": "2026-12-24T12:23:24.647203+00:00",
+    "run": 51577969097,
+    "attempt": 1,
+    "links": [
+      {
+        "label": "PR #1214",
+        "href": "https://github.com/mboworks/xff/pull/1214"
+      },
+      {
+        "label": "Parent 3f9842c3edf6",
+        "href": "https://github.com/mboworks/xff/commit/3f9842c3edf6f81adadfad1eb2d65656682d4741"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "7aa1248bd42e0795469b452e16ff71735900c7e115db244ae9f371b7a5750270",
+      "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux) at 2026-12-24T12:30:25.856959+00:00.",
+      "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux)",
+      "verified_at": "2026-12-24T12:30:25.856959+00:00"
+    },
+    "report": "extended/views/f85541a4b92f0a2013494f9c3e008c47193cac257978d3a082829950f5ab1737/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+    "figures": "extended/views/f85541a4b92f0a2013494f9c3e008c47193cac257978d3a082829950f5ab1737/266365148e6de4a06a9dfcb8b92dbc13db63af15/landscape.json",
+    "identity": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / extended-production-v2",
+    "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "parent_sha256": "6dbaaf07eef57e18b58c012c48e4184c2cdca8d1ec5f849f5fb1efda68c30c70",
+    "observation": "extended/observations/8e09ea94c6ef321ab24cc4b5d1e7647dfd2adf4875f12d490e4635b0db463700/report.json"
+  },
+  {
+    "platform": "linux / x86_64",
+    "platform_name": "linux / x86_64",
+    "cpu_capped": true,
+    "dataset_type": "extended-production-v2 / Parent XFF",
     "commit": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
     "label": "PR #1193 / 27aca0e27c",
     "date": "2026-12-20T18:45:29+00:00",
@@ -121675,6 +122737,48 @@
     "platform_name": "linux_arm64 / aarch64",
     "cpu_capped": true,
     "dataset_type": "extended-production-v2 / Parent XFF",
+    "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+    "label": "PR #1214 / 266365148e",
+    "date": "2026-12-24T11:44:06+00:00",
+    "measurement_date": "2026-12-24T12:22:03.383140+00:00",
+    "source": "parent",
+    "source_label": "Same-job parent",
+    "comparison_role": "Parent PR #1213 / 3f9842c3edf6",
+    "local": false,
+    "extended": true,
+    "series_id": "28d9e803e3ca357b4144d944c2b6c54891d112c3b8fe2753df0a5406a71a6c85",
+    "measured": "2026-12-24T12:22:03.383140+00:00",
+    "run": 51577969097,
+    "attempt": 1,
+    "links": [
+      {
+        "label": "PR #1214",
+        "href": "https://github.com/mboworks/xff/pull/1214"
+      },
+      {
+        "label": "Parent 3f9842c3edf6",
+        "href": "https://github.com/mboworks/xff/commit/3f9842c3edf6f81adadfad1eb2d65656682d4741"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "17e33f797959cebd67a30a793daaba46d7e60960f4c7a98fcad5cfb6004fd24a",
+      "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_arm64) at 2026-12-24T12:28:09.165497+00:00.",
+      "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_arm64)",
+      "verified_at": "2026-12-24T12:28:09.165497+00:00"
+    },
+    "report": "extended/views/28d9e803e3ca357b4144d944c2b6c54891d112c3b8fe2753df0a5406a71a6c85/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+    "figures": "extended/views/28d9e803e3ca357b4144d944c2b6c54891d112c3b8fe2753df0a5406a71a6c85/266365148e6de4a06a9dfcb8b92dbc13db63af15/landscape.json",
+    "identity": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39 / extended-production-v2",
+    "platform_details": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
+    "parent_sha256": "4680041a854072741293960757edb14640bac541f705991b84128fbda4cc6508",
+    "observation": "extended/observations/f899f37c23c9147332bd85bcd32e9af023a7f2e5b03aeb26dfa8a3d0449bc44f/report.json"
+  },
+  {
+    "platform": "linux_arm64 / aarch64",
+    "platform_name": "linux_arm64 / aarch64",
+    "cpu_capped": true,
+    "dataset_type": "extended-production-v2 / Parent XFF",
     "commit": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
     "label": "PR #1193 / 27aca0e27c",
     "date": "2026-12-20T18:45:29+00:00",
@@ -122467,6 +123571,48 @@
     "platform_details": "Linux-7.0.0-1020-azure-aarch64-with-glibc2.39",
     "parent_sha256": "8486f73f0dcd6c92e4d7cb141c4d9e724860ff005cef729eee2fe9ea8fafb982",
     "observation": "extended/observations/7b0664fd05028db7f9f2cb79a11864f7b9a18e265818dbef6695e2a6c92e3884/report.json"
+  },
+  {
+    "platform": "linux_portable / x86_64",
+    "platform_name": "linux_portable / x86_64",
+    "cpu_capped": true,
+    "dataset_type": "extended-production-v2 / Parent XFF",
+    "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+    "label": "PR #1214 / 266365148e",
+    "date": "2026-12-24T11:44:06+00:00",
+    "measurement_date": "2026-12-24T12:26:56.884558+00:00",
+    "source": "parent",
+    "source_label": "Same-job parent",
+    "comparison_role": "Parent PR #1213 / 3f9842c3edf6",
+    "local": false,
+    "extended": true,
+    "series_id": "c2afb9c2889b770d843be9588d5b7e908aab08204e822ee818206e4fb1d9fda4",
+    "measured": "2026-12-24T12:26:56.884558+00:00",
+    "run": 51577969097,
+    "attempt": 1,
+    "links": [
+      {
+        "label": "PR #1214",
+        "href": "https://github.com/mboworks/xff/pull/1214"
+      },
+      {
+        "label": "Parent 3f9842c3edf6",
+        "href": "https://github.com/mboworks/xff/commit/3f9842c3edf6f81adadfad1eb2d65656682d4741"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "d1342e869a8b40ad810624433136502a08b16c799914b475c1951bb353d1ba8d",
+      "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_portable) at 2026-12-24T12:33:44.909968+00:00.",
+      "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-linux_portable)",
+      "verified_at": "2026-12-24T12:33:44.909968+00:00"
+    },
+    "report": "extended/views/c2afb9c2889b770d843be9588d5b7e908aab08204e822ee818206e4fb1d9fda4/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+    "figures": "extended/views/c2afb9c2889b770d843be9588d5b7e908aab08204e822ee818206e4fb1d9fda4/266365148e6de4a06a9dfcb8b92dbc13db63af15/landscape.json",
+    "identity": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / extended-production-v2",
+    "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43",
+    "parent_sha256": "a28a3530675694752b70a9fb6e0026a48acca2139bc042b86b94458c0fa2ea64",
+    "observation": "extended/observations/da378d2cb5fb50c0af29fb1610eb1e722388769ddcf191cd66ab397f845bca4c/report.json"
   },
   {
     "platform": "linux_portable / x86_64",
@@ -123517,6 +124663,48 @@
     "platform_details": "macOS-26.7.2-arm64-arm-64bit-Mach-O",
     "parent_sha256": "8ab3362e69e498021458f5c4e9a92ed9c774a4254ee308af9fbe411bf2191a65",
     "observation": "extended/observations/4a890acce9d90295ce3dc6d4da461056820c402721a7941889e57d2bfa2f2a37/report.json"
+  },
+  {
+    "platform": "macos / arm64",
+    "platform_name": "macos / arm64",
+    "cpu_capped": false,
+    "dataset_type": "extended-production-v2 / Parent XFF",
+    "commit": "266365148e6de4a06a9dfcb8b92dbc13db63af15",
+    "label": "PR #1214 / 266365148e",
+    "date": "2026-12-24T11:44:06+00:00",
+    "measurement_date": "2026-12-24T12:46:00.656723+00:00",
+    "source": "parent",
+    "source_label": "Same-job parent",
+    "comparison_role": "Parent PR #1213 / 3f9842c3edf6",
+    "local": false,
+    "extended": true,
+    "series_id": "fd38b1c7f92c92ab369b06e600f9e1abf2337215cec40d5a242bc61a94e66538",
+    "measured": "2026-12-24T12:46:00.656723+00:00",
+    "run": 51577969097,
+    "attempt": 1,
+    "links": [
+      {
+        "label": "PR #1214",
+        "href": "https://github.com/mboworks/xff/pull/1214"
+      },
+      {
+        "label": "Parent 3f9842c3edf6",
+        "href": "https://github.com/mboworks/xff/commit/3f9842c3edf6f81adadfad1eb2d65656682d4741"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "caa8dcd15612e5e5aa3178037347915cb6bdfb7efaa223e30327043d27dbcdf3",
+      "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-macos) at 2026-12-24T13:04:57.358154+00:00.",
+      "retention_reference": "https://github.com/mboworks/xff/actions/runs/51577969097/attempts/1 (benchmark-extended-build-macos)",
+      "verified_at": "2026-12-24T13:04:57.358154+00:00"
+    },
+    "report": "extended/views/fd38b1c7f92c92ab369b06e600f9e1abf2337215cec40d5a242bc61a94e66538/266365148e6de4a06a9dfcb8b92dbc13db63af15/",
+    "figures": "extended/views/fd38b1c7f92c92ab369b06e600f9e1abf2337215cec40d5a242bc61a94e66538/266365148e6de4a06a9dfcb8b92dbc13db63af15/landscape.json",
+    "identity": "macOS-26.7.3-arm64-arm-64bit-Mach-O / extended-production-v2",
+    "platform_details": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+    "parent_sha256": "9cc32ab883f35dedc60f4b6682d3090294347201d146c817ac45a4d072694a57",
+    "observation": "extended/observations/45e88c246ddaeb1bb1f6eae3fbc138866071dfdbbe1211365d6879b9b6d33228/report.json"
   },
   {
     "platform": "macos / arm64",
