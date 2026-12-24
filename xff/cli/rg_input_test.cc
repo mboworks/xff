@@ -16,6 +16,7 @@
 #include "xff/cli/rg_input.h"
 
 #include <limits>
+#include <utility>
 
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
@@ -26,6 +27,7 @@ namespace {
 using ::mbo::testing::IsOkAndHolds;
 using ::mbo::testing::StatusIs;
 using ::testing::_;
+using ::testing::ElementsAre;
 using ::testing::Eq;
 using ::testing::Field;
 using ::testing::IsEmpty;
@@ -44,6 +46,7 @@ struct HostFs final : vfs::FileSystem {
       (std::string_view path, vfs::MetadataFields fields),
       (const, override));
   MOCK_METHOD(absl::StatusOr<std::vector<vfs::Entry>>, ReadDirNames, (std::string_view path), (const, override));
+  MOCK_METHOD(absl::StatusOr<vfs::DirectoryNames>, ReadCompactNames, (std::string_view path), (const, override));
   MOCK_METHOD(
       absl::StatusOr<vfs::Metadata>,
       StatFields,
@@ -105,6 +108,18 @@ TEST_F(RgInputTest, NameOnlyListsUseHostCapabilityWithoutTreatingStdinAsADirecto
   EXPECT_CALL(host, ReadDirNames("other")).WillOnce(Return(std::vector<vfs::Entry>{}));
   EXPECT_THAT(fs.ReadDirNames("other"), IsOkAndHolds(IsEmpty()));
   EXPECT_THAT(fs.ReadDirNames("-"), StatusIs(absl::StatusCode::kFailedPrecondition, _));
+}
+
+TEST_F(RgInputTest, CompactNamesUseHostSegmentsAndRejectStdin) {
+  const RgInputFs fs(host, "input");
+  vfs::DirectoryNames names;
+  names.emplace_back("leaf", vfs::FileType::kRegular);
+  EXPECT_CALL(host, ReadDirNames(_)).Times(0);
+  EXPECT_CALL(host, ReadCompactNames("other")).WillOnce(Return(std::move(names)));
+  EXPECT_CALL(host, ReadCompactNames("missing")).WillOnce(Return(absl::NotFoundError("missing")));
+  EXPECT_THAT(fs.ReadCompactNames("other"), IsOkAndHolds(ElementsAre(Field(&vfs::DirectoryName::name, Eq("leaf")))));
+  EXPECT_THAT(fs.ReadCompactNames("missing"), StatusIs(absl::StatusCode::kNotFound));
+  EXPECT_THAT(fs.ReadCompactNames("-"), StatusIs(absl::StatusCode::kFailedPrecondition));
 }
 
 TEST_F(RgInputTest, DirectoryMetadataForwardsHostCapabilityFieldsAndErrorsButRejectsStdin) {
@@ -204,6 +219,8 @@ TEST_F(RgInputTest, NoInputLeavesLiteralDashOnTheHostFilesystem) {
   EXPECT_THAT(fs.ReadContent("-"), IsOkAndHolds("host content"));
   EXPECT_CALL(host, StatFields("-", true, vfs::MetadataFields::kBasic)).WillOnce(Return(vfs::Metadata{.size = 17}));
   EXPECT_CALL(host, ReadContentRange("-", 2, 4)).WillOnce(Return("dash"));
+  EXPECT_CALL(host, ReadCompactNames("-")).WillOnce(Return(vfs::DirectoryNames{}));
+  EXPECT_THAT(fs.ReadCompactNames("-"), IsOkAndHolds(IsEmpty()));
   EXPECT_THAT(fs.StatFields("-", true, vfs::MetadataFields::kBasic), IsOkAndHolds(Field(&vfs::Metadata::size, Eq(17))));
   EXPECT_THAT(fs.ReadContentRange("-", 2, 4), IsOkAndHolds("dash"));
 }

@@ -50,7 +50,9 @@ A bounded directory-read worker pool with a single coordinator:
   until reads start blocking.
 - In pre-order walks with lazy or no file metadata, a names-only backend can return
   [owned name segments](benchmarks/segmented-listings-20261223.md) directly for `none`,
-  `roots` and `dir`. The walker gathers required metadata in encounter order. For `dir`
+  `roots` and `dir`. The `--rg` standard input wrapper
+  [forwards compact directory reads](benchmarks/rg-compact-names-20261224.md) to the host.
+  The walker gathers required metadata in encounter order. For `dir`
   the coordinator [sorts references to those names](benchmarks/sorted-names-20261223.md)
   together with the indices of their metadata, so failed lookups surface in visit order.
   Native child order needs no index. For a serial read, the first 128 mandatory lookups

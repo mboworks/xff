@@ -39,6 +39,10 @@ The [listing visitor comparison](benchmarks/listing-visitor-20261223.md)
 isolates the cost of checking for inactive pruning and discovery rules on every entry.
 It includes one-CPU comparisons with GNU find from 2,000 to 100,000 files.
 
+The [`--rg` directory listing comparison](benchmarks/rg-compact-names-20261224.md)
+measures the cost of rebuilding compact names in the standard input wrapper.
+Forwarding a 100,000-file listing cut peak RSS from 17.8 to 8.6 MiB on Linux.
+
 ## Pending directory and archive descents
 
 The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of

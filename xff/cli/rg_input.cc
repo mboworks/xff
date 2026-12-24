@@ -44,6 +44,13 @@ absl::StatusOr<std::vector<vfs::Entry>> RgInputFs::ReadDirNames(std::string_view
   return host_.ReadDirNames(path);
 }
 
+absl::StatusOr<vfs::DirectoryNames> RgInputFs::ReadCompactNames(std::string_view path) const {
+  if (IsInput(path)) {
+    return absl::FailedPreconditionError("standard input is not a directory");
+  }
+  return host_.ReadCompactNames(path);
+}
+
 absl::StatusOr<vfs::DirectoryMetadata> RgInputFs::ReadDirMetadata(std::string_view path, vfs::MetadataFields fields)
     const {
   if (IsInput(path)) {
