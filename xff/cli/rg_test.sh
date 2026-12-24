@@ -177,6 +177,7 @@ test::stdin_explicit_implicit_and_pattern_input() {
   root="$(_tree)"
   printf 'hit\nmiss\n' | _check 0 hit --rg hit
   printf 'hit\nmiss\n' | _check 0 hit --rg hit -
+  printf 'TODO\n' | _check 0 "$(printf '%s\n' - "${root}/a.cc")" --rg -l TODO - "${root}"
   printf 'TODO\n' | _check 0 $'TODO one\nTODO two TODO' --rg -f - "${root}/a.cc"
   printf 'none\n' | _check 1 '' --rg hit -
 }
@@ -493,7 +494,7 @@ test::find_style_rejects_native_type_aliases_from_cli_and_ini() {
   out="$(XFF_TEST_USER_CONFIG="${root}/user.ini" "$(_bin)" "${root}" 2>&1)" && rc=0 || rc="${?}"
   expect_eq 2 "${rc}"
   expect_output_contains 'not available in find mode' "${out}"
-  cp "$(_bin)" "${root}/find"
+  ln -s "$(_bin)" "${root}/find"
   out="$("${root}/find" -tcpp "${root}" 2>&1)" && rc=0 || rc="${?}"
   expect_eq 2 "${rc}"
   expect_output_contains 'not available in find mode' "${out}"
