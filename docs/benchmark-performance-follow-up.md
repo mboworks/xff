@@ -31,6 +31,10 @@ The [serial output comparison](benchmarks/serial-listing-output-20261223.md)
 measures pipe handoffs, first output and elapsed time against GNU find.
 It also checks the effect of changing the batch size with parallel readers.
 
+The [per-directory sort comparison](benchmarks/sorted-names-20261223.md)
+measures sorting references to segmented names in xff's default order. It checks
+flat and deep trees, sibling groups, shuffled names and long common prefixes.
+
 ## Pending directory and archive descents
 
 The [listing comparison](benchmarks/pending-descent-20261220.md) checks the cost of

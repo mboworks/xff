@@ -48,10 +48,16 @@ A bounded directory-read worker pool with a single coordinator:
   read-only listing can overlap its remaining visits with a single child's directory read.
   On Linux, a wide set of siblings can [leave a CPU for the coordinator](benchmarks/directory-fanout-20261223.md)
   until reads start blocking.
-- For native child order with lazy or no file metadata, a names-only backend can return
-  [owned name segments](benchmarks/segmented-listings-20261223.md) directly. The walker gathers
-  required metadata before visits and releases the segments before pending descents. The glibc
-  reader retains one 32 KiB scratch buffer per reading thread until thread exit. Both listing
+- In pre-order walks with lazy or no file metadata, a names-only backend can return
+  [owned name segments](benchmarks/segmented-listings-20261223.md) directly for `none`,
+  `roots` and `dir`. The walker gathers required metadata in encounter order. For `dir`
+  the coordinator [sorts references to those names](benchmarks/sorted-names-20261223.md)
+  together with the indices of their metadata, so failed lookups surface in visit order.
+  Native child order needs no index. For a serial read, the first 128 mandatory lookups
+  need no counting pass. If more are needed, the reader counts all the required lookups
+  from the type hints once and reserves the remaining storage. The walker releases the
+  index and segments before descending into the retained subdirectories. The glibc reader
+  retains one 32 KiB scratch buffer per reading thread until thread exit. Both listing
   formats copy the component bytes before the next block read.
 - A coordinator listing with at least 512 missing eager observations can use 128-entry stat
   chunks in the same pool. The Linux read-only path can also use these chunks for at least
