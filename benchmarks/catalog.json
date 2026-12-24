@@ -12769,66 +12769,6 @@
   },
   {
     "platform": "linux / x86_64",
-    "commit": "7c13442458251b4e967352b187a3a9d276dfe2ad",
-    "label": "PR 1213 / 7c13442458",
-    "cpu_capped": true,
-    "platform_name": "linux / x86_64",
-    "dataset_type": "broad/v1 + deep/v1",
-    "source": "pr-1213",
-    "source_label": "PR #1213 preview",
-    "links": [
-      {
-        "label": "PR #1213 preview",
-        "href": "https://github.com/mboworks/xff/pull/1213"
-      }
-    ],
-    "binary": {
-      "state": "Not verified",
-      "sha256": "10f4e47676de0eecbf4e12c4053a65b982d424b98c23960dae976dea1b10af3c",
-      "reason": "Retention verification does not match this measurement."
-    },
-    "date": "2026-12-23T22:22:55Z",
-    "measurement_date": "2026-12-23T23:48:13Z",
-    "backfill": false,
-    "run": 51452394014,
-    "attempt": 1,
-    "report": "previews/1213/51452394014/1/linux/",
-    "figures": "previews/1213/51452394014/1/linux/landscape.json",
-    "identity": "xff benchmarks - Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
-    "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43"
-  },
-  {
-    "platform": "macos / arm64",
-    "commit": "7c13442458251b4e967352b187a3a9d276dfe2ad",
-    "label": "PR 1213 / 7c13442458",
-    "cpu_capped": false,
-    "platform_name": "macos / arm64",
-    "dataset_type": "broad/v1 + deep/v1",
-    "source": "pr-1213",
-    "source_label": "PR #1213 preview",
-    "links": [
-      {
-        "label": "PR #1213 preview",
-        "href": "https://github.com/mboworks/xff/pull/1213"
-      }
-    ],
-    "binary": {
-      "state": "Not verified",
-      "sha256": "02a122a90a9d1fd8ae0628d925a2fa5357e75b4f6cc185bbc34e3b65c46c099b",
-      "reason": "Retention verification does not match this measurement."
-    },
-    "date": "2026-12-23T22:22:55Z",
-    "measurement_date": "2026-12-23T23:48:13Z",
-    "backfill": false,
-    "run": 51452394014,
-    "attempt": 1,
-    "report": "previews/1213/51452394014/1/macos/",
-    "figures": "previews/1213/51452394014/1/macos/landscape.json",
-    "identity": "xff benchmarks - macOS-26.7.3-arm64-arm-64bit-Mach-O / macos-arm64",
-    "platform_details": "macOS 26.7.3 / arm64"
-  },
-  {
-    "platform": "linux / x86_64",
     "commit": "7e2327c4a90b129b69ce58cdb9f78ad8d318fb01",
     "label": "PR 1214 / 7e2327c4a9",
     "cpu_capped": true,
