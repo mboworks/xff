@@ -2159,6 +2159,13 @@ py_test(
 )
 
 py_library(
+    name = "coverage_projection_lib",
+    srcs = ["coverage_projection.py"],
+    imports = ["."],
+    deps = ["@benchmark_pypi//zstandard"],
+)
+
+py_library(
     name = "coverage_storage_lib",
     srcs = ["coverage_storage.py"],
     imports = ["."],
@@ -2174,6 +2181,7 @@ py_library(
     ],
     imports = ["."],
     deps = [
+        ":coverage_projection_lib",
         ":coverage_storage_lib",
         ":site_storage_lib",
     ],
@@ -2188,6 +2196,7 @@ py_binary(
         "site_storage.js",
     ],
     deps = [
+        ":coverage_projection_lib",
         ":coverage_storage_lib",
         ":site_storage_lib",
     ],
@@ -2208,7 +2217,11 @@ py_test(
     name = "coverage_storage_test",
     size = "small",
     srcs = ["coverage_storage_test.py"],
-    deps = [":coverage_storage_lib"],
+    deps = [
+        ":coverage_projection_lib",
+        ":coverage_storage_lib",
+        "@benchmark_pypi//zstandard",
+    ],
 )
 
 py_test(

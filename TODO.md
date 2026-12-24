@@ -1457,8 +1457,8 @@ this as intentional accounting.
 - [ ] Measure lossless column-oriented benchmark observations/shared invocation dictionaries against
       the 288.38 MB raw reports. Preserve every sample, original provenance, local/backfill contracts
       and exact recoverability; do not round data or evict release/merged-PR observations.
-- [ ] Recheck coverage representation savings separately from benchmark storage. Keep aggregate
-      history and the original seven-day detail clock; do not use the review point as a new expiry.
+- [x] [Group active coverage by source file](docs/site-storage.md#2026-12-24-coverage-replay).
+      The zstd deployment keeps aggregate history and the original seven-day detail clock.
 
 ## Benchmark baseline and progress repairs
 

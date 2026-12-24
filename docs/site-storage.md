@@ -23,12 +23,16 @@ report contents.
 
 ## Representation
 
-Coverage details use compressed report manifests and shared source-page bases. Each changed page
-stores edits against one base; there are no chains through earlier versions. Numbered source-line
-labels are generated in the viewer so inserting a source line does not duplicate the remaining
-HTML. Garbage collection removes only detail archives and bases no longer referenced by a retained
-seven-day report. The shared viewer loads the selected report and source page on demand.
-Historical detail URLs route through this viewer; expired details show an explanation.
+The retained branch stores gzip coverage manifests and shared source-page bases. Each changed
+page stores edits against one base. The original completion date controls the seven-day cutoff.
+After applying that cutoff, Pages groups the surviving versions by file path. Each path gets a
+zstd file with a shared line dictionary and an ordered list of line numbers for each version.
+Only referenced lines enter the dictionary. The small gzip index records which files exist in
+each report. Historical URLs, line anchors, CSS and image links still resolve in the shared viewer.
+
+The browser verifies each selected file's compressed SHA-256 before decoding and reuses the
+benchmark viewer's pinned zstd WebAssembly module. A coverage-only preview carries its own copy.
+The retained gzip reports remain readable without the deployment conversion.
 
 Benchmarks use [one compact SQLite database per series](benchmark-series-databases.md) and
 a shared renderer. Deployment reads the current verified archive and exports typed comparison
@@ -97,6 +101,21 @@ Dropping that report or rounding its numeric observations would change the histo
 The next reduction should target redundant _representation_ while preserving lossless recovery.
 No report, measurement, coverage aggregate or retained source detail was deleted by this review.
 
+## 2026-12-24 coverage replay
+
+After [benchmark projection](benchmark-series-databases.md#qualification-and-limits), the
+[retained snapshot](https://github.com/mboworks/xff/tree/cb3efb1675aaee788b87b1041a01b652ce1d451f/coverage)
+had 117 active coverage archives. The per-file projection reduced the coverage section from
+92,793,366 to 15,037,673 bytes and the whole deployed site from 154,582,781 to 76,827,088 bytes.
+The 723 zstd files totaled 5,912,434 bytes. The largest transfer was 597,813 bytes. Level 12
+captured most of the savings measured at level 16 on the trial representation.
+
+For all 84,591 file versions, the reconstructed contents, source-line numbering flag, MIME type
+and report membership matched the gzip originals. All summaries and the 1,712 expired or
+unavailable detail records remained unchanged. Chromium opened the main index, the function
+index and both large source pages with line anchors. These sizes describe the deployment copy.
+The retained tree and historical Git objects are unaffected.
+
 ## Priorities after the 200 MB review
 
 - Completed: replace packed benchmark summary/table HTML with a shared renderer and generate chart
@@ -105,7 +124,7 @@ No report, measurement, coverage aggregate or retained source detail was deleted
 - Evaluate column-oriented benchmark observations and shared invocation/tool dictionaries. Keep
   original observations and provenance recoverable; never evict release or merged-PR data to
   meet a size target.
-- Measure whether coverage file data can replace remaining presentation markup in detail deltas.
+- [Completed the coverage comparison](#2026-12-24-coverage-replay) across all active reports.
 - Consolidate duplicate historical release documentation and old renderer assets only after
   checking all retained links.
 - Report deployment bytes separately from the Git object database and Actions artifact/cache
