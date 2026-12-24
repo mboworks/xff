@@ -6360,8 +6360,27 @@ RunResult RunFindCore(
       pending_matches.reserve(std::min(match_batch_size, std::max(16UZ, 2 * pending_matches.capacity())));
     }
   };
-  const absl::Status status = Walk(
-      walk_fs, roots, options,
+  // Keep the shared matcher inside both callbacks. A separate call adds work
+  // to every selected entry on walks that still need discovery filters.
+  const auto visit_listing = [&] [[gnu::always_inline]] (const Visit& visit) {
+    if (path_listing->Matches(visit, uniform_fold_name_case)) {
+      if (path_listing->terminator == '\0') {
+        // Walk borrows the entire string, including a readable trailing NUL.
+        emit(std::string_view(visit.path.data(), visit.path.size() + 1));
+      } else {
+        action_records.EmitRecord(visit.path, path_listing->terminator, emit);
+      }
+      any_match = true;
+    }
+    return WalkAction::kContinue;
+  };
+  // Without discovery or pruning filters, select the listing visitor once
+  // for the walk. Filtered entries use the same listing logic after selection.
+  const auto walk = [&](Visitor general, WalkErrorFn report) {
+    const Visitor visitor = options.read_only_listing && !discovery_filters ? Visitor(visit_listing) : general;
+    return Walk(walk_fs, roots, options, visitor, report, mount_container);
+  };
+  const absl::Status status = walk(
       // NOLINTNEXTLINE(readability-function-cognitive-complexity): cohesive dispatch
       [&](const Visit& visit) {
         const auto rg_included = [&] { return command.rg && rg_glob_decision(visit) == ignore::Decision::kInclude; };
@@ -6441,16 +6460,7 @@ RunResult RunFindCore(
           return WalkAction::kContinue;
         }
         if (path_listing) {
-          if (path_listing->Matches(visit, uniform_fold_name_case)) {
-            if (path_listing->terminator == '\0') {
-              // Walk borrows the entire string, including a readable trailing NUL.
-              emit(std::string_view(visit.path.data(), visit.path.size() + 1));
-            } else {
-              action_records.EmitRecord(visit.path, path_listing->terminator, emit);
-            }
-            any_match = true;
-          }
-          return WalkAction::kContinue;
+          return visit_listing(visit);
         }
         if (parallel_entry) {
           // The last constructed slot is a transit record until its actual text
@@ -6642,8 +6652,7 @@ RunResult RunFindCore(
         flush_matches();  // Earlier content errors/output precede this traversal error.
         ++errors;
         on_error(path, error_status);
-      },
-      mount_container);
+      });
   if (!status.ok()) {
     ++errors;  // Fatal traversal error (none today; per-path errors handled above).
   }
