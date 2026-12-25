@@ -79,11 +79,10 @@ can use the same evidence with a confirmation run; no performance block is enabl
 
 ## PR previews and the performance overview
 
-The benchmark page defaults to merged history. Its **Source** selector also offers the latest
-available preview for each open PR's current head; **Platform** selects Linux or macOS. Previews
-are labeled explicitly and do not become merged measurements. A new push removes an older head
-from selection on the next publication. Closing or merging a PR also removes its preview from
-selection on that refresh; the original observations remain archived at their immutable URL.
+The benchmark page defaults to merged history. Choose a PR preview under **Source** and Linux
+or macOS under **Platform**. The publisher selects the latest available preview for each open
+PR's current head. The database can also retain previously indexed previews after a new push,
+closure or merge. These have their own report IDs and stay separate from merged measurements.
 
 The trusted publisher starts watching when PR CI starts. Once the combined Linux/macOS comparison
 job passes, it publishes both existing JSON results without waiting for unrelated tests. It does not
@@ -620,6 +619,13 @@ reports check their saved revision executable. The proof is bound to the measure
 data and retains a verification timestamp and artifact reference. Publication metadata can be
 added without invalidating this check. Verification describes binary identity, not a guarantee
 of compiler behavior or timing stability, and remains historical evidence after artifact expiry.
+
+For PR previews, CI checks the executable against the report for the tested merge commit.
+The publisher adds the merge base from GitHub afterwards. It excludes that field from the
+proof check only when the retained original artifact matches its SHA-256, agrees with the
+published report and contains no `base` field. A base recorded by CI remains part of the
+measurement. The same check can restore the label on an indexed preview after its PR closes
+without changing its measurements or adding a new selection.
 
 Historical reports can acquire a separate `binary-verification.json` without changing raw data:
 

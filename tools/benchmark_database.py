@@ -453,7 +453,9 @@ class Builder:
                 or value.get("source", {}).get("head_sha")
             )
             self.legacy_raw.append((path.parent.relative_to(root).as_posix() + "/", series, commit))
-            self.document(series, label, root, path)
+            document = self.document(series, label, root, path)
+            if value.get('kind') == 'pr-preview' and value.get('binary_verification'):
+                self.refresh_preview_evidence(series, document, path, value)
             archived += 1
         for db in self.connections.values():
             db.commit()
@@ -461,6 +463,26 @@ class Builder:
             f"Imported {len(catalog)} selections and {archived} retained raw reports in {time.monotonic()-started:.1f}s",
             flush=True,
         )
+
+    def refresh_preview_evidence(self, series, document, path, record):
+        """Closed or superseded PRs can still have an indexed report outside the current selection."""
+        db = self.connections[series]
+        pending = db.execute("""
+            SELECT b.report_id, b.sha256 FROM report_document d
+            JOIN report r ON r.id=d.report_id JOIN binary b ON b.report_id=r.id
+            WHERE d.document=? AND r.source=? AND r.revision=? AND b.position=0 AND b.state='Not verified'
+        """, (document, f"pr-{record.get('pull_number')}", record.get('head'))).fetchall()
+        if not pending:
+            return
+        proof = landscape.binary_evidence(path, record)
+        for report, sha in pending:
+            if proof['state'] == 'Verified against Retention' and proof['sha256'] == sha:
+                db.execute("""
+                    UPDATE binary SET state=:state, reason=:reason,
+                        retention_reference=:retention_reference, verified_at=:verified_at
+                    WHERE report_id=:report AND position=0
+                """, dict(proof, report=report))
+                self.changed.add(series)
 
     def enrich_evidence(self):
         for path, series, commit in self.legacy_raw:

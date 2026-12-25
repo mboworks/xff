@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check landscape coordinates and comparison semantics without a browser dependency."""
 
+import copy
 import itertools
 import hashlib
 import io
@@ -48,6 +49,59 @@ def preview_report():
 
 
 class BenchmarkLandscapeTest(unittest.TestCase):
+    def test_preview_preserves_the_proof_for_the_original_measurement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            data = preview_report()
+            binary = b'original executable'
+            data['tools']['xff'] = {'sha256': hashlib.sha256(binary).hexdigest()}
+            original = dict(head='c' * 40, tool_comparisons=data)
+            original['binary_verification'] = landscape.benchmark_provenance.verify_retention(
+                original, io.BytesIO(binary), 'CI preview build')
+            raw = json.dumps(original).encode()
+            source = dict(id=42, run_attempt=1, head_sha='b' * 40, head_branch='feature', event='pull_request',
+                          created_at='2026-10-03T00:00:00Z', repository={'id': 1}, head_repository={'id': 2})
+            pull = dict(number=9, state='open', head=dict(sha='b' * 40, repo={'id': 2}), base=dict(repo={'id': 1}))
+            merge = dict(sha=original['head'], parents=[{'sha': 'a' * 40}, {'sha': 'b' * 40}],
+                         committer={'date': source['created_at']})
+            folder = landscape.benchmark_preview.retain(root, raw, source, pull, merge, 'linux', source['created_at'])
+            path = folder / 'report.json'
+            record = json.loads(path.read_bytes())
+            self.assertEqual(landscape.binary_evidence(path, record), landscape.benchmark_provenance.describe(original))
+            self.assertEqual(record['base'], 'a' * 40)
+            self.assertEqual((folder / 'artifact.json').read_bytes(), raw)
+
+            for name, change in (
+                    ('workflow', lambda r: r['source'].update(head_sha='d' * 40)),
+                    ('event', lambda r: r['source'].update(event='push')),
+                    ('merge', lambda r: r.update(head='d' * 40)),
+                    ('base', lambda r: r.update(base='invalid')),
+                    ('digest', lambda r: r.update(artifact_sha256='0' * 64)),
+                    ('timing', lambda r: r['tool_comparisons']['tasks'][0]['participants']['xff']['samples'][0].update(
+                        elapsed_seconds=2)),
+                    ('proof', lambda r: r['binary_verification'].update(retention_reference='another archive')),
+                    ('kind', lambda r: r.update(kind='other'))):
+                with self.subTest(name=name):
+                    changed = copy.deepcopy(record)
+                    change(changed)
+                    self.assertEqual(landscape.binary_evidence(path, changed)['state'], 'Not verified')
+
+            # A base in the artifact itself cannot be discarded to make a proof match.
+            with_base = json.dumps(dict(original, base='a' * 40)).encode()
+            (folder / 'artifact.json').write_bytes(with_base)
+            changed = dict(record, artifact_sha256=hashlib.sha256(with_base).hexdigest())
+            self.assertEqual(landscape.binary_evidence(path, changed)['state'], 'Not verified')
+            measured = dict(head=original['head'], base=record['base'], tool_comparisons=data)
+            measured['binary_verification'] = landscape.benchmark_provenance.verify_retention(
+                measured, io.BytesIO(binary), 'CI build with measured base')
+            raw = json.dumps(measured).encode()
+            (folder / 'artifact.json').write_bytes(raw)
+            signed = dict(record, **measured, artifact_sha256=hashlib.sha256(raw).hexdigest())
+            self.assertEqual(landscape.binary_evidence(path, signed)['state'], 'Verified against Retention')
+            self.assertEqual(landscape.binary_evidence(path, dict(signed, base='d' * 40))['state'], 'Not verified')
+            (folder / 'artifact.json').unlink()
+            self.assertEqual(landscape.binary_evidence(path, record)['state'], 'Not verified')
+
     def test_binary_evidence_enriches_catalog_and_sidecars_preserve_raw_reports(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
