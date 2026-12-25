@@ -80,7 +80,9 @@ provenance, not a sorting key.
 
 ## Individual run retention and aggregation
 
-Each published report is retained under `coverage/runs/RUN_ID/ATTEMPT/`, including its summary JSON and original source-run metadata. Detailed LCOV source pages
+Each published report is retained under `coverage/runs/RUN_ID/ATTEMPT/`, including its summary JSON
+and original source-run metadata. **All reports** returns to the coverage overview from both
+the latest report and its archived copies. Detailed LCOV source pages
 are retained for seven days in compressed shared storage; aggregate history does not expire. The coverage overview links a
 pre-merge and post-merge results index, with at most one result per phase per PR and one per release.
 Repeated runs and attempts are not listed. The per-PR/main/release URLs continue to show their latest report; replacing

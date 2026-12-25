@@ -7,6 +7,7 @@ import argparse
 import gzip
 import json
 from pathlib import Path
+import re
 import zlib
 
 
@@ -153,6 +154,14 @@ def compact_summaries(root):
         page.write_text(text)
         if page.with_name('coverage-meta.json').exists():
             compact_page(page, root.parent, 'coverage-summary.json.gz')
+
+    # A run copies its summary from main/, pr/NUMBER/ or tag/VERSION/. Rebase the
+    # overview link after packing so existing archives get the same fix as new ones.
+    for page in (root / 'runs').glob('*/*/page.html.gz'):
+        original = gzip.decompress(page.read_bytes())
+        updated = re.sub(rb'<a href="(?:\.\./)+">All reports</a>', b'<a href="../../../">All reports</a>', original)
+        if updated != original:
+            page.write_bytes(gzip.compress(updated, mtime=0))
 
 
 def main():
