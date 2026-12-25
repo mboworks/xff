@@ -8,10 +8,38 @@ from pathlib import Path
 import tempfile
 import unittest
 
+import coverage_index
+from coverage_index_test_support import summary
 import site_storage as storage
 
 
 class SiteStorageTest(unittest.TestCase):
+    def test_archived_coverage_returns_to_overview_from_fresh_and_packed_reports(self):
+        for target, overview in (('main', '../'), ('pr/42', '../../'), ('tag/1.0.0', '../../')):
+            with self.subTest(target=target), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / 'coverage'
+                live = root / target
+                fresh = root / 'runs/100/1'
+                retained = root / 'runs/100/2'
+                html = coverage_index.render_report(summary(95.0), target)
+                for report in (live, fresh, retained):
+                    report.mkdir(parents=True)
+                    (report / 'coverage-meta.json').write_text('{}')
+                    (report / 'index.html').write_text(html)
+                # Pack the retained copy before it participates in a full archive publication.
+                storage.compact_summaries(retained)
+                storage.compact_summaries(root)
+                current = gzip.decompress((live / 'page.html.gz').read_bytes()).decode()
+                original = f'<a href="{overview}">All reports</a>'
+                self.assertIn(original, current)
+                expected = current.replace(original, '<a href="../../../">All reports</a>')
+                for report in (fresh, retained):
+                    archived = gzip.decompress((report / 'page.html.gz').read_bytes()).decode()
+                    self.assertEqual(archived, expected)
+                before = {p: p.read_bytes() for p in root.rglob('*') if p.is_file()}
+                storage.compact_summaries(root)
+                self.assertEqual(before, {p: p.read_bytes() for p in root.rglob('*') if p.is_file()})
+
     def test_unchanged_expanded_measurements_reuse_exact_compressed_bytes(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'report.json'
