@@ -942,6 +942,7 @@ test_suite(
     tests = [
         ":align_markdown_tables_test",
         ":bazel_cache_test",
+        ":benchmark_allocator_test",
         ":benchmark_backfill_test",
         ":benchmark_campaign_test",
         ":benchmark_compare_test",
@@ -973,6 +974,7 @@ test_suite(
         ":benchmark_preview_test",
         ":benchmark_provenance_test",
         ":benchmark_reconcile_ci_test",
+        ":benchmark_recovery_test",
         ":benchmark_regex_test",
         ":benchmark_release_pair_test",
         ":benchmark_release_test",
