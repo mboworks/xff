@@ -389,6 +389,7 @@ class BenchmarkCampaignTest(unittest.TestCase):
             prefix = 'window.XffBenchmarkHistory(document.getElementById("benchmark-explorer"),'
             catalog = json.loads(text.split(prefix)[1].split(');</script>')[0])
             self.assertEqual({item['commit'] for item in catalog}, {HEAD})
+            self.assertEqual({item['binary']['state'] for item in catalog}, {'Consistent'})
             self.assertTrue(all(item['date'] == '2026-09-01T12:00:00Z' for item in catalog))
             self.assertEqual({item['platform'].split(' / ')[0] for item in catalog}, {'linux', 'macos'})
             for path in site.glob('backfills/*/*/*/*/index.html'):

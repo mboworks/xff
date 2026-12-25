@@ -62,6 +62,54 @@ class BenchmarkProvenanceTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.proof(record)
 
+    def published_backfill(self):
+        record = self.record()
+        record.update(kind='backfill', purpose='ci-replacement', revision={'sha': record['head']})
+        # The collector checks the executable before the publisher attaches the workflow run.
+        record['binary_verification'] = self.proof(record)
+        collection = dict(id=42, run_attempt=1, head_sha='b' * 40)
+        source = dict(collection, run_attempt=2, head_branch='main', event='workflow_dispatch')
+        return dict(record, source=source, collection=collection, campaign='d' * 64)
+
+    def test_publishing_a_replay_keeps_the_measured_revision_and_original_proof(self):
+        record = self.published_backfill()
+        for attempt in (1, 2):
+            with self.subTest(attempt=attempt):
+                record['source']['run_attempt'] = attempt
+                self.assertEqual(provenance.describe(record)['state'], 'Verified against Retention')
+        del record['binary_verification']
+        self.assertEqual(provenance.describe(record)['state'], 'Consistent')
+
+    def test_only_complete_ci_backfills_can_use_a_different_driver_commit(self):
+        record = self.published_backfill()
+        self.assertEqual(provenance.describe(dict(record, purpose='local-addition'))['state'], 'Not verified')
+        self.assertEqual(provenance.describe(dict(record, campaign='invalid'))['state'], 'Not verified')
+        for key, change in (
+                ('collection', dict(id=41)),
+                ('collection', dict(head_sha=record['head'])),
+                ('collection', dict(run_attempt=0)),
+                ('collection', dict(run_attempt=3)),
+                ('collection', dict(run_attempt=True)),
+                ('source', dict(id=41)),
+                ('source', dict(head_sha=record['head'])),
+                ('source', dict(head_branch='feature')),
+                ('source', dict(event='push')),
+                ('build', dict(revision=record['source']['head_sha'])),
+                ('revision', dict(sha=record['source']['head_sha'])),
+                ('binary_verification', dict(measurement_identity='0' * 64))):
+            with self.subTest(key=key, change=change):
+                changed = copy.deepcopy(record)
+                changed[key].update(change)
+                checked = provenance.describe(changed)
+                self.assertEqual(checked['state'], 'Not verified')
+                if key in ('source', 'collection'):
+                    self.assertIn('Backfill collection', checked['reason'])
+        for key in ('source', 'campaign', 'collection', 'head', 'revision', 'build'):
+            with self.subTest(missing=key):
+                changed = copy.deepcopy(record)
+                del changed[key]
+                self.assertEqual(provenance.describe(changed)['state'], 'Not verified')
+
     def test_unchanged_head_samples_corroborate_but_base_is_a_different_executable(self):
         record = self.record(False)
         sha = record['tool_comparisons']['tools']['xff']['sha256']
@@ -126,3 +174,7 @@ class BenchmarkProvenanceTest(unittest.TestCase):
             self.assertEqual(path.read_bytes(), original)
             self.assertFalse((root / 'benchmark-head').exists())
             self.assertFalse((root.parent / 'unwanted').exists())
+
+
+if __name__ == '__main__':
+    unittest.main()

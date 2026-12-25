@@ -1038,6 +1038,7 @@ py_library(
     deps = [
         ":benchmark_backfill_lib",
         ":benchmark_compare_lib",
+        ":benchmark_provenance_lib",
         ":benchmark_records_lib",
         ":benchmark_recovery_platforms_lib",
         ":benchmark_release_pair_lib",
@@ -1050,6 +1051,7 @@ py_binary(
     deps = [
         ":benchmark_backfill_lib",
         ":benchmark_compare_lib",
+        ":benchmark_provenance_lib",
         ":benchmark_records_lib",
         ":benchmark_recovery_platforms_lib",
         ":benchmark_release_pair_lib",

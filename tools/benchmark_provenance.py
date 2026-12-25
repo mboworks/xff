@@ -18,11 +18,47 @@ def valid_hash(value):
     return isinstance(value, str) and re.fullmatch('[0-9a-f]{64}', value) is not None
 
 
+def valid_commit(value):
+    return isinstance(value, str) and re.fullmatch('[0-9a-f]{40}', value) is not None
+
+
 def measurement_identity(record):
     """Bind evidence to measured data; publication may add workflow metadata."""
     value = {key: record[key] for key in ('head', 'base', 'samples', 'tool_comparisons', 'build') if key in record}
     value['head'] = record.get('head') or record.get('source', {}).get('head_sha')
     return hashlib.sha256(json.dumps(value, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def matches_backfill_source(source, collection):
+    """A retry may reuse successful jobs from earlier attempts of the same dispatch."""
+    if not isinstance(source, dict) or not isinstance(collection, dict):
+        return False
+    if source.get('event') != 'workflow_dispatch' or source.get('head_branch') != 'main':
+        return False
+    run, job_run = source.get('id'), collection.get('id')
+    attempt, job_attempt = source.get('run_attempt'), collection.get('run_attempt')
+    if not all(type(value) is int for value in (run, job_run, attempt, job_attempt)):
+        return False
+    driver = source.get('head_sha')
+    return (run > 0 and job_run == run and 1 <= job_attempt <= attempt
+            and valid_commit(driver) and collection.get('head_sha') == driver)
+
+
+def workflow_error(record, head):
+    source = record.get('source', {})
+    # The collector verifies the executable before publication adds the campaign metadata.
+    # A replay runs the driver on main and builds the historical commit selected by the plan.
+    if benchmark_records.is_backfill(record) and record.keys() & {'campaign', 'collection', 'source'}:
+        if (not valid_hash(record.get('campaign')) or not valid_commit(record.get('head'))
+                or record.get('revision', {}).get('sha') != head or record.get('build', {}).get('revision') != head):
+            return 'Missing or invalid backfill campaign or measured revision.'
+        if not matches_backfill_source(source, record.get('collection')):
+            return 'Backfill collection does not match the workflow run, attempt or driver commit.'
+        return None
+    expected = record.get('branch_head') if benchmark_records.is_preview(record) else head
+    if expected and source.get('head_sha') and source['head_sha'] != expected:
+        return 'Workflow provenance does not match the recorded revision.'
+    return None
 
 
 def describe(record, retention=None):
@@ -61,10 +97,8 @@ def describe(record, retention=None):
         if revision is not None and revision != head:
             result['reason'] = f'The {label} revision does not match the measured commit.'
             return result
-    source = record.get('source', {})
-    expected = record.get('branch_head') if benchmark_records.is_preview(record) else head
-    if expected and source.get('head_sha') and source['head_sha'] != expected:
-        result['reason'] = 'Workflow provenance does not match the recorded revision.'
+    if reason := workflow_error(record, head):
+        result['reason'] = reason
         return result
     if build.get('source', {}).get('clean') is False:
         result['reason'] = 'The build recorded changed source files.'

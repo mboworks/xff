@@ -337,8 +337,9 @@ under `campaign-42566817872/`. The next dispatch is recorded in
 - The coalescing publisher and six-hour scheduled reconciliation can publish retained reports.
   They do not automatically measure every missing merge. A durable retry queue, pending/failed
   viewer entries and automatic completeness enforcement remain proposed work.
-- Historical entries conservatively show Not verified when workflow-driver provenance differs
-  from the measured source. Do not retrofit unsupported binary verification.
+- At this snapshot, historical entries showed Not verified when the workflow driver and
+  measured source differed. See [backfill publication](benchmark-backfill.md#publication)
+  for how the publisher now checks each commit against its own evidence.
 - The 130-revision `extended-production-v1` qualification and the
   [dense follow-up](benchmark-dense-history-20261115.md) use separate measurement contracts.
   The viewer combines compatible workload grids without substituting one suite for the other.
