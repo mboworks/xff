@@ -106,3 +106,7 @@ class AllocatorTest(unittest.TestCase):
                 self.assertEqual(meta['contract']['revision'], 'a' * 40)
             with self.assertRaisesRegex(ValueError, 'incomplete allocator grid'):
                 report.read(args.output / 'allocator.sqlite')
+
+
+if __name__ == '__main__':
+    unittest.main()
