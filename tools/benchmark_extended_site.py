@@ -111,7 +111,10 @@ def publish(root, repository='mboworks/xff', *, database_orders=None):
         series_id = records.identity(description)
         wrapper = records.view_report(record, view)
         groups.setdefault(series_id, []).append((path, record, view, description, wrapper))
-    for series_id, group in groups.items():
+    count = len(selected)
+    del selected
+    for series_id in tuple(groups):
+        group = groups.pop(series_id)
         order = landscape.common_task_order([matrix.relative_results(wrapper['tool_comparisons']) for *_, wrapper in group])
         windows = benchmark_normalization.reference_windows([(record['identity'], wrapper) for _, record, _, _, wrapper in group])
         for path, record, view, description, wrapper in group:
@@ -196,7 +199,7 @@ def publish(root, repository='mboworks/xff', *, database_orders=None):
     if database_orders is None:
         landscape.publish_history(root, catalog)
     benchmark_datasets.publish(root, render_page=database_orders is None)
-    return len(selected)
+    return count
 
 
 def main():

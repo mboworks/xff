@@ -547,6 +547,28 @@ def binary_evidence(path, record):
     return benchmark_provenance.describe(record)
 
 
+def timing_record(record):
+    """Keep only the per-sample values used for reference windows and task order.
+
+    The publisher has already verified the full record. Preserve the contract,
+    the participant commands and every elapsed time in order, so selection and
+    arithmetic still run through the normal matrix functions.
+    """
+    report = record.get('tool_comparisons')
+    if not report:
+        return record
+    tasks = []
+    for task in report['tasks']:
+        participants = {}
+        for name, entry in task['participants'].items():
+            times = [{'elapsed_seconds': row['elapsed_seconds']} for row in entry['samples']]
+            participants[name] = dict(entry, samples=times)
+        tasks.append(dict(task, participants=participants))
+    result = dict(record, tool_comparisons=dict(report, tasks=tasks))
+    result.pop('samples', None)
+    return result
+
+
 def render(report, javascript, normalization=None, task_order=None):
     plots = figures(report, normalization, task_order)
     groups = allocation_groups(report)
@@ -624,8 +646,17 @@ def publish(root, javascript, previews=(), incremental=False, repository='mbowor
                if incremental else [])
     links_path = root / 'version-links.json'
     version_links = json.loads(links_path.read_text()) if links_path.exists() else {}
-    records = [(path, benchmark_records.read(path)) for path in benchmark_records.paths(root)]
-    preview_records = [(path, benchmark_records.read(path)) for path in previews]
+    proofs = {}
+
+    def read(path):
+        record = benchmark_records.read(path)
+        if database_orders is None:
+            return record
+        proofs[path] = binary_evidence(path, record)
+        return timing_record(record)
+
+    records = [(path, read(path)) for path in benchmark_records.paths(root)]
+    preview_records = [(path, read(path)) for path in previews]
     windows = benchmark_normalization.reference_windows([(path.relative_to(root).as_posix(), record)
                                                         for path, record in [*records, *preview_records]])
     task_orders = history_task_orders([(path.relative_to(root).as_posix(), record)
@@ -679,7 +710,7 @@ def publish(root, javascript, previews=(), incremental=False, repository='mbowor
                                 source=f'pr-{number}' if preview else 'merged',
                                 source_label=f'PR #{number} preview' if preview else 'Merged history',
                                 links=links,
-                                binary=binary_evidence(path, record),
+                                binary=proofs[path] if database_orders is not None else binary_evidence(path, record),
                                 date=benchmark_records.reference_time(record),
                                 measurement_date=record.get('completed_at'),
                                 backfill=benchmark_records.is_backfill(record),

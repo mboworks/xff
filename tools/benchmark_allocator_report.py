@@ -162,7 +162,7 @@ def render(paths, output, renderer):
     for entry in catalog:
         (root / entry['figures']).write_text(database.encoded(dict(task_order=order)))
     (root / 'catalog.json').write_text(database.encoded(catalog))
-    database.publish(root, renderer, verification_report=output / 'verification.json')
+    database.publish(root, renderer, preview_exports=True, verification_report=output / 'verification.json')
     (output / 'summary.json').write_text(json.dumps(summaries, indent=2, allow_nan=False) + '\n')
 
 

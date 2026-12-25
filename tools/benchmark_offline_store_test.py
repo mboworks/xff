@@ -21,6 +21,59 @@ class BenchmarkOfflineStoreTest(unittest.TestCase):
         self.root = Path(self.temporary.name)
         store.initialize(self.root)
 
+    def legacy_collection(self):
+        root = self.root / 'legacy'
+        root.mkdir()
+        report = root / 'report.json'
+        event = root / 'samples.jsonl'
+        raw = b'{"state": "previous"}\n'
+        line = b'{"round": 0, "elapsed_seconds": 0.25}\n'
+        sha = storage.digest(raw)
+        with closing(sqlite3.connect(root / store.NAME)) as db, db:
+            db.executescript("""
+                CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT) WITHOUT ROWID;
+                INSERT INTO metadata VALUES('offline-benchmark-v1','1');
+                CREATE TABLE documents(id TEXT PRIMARY KEY,original_bytes INTEGER,payload BLOB) WITHOUT ROWID;
+                CREATE TABLE files(path TEXT PRIMARY KEY,document TEXT) WITHOUT ROWID;
+                CREATE TABLE paths(source TEXT,path TEXT,document TEXT,
+                    PRIMARY KEY(source,path,document)) WITHOUT ROWID;
+                CREATE TABLE events(path TEXT,sequence INTEGER,payload BLOB,
+                    PRIMARY KEY(path,sequence)) WITHOUT ROWID;
+            """)
+            db.execute('INSERT INTO documents VALUES(?,?,?)', (sha, len(raw), storage.compress(raw)))
+            db.execute('INSERT INTO files VALUES(?,?)', (report.name, sha))
+            db.execute("INSERT INTO paths VALUES('offline-collection',?,?)", (report.name, sha))
+            db.execute('INSERT INTO events VALUES(?,0,?)', (event.name, line))
+        return root, report, event, raw, line
+
+    def test_upload_leaves_active_legacy_collection_alone_and_resume_converts_prior_events(self):
+        root, report, event, raw, line = self.legacy_collection()
+        before = storage.checksum(root / store.NAME)
+        store.initialize(root)
+        self.assertEqual(store.read_bytes(report), raw)
+        self.assertEqual(store.read_bytes(event), line)
+        store.package(self.root / 'site', {report.name: store.read_bytes(report)}, 'c' * 20, 'Local / host')
+        self.assertEqual(storage.checksum(root / store.NAME), before)
+        store.append(event, dict(round=1, elapsed_seconds=.5))
+        self.assertEqual(store.read_bytes(report), raw)
+        self.assertEqual(store.read_bytes(event), line + b'{"round": 1, "elapsed_seconds": 0.5}\n')
+        with closing(sqlite3.connect(root / store.NAME)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (storage.ARCHIVE_SCHEMA,))
+            self.assertFalse(db.execute("SELECT 1 FROM sqlite_schema WHERE name LIKE 'previous_%'").fetchone())
+            self.assertEqual(db.execute('SELECT elapsed_seconds FROM sample ORDER BY round').fetchall(),
+                             [(.25,), (.5,)])
+
+    def test_interrupted_legacy_resume_rolls_back_schema_and_new_checkpoint(self):
+        root, report, event, raw, line = self.legacy_collection()
+        with mock.patch.object(store.evidence.Reader, 'read', side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                store.write(report, dict(state='interrupted'))
+        self.assertEqual(store.read_bytes(report), raw)
+        self.assertEqual(store.read_bytes(event), line)
+        with closing(sqlite3.connect(root / store.NAME)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (0,))
+            self.assertFalse(db.execute("SELECT 1 FROM sqlite_schema WHERE name='sample'").fetchone())
+
     def test_interrupted_completion_rolls_back_report_and_status_together(self):
         status = self.root / 'status.json'
         report = self.root / 'reports/head/report.json'
@@ -67,7 +120,7 @@ class BenchmarkOfflineStoreTest(unittest.TestCase):
     def test_failed_document_write_does_not_replace_committed_checkpoint(self):
         path = self.root / 'status.json'
         store.write(path, {'state': 'complete'})
-        with mock.patch.object(store.storage, 'compress', side_effect=ValueError('synthetic interruption')):
+        with mock.patch.object(store.evidence.Writer, 'add', side_effect=ValueError('synthetic interruption')):
             with self.assertRaisesRegex(ValueError, 'interruption'):
                 store.write(path, {'state': 'changed'})
         self.assertEqual(store.read(path), {'state': 'complete'})
@@ -76,7 +129,7 @@ class BenchmarkOfflineStoreTest(unittest.TestCase):
         path = self.root / 'status.json'
         store.write(path, {'state': 'complete'})
         with closing(sqlite3.connect(self.root / store.NAME)) as db, db:
-            db.execute('UPDATE documents SET payload=?', (storage.compress(b'changed'),))
+            db.execute("UPDATE attribute SET value='changed' WHERE field='state'")
         with self.assertRaisesRegex(ValueError, 'checksum'):
             store.read(path)
 

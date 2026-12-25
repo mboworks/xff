@@ -128,16 +128,15 @@ async function database(series) {
   };
   // The file index is immutable for the lifetime of this database. Avoid
   // scanning it once per source document and again for every related file.
-  const viewer = query(db, "PRAGMA user_version")[0].user_version === 2;
-  const files = viewer
-    ? []
-    : query(db, "SELECT path, document FROM files ORDER BY path");
+  const files = series.downloads
+    ? query(db, "SELECT path, document FROM files ORDER BY path")
+    : [];
   const paths = new Map();
   for (const { path, document } of files) {
     if (!paths.has(document)) paths.set(document, []);
     paths.get(document).push(path);
   }
-  const value = { db, metrics, sha: series.sha256, files, paths, viewer };
+  const value = { db, metrics, sha: series.sha256, files, paths };
   databases.set(series.id, value);
   while (databases.size > 2) evict();
   tell({ ...metrics, resident: databases.size });
@@ -145,17 +144,13 @@ async function database(series) {
 }
 
 // Standalone local previews can still export their own original files.
-function readArchiveReport(db, record, files, paths) {
-  const row = query(
+function downloads(db, record, files, paths) {
+  const primary = query(
     db,
-    "SELECT catalog,model,documents FROM reports WHERE id=?",
+    "SELECT document FROM report_document JOIN report ON report.id=report_id WHERE report_hash=? ORDER BY position",
     [record],
-  )[0];
-  if (!row) throw new Error("Report is absent from series database");
-  const model = JSON.parse(row.model),
-    catalog = JSON.parse(row.catalog);
-  const primary = JSON.parse(row.documents),
-    related = [...primary],
+  ).map((r) => r.document);
+  const related = [...primary],
     directories = new Set();
   for (const sha of primary)
     for (const path of paths.get(sha) || [])
@@ -163,29 +158,29 @@ function readArchiveReport(db, record, files, paths) {
   for (const directory of directories)
     for (const file of files)
       if (file.path.startsWith(directory)) related.push(file.document);
-  const documents = [...new Set(related)].map((sha) => ({
+  return [...new Set(related)].map((sha) => ({
     sha,
     paths: paths.get(sha) || [],
     ...query(db, "SELECT original_bytes FROM documents WHERE id=?", [sha])[0],
   }));
-  return { catalog, model, documents };
 }
 
 async function handle({ id, action, series, record, document }) {
   try {
     if (cancelled.has(id)) return;
-    const { db, files, paths, viewer } = await database(series);
+    const { db, files, paths } = await database(series);
     if (cancelled.has(id)) return;
     if (action === "document") {
-      const row = query(
-        db,
-        "SELECT payload,original_bytes FROM documents WHERE id=?",
-        [document],
-      )[0];
-      if (!row)
-        throw new Error("Original document is not retained in this database");
+      if (!series.downloads || !/^[a-f0-9]{64}$/.test(document))
+        throw new Error("Original observation is unavailable");
+      const response = await fetch(
+        new URL("../downloads/" + document + ".zst", self.location.href),
+      );
+      if (!response.ok)
+        throw new Error("Original observation: HTTP " + response.status);
+      const packed = new Uint8Array(await response.arrayBuffer());
       await zstd();
-      const data = decompress(row.payload);
+      const data = decompress(packed);
       const sha = Array.from(
         new Uint8Array(await crypto.subtle.digest("SHA-256", data)),
         (b) => b.toString(16).padStart(2, "0"),
@@ -197,9 +192,13 @@ async function handle({ id, action, series, record, document }) {
     }
     const started = performance.now();
     tell({ series: series.id, stage: "Reading measurements\u2026" });
-    const result = viewer
-      ? readReport((sql, params) => query(db, sql, params), record, series.id)
-      : readArchiveReport(db, record, files, paths);
+    const result = readReport(
+      (sql, params) => query(db, sql, params),
+      record,
+      series.id,
+    );
+    if (series.downloads)
+      result.documents = downloads(db, record, files, paths);
     tell({
       series: series.id,
       stage: "Ready",

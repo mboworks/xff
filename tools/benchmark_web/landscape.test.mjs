@@ -113,7 +113,7 @@ fixture.contract['recipe']=site.suite.DENSE_RECIPE
 paired=fixture.record(origin='ci',comparison='parent')
 records.retain(root,paired,fixture.source())
 site.publish(root)
-database.publish(root,Path(sys.argv[1])/'benchmark_web/dist')
+database.publish(root,Path(sys.argv[1])/'benchmark_web/dist',preview_exports=True)
 fixture.close()
 `,
     tools,
@@ -138,7 +138,7 @@ fixture.close()
         staleManifest = false;
         const stale = structuredClone(manifest);
         stale.series.forEach((series) => {
-          series.file = "data/superseded.sqlite.zst";
+          (series.preview ?? series).file = "data/superseded.sqlite.zst";
         });
         file = JSON.stringify(stale);
       }
@@ -199,6 +199,16 @@ fixture.close()
       first.platform,
     );
     assert.equal(await page.locator("#report-table tbody tr").count(), 8);
+    assert.ok(
+      requests.some(
+        (path) =>
+          path.startsWith("/downloads/") && path.endsWith(".sqlite.zst"),
+      ),
+    );
+    assert.equal(
+      requests.some((path) => path.startsWith("/data/")),
+      false,
+    );
     const fetches = requests.filter((path) =>
       path.endsWith(".sqlite.zst"),
     ).length;

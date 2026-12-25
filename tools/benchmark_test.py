@@ -547,8 +547,8 @@ class BenchmarkTest(unittest.TestCase):
                     checkout.mkdir(parents=True)
                     (checkout / 'benchmarks').mkdir(exist_ok=True)
                     (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
-                        schema=1, format='sqlite-zstd', series=[], catalog=[],
-                        capabilities=dict(offline_sqlite_imports=1))))
+                        schema=3, format='sqlite-zstd', series=[], catalog=[],
+                        capabilities=dict(offline_sqlite_imports=3))))
                 if command[3] == 'commit':
                     pages = Path(command[2]) / 'benchmarks'
                     self.assertTrue(list((pages / 'imports').glob('*/database-manifest.json')))
@@ -578,14 +578,21 @@ class BenchmarkTest(unittest.TestCase):
             def run(command, **kwargs):
                 commands.append(command)
                 if command[3:5] == ['worktree', 'add']:
-                    Path(command[6]).mkdir(parents=True)
+                    pages = Path(command[6]) / 'benchmarks'
+                    pages.mkdir(parents=True)
+                    if previous:
+                        (pages / 'database-manifest.json').write_text(json.dumps(dict(
+                            schema=1, format='sqlite-zstd', series=[], catalog=[],
+                            capabilities=dict(offline_sqlite_imports=1))))
                 return subprocess.CompletedProcess(command, 0, stdout='?? benchmarks/imports/data\n')
 
-            with mock.patch.object(cli.subprocess, 'run', side_effect=run), \
-                    mock.patch('builtins.input', return_value='a'), contextlib.redirect_stdout(io.StringIO()):
-                with self.assertRaisesRegex(ValueError, 'publisher has not enabled offline SQLite imports'):
-                    cli.upload(args)
-            self.assertFalse(any('commit' in command or 'push' in command for command in commands))
+            for previous in (False, True):
+                with self.subTest(previous_sqlite_publisher=previous), \
+                        mock.patch.object(cli.subprocess, 'run', side_effect=run), \
+                        mock.patch('builtins.input', return_value='a'), contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaisesRegex(ValueError, 'publisher has not enabled offline SQLite imports'):
+                        cli.upload(args)
+                    self.assertFalse(any('commit' in cmd or 'push' in cmd for cmd in commands))
 
     def test_upload_requires_confirmation_before_commit_and_push(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -603,8 +610,8 @@ class BenchmarkTest(unittest.TestCase):
                     checkout.mkdir(parents=True)
                     (checkout / 'benchmarks').mkdir(exist_ok=True)
                     (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
-                        schema=1, format='sqlite-zstd', series=[], catalog=[],
-                        capabilities=dict(offline_sqlite_imports=1))))
+                        schema=3, format='sqlite-zstd', series=[], catalog=[],
+                        capabilities=dict(offline_sqlite_imports=3))))
                 return subprocess.CompletedProcess(command, 0, stdout=' M benchmarks/local/data\n')
             with mock.patch.object(cli.subprocess, 'run', side_effect=run) as execute, \
                     mock.patch.object(cli.local, 'retain',
@@ -631,8 +638,8 @@ class BenchmarkTest(unittest.TestCase):
                     checkout.mkdir(parents=True)
                     (checkout / 'benchmarks').mkdir(exist_ok=True)
                     (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
-                        schema=1, format='sqlite-zstd', series=[], catalog=[],
-                        capabilities=dict(offline_sqlite_imports=1))))
+                        schema=3, format='sqlite-zstd', series=[], catalog=[],
+                        capabilities=dict(offline_sqlite_imports=3))))
                 changed = ''
                 if command[:1] == ['git'] and command[3] == 'status':
                     changed = '\n'.join(str(path) for path in Path(command[2]).glob('benchmarks/local/**/*.json'))

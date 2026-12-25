@@ -11,6 +11,7 @@ import sqlite3
 
 import benchmark_database_storage as storage
 import benchmark_provenance
+import benchmark_evidence as evidence
 
 
 class Backup:
@@ -64,14 +65,14 @@ class Backup:
         source, target = self.root / name, self.directory / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
-        expected = storage.digest(source.read_bytes())
-        if expected != storage.digest(target.read_bytes()):
+        expected = storage.checksum(source)
+        if expected != storage.checksum(target):
             raise ValueError('benchmark backup copy differs: ' + name)
         self.copied_files[name] = dict(sha256=expected, bytes=target.stat().st_size)
 
     def working_copy(self, series, destination):
         storage.unpack(self.directory, series, destination)
-        if storage.digest(destination.read_bytes()) != series['sha256']:
+        if storage.checksum(destination) != series['sha256']:
             raise ValueError('benchmark update copy differs from verified backup')
 
     def discard_restored(self, root):
@@ -105,10 +106,11 @@ class Backup:
                 if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
                     raise ValueError('updated benchmark database integrity failure')
                 documents = set()
-                for sha, size, payload in db.execute('SELECT id,original_bytes,payload FROM documents'):
-                    original = storage.decompress(payload, size)
-                    if len(original) != size or storage.digest(original) != sha:
-                        raise ValueError('updated benchmark document checksum changed')
+                if db.execute('PRAGMA foreign_key_check').fetchone():
+                    raise ValueError('updated benchmark database foreign key failure')
+                reader = evidence.Reader(db, storage.decompress)
+                for sha, in db.execute('SELECT id FROM documents'):
+                    reader.read(sha)
                     documents.add(sha)
                 paths = set(db.execute('SELECT source,path,document FROM paths'))
                 files = set(db.execute('SELECT path,document FROM files'))
@@ -124,8 +126,7 @@ class Backup:
                         continue
                     identities = []
                     for sha in (previous, current_files[path]):
-                        row = db.execute('SELECT original_bytes,payload FROM documents WHERE id=?', (sha,)).fetchone()
-                        original = json.loads(storage.decompress(row[1], row[0]))
+                        original = json.loads(reader.read(sha))
                         if original.get('kind') == 'extended-production':
                             measured = {key: value for key, value in original.items()
                                         if key not in ('identity', 'view_verification', 'publication_source')}
@@ -135,10 +136,9 @@ class Backup:
                     if identities[0] != identities[1]:
                         raise ValueError('benchmark update would alter an existing measurement: ' + path)
                 associations.update((path, sha) for _, path, sha in paths)
-                for report, dependencies in db.execute('SELECT id,documents FROM reports'):
-                    if not set(json.loads(dependencies)) <= documents:
-                        raise ValueError('updated benchmark report references missing evidence')
-                    reports.add(report)
+                reports.update(row[0] for row in db.execute('SELECT report_hash FROM report'))
+                if any(sha not in documents for sha, in db.execute('SELECT document FROM report_document')):
+                    raise ValueError('updated benchmark report references missing evidence')
                 if series['id'] in old:
                     previous_documents, previous_paths = self.baselines[series['id']]
                     if not previous_documents <= documents or not previous_paths <= paths:

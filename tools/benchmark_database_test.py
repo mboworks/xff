@@ -21,8 +21,19 @@ import io
 import shutil
 import benchmark_offline_store as offline
 import benchmark_database_update as update
+import benchmark_evidence as evidence
+import benchmark_viewer as viewer
 import benchmark_viewer_coverage as coverage
 from benchmark_extended_test_support import ExtendedFixture
+
+
+def comparisons(db, key):
+    columns = ('dataset', 'task', 'cpus', 'files', 'reference', 'xff_seconds', 'reference_seconds',
+               'xff_over_reference', 'difference_seconds', 'difference_percent', 'main_ratio',
+               'normalized_change_percent')
+    rows = db.execute('SELECT ' + ','.join(columns) + ' FROM comparison '
+                      'WHERE report_id=(SELECT id FROM report WHERE report_hash=?) ORDER BY position', (key,))
+    return [dict(zip(columns, row, strict=True)) for row in rows]
 
 
 class BenchmarkDatabaseTest(unittest.TestCase):
@@ -49,6 +60,105 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         ):
             (self.renderer / name).write_text("synthetic renderer fixture")
 
+    def legacy_series(self, *, corrupt=False):
+        sha = 'a' * 40
+        key, series = 'c' * 64, 'd' * 20
+        entry = dict(platform='synthetic', source='merged', date='2026-01-01', commit=sha, record_id=key,
+                     database=series, local=True)
+        row = dict(dataset='broad', task='files', cpus=1, files=10, reference='find',
+                   xff_seconds=1.0, reference_seconds=2.0, xff_over_reference=.5,
+                   difference_seconds=-1, difference_percent=-50, main_ratio=None,
+                   normalized_change_percent=None)
+        model = dict(rows=[row], counts=[10], cpus=[1], title='synthetic', order={}, normalization={},
+                     allocations={'1': 'one CPU'})
+        path = self.fixture.root / 'legacy.sqlite'
+        name = 'local/series/' + sha + '/report.json'
+        raw = b'{"samples": [{"elapsed_seconds": 0.25, "round": 1}]}\n'
+        identity = storage.digest(raw)
+        with closing(sqlite3.connect(path)) as legacy, legacy:
+            legacy.executescript("""
+                CREATE TABLE documents(id TEXT PRIMARY KEY,original_bytes INTEGER,payload BLOB);
+                CREATE TABLE files(path TEXT PRIMARY KEY,document TEXT);
+                CREATE TABLE paths(source TEXT,path TEXT,document TEXT);
+                CREATE TABLE reports(id TEXT PRIMARY KEY,catalog TEXT,model TEXT,documents TEXT);
+                CREATE TABLE aliases(id TEXT PRIMARY KEY,target TEXT);
+                CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);
+            """)
+            legacy.execute('INSERT INTO documents VALUES(?,?,?)', (
+                identity, len(raw), storage.compress(raw.replace(b'0.25', b'0.50') if corrupt else raw)))
+            legacy.execute('INSERT INTO files VALUES(?,?)', (name, identity))
+            legacy.execute("INSERT INTO paths VALUES('retained-benchmarks',?,?)", (name, identity))
+            legacy.execute('INSERT INTO reports VALUES(?,?,?,?)',
+                           (key, json.dumps(entry), json.dumps(model), json.dumps([identity])))
+            legacy.execute("INSERT INTO aliases VALUES('prior',?)", (key,))
+            legacy.execute("INSERT INTO metadata VALUES('logical-source-paths-v1','1')")
+        root = self.fixture.root / 'legacy'
+        (root / 'data').mkdir(parents=True)
+        packed = storage.compress(path.read_bytes())
+        filename = 'data/' + series + '-' + storage.checksum(path)[:16] + '.sqlite.zst'
+        (root / filename).write_bytes(packed)
+        item = dict(file=filename, id=series, label='Local / synthetic', sha256=storage.checksum(path),
+                    expanded_bytes=path.stat().st_size, compressed_bytes=len(packed),
+                    compressed_sha256=storage.digest(packed), documents=1, reports=1, paths=[name])
+        manifest = dict(schema=1, format='sqlite-zstd', catalog=[entry], aliases={'prior': key}, series=[item])
+        (root / storage.MANIFEST).write_text(json.dumps(manifest))
+        return root, path, name, raw, manifest
+
+    def test_previous_archive_migrates_with_unchanged_viewer_proof_and_rollback(self):
+        root, path, name, raw, old = self.legacy_series()
+        before, after = (self.fixture.root / n for n in ('before.sqlite', 'after.sqlite'))
+        viewer.project(path, before, old['series'][0], old['catalog'])
+        builder = database.Builder(root, self.fixture.root / 'migration')
+        builder.finish()
+        current = storage.read_manifest(root)
+        self.assertEqual(current['schema'], evidence.SCHEMA)
+        self.assertEqual(current['catalog'], old['catalog'])
+        self.assertEqual(current['aliases'], old['aliases'])
+        series = current['series'][0]
+        rollback = self.fixture.root / 'old.sqlite'
+        storage.unpack(root, series['generations'][0], rollback)
+        self.assertEqual(rollback.read_bytes(), path.read_bytes())
+        new = self.fixture.root / 'upgraded.sqlite'
+        storage.unpack(root, series, new)
+        with closing(sqlite3.connect(new)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (evidence.SCHEMA,))
+            self.assertFalse(db.execute("SELECT 1 FROM sqlite_schema WHERE name='reports'").fetchone())
+            self.assertEqual(db.execute('SELECT document,elapsed_seconds FROM observation').fetchall(),
+                             [(storage.digest(raw), .25)])
+            self.assertEqual(db.execute('SELECT document FROM report_document').fetchall(), [(storage.digest(raw),)])
+        viewer.project(new, after, series, current['catalog'])
+        self.assertEqual(before.read_bytes(), after.read_bytes())
+        storage.expand(root)
+        self.assertEqual((root / name).read_bytes(), raw)
+
+    def test_invalid_legacy_document_cannot_change_active_manifest_or_rollback(self):
+        root, _, _, _, previous = self.legacy_series(corrupt=True)
+        original = {p.name: p.read_bytes() for p in root.rglob('*') if p.is_file()}
+        with self.assertRaisesRegex(ValueError, 'checksum changed'):
+            database.Builder(root, self.fixture.root / 'migration')
+        self.assertEqual(storage.read_manifest(root), previous)
+        self.assertEqual({p.name: p.read_bytes() for p in root.rglob('*') if p.is_file()}, original)
+
+    def test_pending_offline_package_created_before_upgrade_is_still_ingested(self):
+        origin, original, name, raw, manifest = self.legacy_series()
+        index = {name: storage.digest(raw)}
+        key = storage.digest(json.dumps(index, sort_keys=True).encode())
+        target = self.fixture.root / 'pending'
+        package = target / 'imports' / key
+        shutil.copytree(origin, package)
+        manifest.update(offline_import=index, catalog=[])
+        (package / storage.MANIFEST).write_text(json.dumps(manifest))
+        old = storage.checksum(original)
+        builder = database.Builder(target, self.fixture.root / 'from-legacy')
+        builder.merge_inputs(target)
+        builder.finish()
+        self.assertEqual(storage.checksum(original), old)
+        current = storage.read_manifest(target)
+        self.assertEqual(current['series'][0]['documents'], 1)
+        self.assertEqual(current['capabilities']['offline_sqlite_imports'], evidence.SCHEMA)
+        storage.expand(target)
+        self.assertEqual((target / name).read_bytes(), raw)
+
     def test_direct_refresh_matches_rendered_models_and_reuses_unchanged_measurements(self):
         first = database.publish(self.root, self.renderer)
         with mock.patch.object(database.landscape, 'figures', side_effect=AssertionError('chart rendered')), \
@@ -68,7 +178,7 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         sql = self.fixture.root / 'incremental.sqlite'
         storage.unpack(self.root, latest['series'][0], sql)
         with closing(sqlite3.connect(sql)) as db:
-            orders = [json.loads(row[0])['order']['revisions'] for row in db.execute('SELECT model FROM reports')]
+            orders = [row[0] for row in db.execute('SELECT order_revisions FROM report')]
         self.assertEqual(orders, [2] * 4)
         with mock.patch.object(database.landscape, 'publish', side_effect=AssertionError('history rebuilt')):
             again = database.publish(self.root, self.renderer, pulls=[])
@@ -117,10 +227,9 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         restored = self.fixture.root / 'offline-merged.sqlite'
         storage.unpack(self.root, latest['series'][0], restored)
         with closing(sqlite3.connect(restored)) as db:
-            row = db.execute('SELECT documents.id,original_bytes,payload FROM files JOIN documents '
-                             'ON document=documents.id WHERE path=?', (name,)).fetchone()
-            self.assertEqual(row[0], storage.digest(original))
-            self.assertEqual(storage.decompress(row[2], row[1]), original)
+            sha, = db.execute('SELECT document FROM files WHERE path=?', (name,)).fetchone()
+            self.assertEqual(sha, storage.digest(original))
+            self.assertEqual(evidence.Reader(db, storage.decompress).read(sha), original)
         offline.package(self.root, {name: original}, series, label)
         site.publish(self.root)
         repeated = database.publish(self.root, self.renderer)
@@ -199,6 +308,21 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'transport checksum'):
             storage.unpack(self.root, invalid, self.fixture.root / 'should-not-open.sqlite')
 
+    def test_corrupt_stream_cannot_replace_an_existing_working_copy(self):
+        original = b'measurement' * 200
+        packed = storage.compress(original)
+        target = self.fixture.root / 'working-copy.sqlite'
+        target.write_bytes(b'preserve this')
+        source = self.fixture.root / 'source.zst'
+        for invalid in (packed[:-1], packed + packed):
+            with self.subTest(compressed_bytes=len(invalid)):
+                source.write_bytes(invalid)
+                item = dict(file=source.name, sha256=storage.digest(original), expanded_bytes=len(original),
+                            compressed_bytes=len(invalid), compressed_sha256=storage.digest(invalid))
+                with self.assertRaisesRegex(ValueError, 'benchmark database'):
+                    storage.unpack(self.fixture.root, item, target)
+                self.assertEqual(target.read_bytes(), b'preserve this')
+
     def test_released_scratch_inputs_restore_after_failure_and_new_inputs_are_preserved(self):
         database.publish(self.root, self.renderer)
         storage.expand(self.root)
@@ -259,20 +383,16 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         destination = self.fixture.root / "read.sqlite"
         storage.unpack(self.root, manifest["series"][0], destination)
         with closing(sqlite3.connect(destination)) as db:
-            documents = [json.loads(row[0]) for row in db.execute("SELECT documents FROM reports")]
-            canonical = storage.digest(
-                storage.decompress(
-                    db.execute("SELECT payload FROM documents WHERE id=?", (documents[0][0],)).fetchone()[0]
-                )
-            )
-            self.assertEqual(documents, [[canonical], [canonical]])
+            documents = db.execute('SELECT document FROM report_document ORDER BY report_id,position').fetchall()
+            canonical = storage.digest(evidence.Reader(db, storage.decompress).read(documents[0][0]))
+            self.assertEqual(documents, [(canonical,), (canonical,)])
             self.assertEqual(
                 db.execute("SELECT count(*) FROM documents WHERE id=?", (canonical,)).fetchone(), (1,)
             )
-            models = [json.loads(row[0]) for row in db.execute("SELECT model FROM reports")]
-        self.assertEqual({len(model["rows"]) for model in models}, {len(self.fixture.cases)})
-        self.assertEqual({row["files"] for model in models for row in model["rows"]}, {3, 6})
-        self.assertEqual({row["xff_over_reference"] for model in models for row in model["rows"]}, {0.5, 2})
+            models = [comparisons(db, key) for key, in db.execute('SELECT report_hash FROM report')]
+        self.assertEqual({len(rows) for rows in models}, {len(self.fixture.cases)})
+        self.assertEqual({row["files"] for rows in models for row in rows}, {3, 6})
+        self.assertEqual({row["xff_over_reference"] for rows in models for row in rows}, {0.5, 2})
 
     def test_repeated_import_is_stable_and_next_generation_keeps_only_one_previous(self):
         first = database.publish(self.root, self.renderer)
@@ -304,8 +424,7 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         with closing(sqlite3.connect(before)) as db:
             documents = db.execute("SELECT * FROM documents ORDER BY id").fetchall()
             models = {
-                key: json.loads(model)["rows"]
-                for key, model in db.execute("SELECT id,model FROM reports")
+                key: comparisons(db, key) for key, in db.execute('SELECT report_hash FROM report')
             }
         storage.expand(self.root)
         revision = self.fixture.revisions[1]
@@ -332,7 +451,7 @@ class BenchmarkDatabaseTest(unittest.TestCase):
                 )
             for key, rows in models.items():
                 self.assertEqual(
-                    json.loads(db.execute("SELECT model FROM reports WHERE id=?", (key,)).fetchone()[0])["rows"],
+                    comparisons(db, key),
                     rows,
                 )
         self.assertEqual(latest["series"][0]["generations"][0]["sha256"], first["series"][0]["sha256"])
@@ -366,12 +485,9 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         destination = self.fixture.root / "task-order.sqlite"
         storage.unpack(self.root, first["series"][0], destination)
         with closing(sqlite3.connect(destination)) as db:
-            matching = [
-                json.loads(model)["order"]
-                for catalog, model in db.execute("SELECT catalog,model FROM reports")
-                if json.loads(catalog)["commit"] == entry["commit"]
-                and json.loads(catalog)["platform"] == entry["platform"]
-            ]
+            series = viewer.Series(db, existing=True)
+            matching = [series.order(row) for row, in db.execute(
+                'SELECT id FROM report WHERE revision=? AND platform=?', (entry['commit'], entry['platform']))]
         self.assertEqual(matching, [expected])
         second = database.publish(self.root, self.renderer)
         self.assertEqual(
@@ -401,7 +517,11 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         extended.write_text(json.dumps(wrapper))
         extra = dict(entry, extended=True, platform="CI / linux / extended",
                      report=extended.parent.relative_to(root).as_posix() + "/")
-        catalog = database.history.publish(root, [entry], [(extra, extended, wrapper, {})])
+        components = [(extra, extended, wrapper, {})]
+        catalog = database.history.publish(root, [entry], components)
+        # The database publisher releases sample details early. Identities and
+        # binary proofs must still describe the complete source wrappers.
+        self.assertEqual(database.history.publish(root, [entry], components, database_orders={}), catalog)
         (root / "catalog.json").write_text(json.dumps(catalog))
         latest = database.publish(root, self.renderer)
         self.assertEqual(len(latest["catalog"]), 1)
@@ -411,15 +531,14 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         destination = self.fixture.root / "combined-update.sqlite"
         storage.unpack(root, latest["series"][0], destination)
         with closing(sqlite3.connect(destination)) as db:
-            rows = json.loads(db.execute("SELECT model FROM reports WHERE id=?", (new_id,)).fetchone()[0])["rows"]
+            rows = comparisons(db, new_id)
             core_rows = [
                 {key: value for key, value in row.items() if key != "workload"}
                 for row in rows if not row["task"].startswith("extended / ")
             ]
             self.assertEqual(core_rows, database.matrix.relative_results(wrapper["tool_comparisons"]))
             sha = database.digest(original)
-            payload = db.execute("SELECT payload FROM documents WHERE id=?", (sha,)).fetchone()[0]
-            self.assertEqual(storage.decompress(payload), original)
+            self.assertEqual(evidence.Reader(db, storage.decompress).read(sha), original)
         repeated = database.publish(root, self.renderer)
         self.assertEqual(repeated["aliases"], latest["aliases"])
         self.assertEqual(repeated["series"][0]["sha256"], latest["series"][0]["sha256"])
@@ -490,19 +609,22 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         storage.unpack(self.root, series, sql)
         with closing(sqlite3.connect(sql)) as db:
             for entry in ci:
-                values = db.execute("SELECT catalog,model,documents FROM reports WHERE id=?",
-                                    (entry["record_id"],)).fetchone()
-                item, model, documents = map(json.loads, values)
+                db.row_factory = sqlite3.Row
+                item = db.execute('SELECT * FROM report WHERE report_hash=?', (entry['record_id'],)).fetchone()
+                documents = [r[0] for r in db.execute(
+                    'SELECT document FROM report_document WHERE report_id=? ORDER BY position', (item['id'],))]
+                rows = comparisons(db, entry['record_id'])
                 self.assertEqual(documents, [expected])
-                self.assertEqual(len(model["rows"]), len(self.fixture.cases))
+                self.assertEqual(len(rows), len(self.fixture.cases))
                 if entry == parent:
                     self.assertEqual(item["parent_sha256"], record["contract"]["anchor"]["binary_sha256"])
                     self.assertIn(record["contract"]["anchor"]["sha"][:12], item["comparison_role"])
-                    self.assertEqual(model["normalization"], {})
-                    self.assertEqual({row["reference"] for row in model["rows"]}, {"xff-parent"})
-                    self.assertEqual({row["xff_over_reference"] for row in model["rows"]}, {2})
+                    self.assertFalse(db.execute('SELECT 1 FROM normalization WHERE report_id=?',
+                                                (item['id'],)).fetchone())
+                    self.assertEqual({row["reference"] for row in rows}, {"xff-parent"})
+                    self.assertEqual({row["xff_over_reference"] for row in rows}, {2})
                 else:
-                    self.assertEqual({row["xff_over_reference"] for row in model["rows"]}, {0.5})
+                    self.assertEqual({row["xff_over_reference"] for row in rows}, {0.5})
         updated = database.publish(self.root, self.renderer, pulls=[])
         self.assertEqual(first["catalog"], updated["catalog"])
 
@@ -568,15 +690,11 @@ class BenchmarkDatabaseTest(unittest.TestCase):
                 for column in db.execute('PRAGMA table_info("' + table + '")'):
                     self.assertIn(column['type'], ('TEXT', 'INTEGER', 'REAL'))
             self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
-            for key, raw in archive.execute('SELECT id,model FROM reports'):
-                report_id, = db.execute('SELECT id FROM report WHERE report_hash=?', (key,)).fetchone()
-                model = json.loads(raw)
-                rows = db.execute('SELECT * FROM comparison WHERE report_id=? ORDER BY position', (report_id,))
-                for entry, row in zip(model['rows'], rows, strict=True):
-                    self.assertEqual({k: row[k] for k in entry if k != 'workload'},
-                                     {k: v for k, v in entry.items() if k != 'workload'})
-                self.assertEqual(db.execute('SELECT count(*) FROM normalization WHERE report_id=?',
-                                            (report_id,)).fetchone()[0], len(model['normalization']))
+            for table in tables:
+                self.assertEqual(archive.execute('SELECT * FROM ' + table).fetchall(),
+                                 [tuple(row) for row in db.execute('SELECT * FROM ' + table)])
+            for key, in archive.execute('SELECT report_hash FROM report'):
+                self.assertEqual(comparisons(archive, key), comparisons(db, key))
 
     def test_split_retained_series_becomes_one_verified_viewer_file(self):
         with mock.patch.object(storage, "PART_BYTES", 1024):
@@ -597,6 +715,29 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'transport part identity'):
             self.stage(self.root)
         self.assertEqual(storage.read_manifest(self.root), manifest)
+
+    def test_split_local_preview_offers_checked_originals_only_in_the_private_tree(self):
+        original = self.original.read_bytes()
+        with mock.patch.object(storage, 'PART_BYTES', 1024):
+            manifest = database.publish(self.root, self.renderer, preview_exports=True)
+        series, = manifest['series']
+        self.assertGreater(len(series['chunks']), 1)
+        preview = series['preview']
+        self.assertTrue(preview['downloads'])
+        self.assertFalse(preview.get('chunks'))
+        self.assertTrue(preview['file'].startswith('downloads/'))
+        name = storage.digest(original)
+        self.assertEqual(storage.decompress((self.root / 'downloads' / (name + '.zst')).read_bytes()), original)
+        target = self.fixture.root / 'preview.sqlite'
+        storage.unpack(self.root, preview, target)
+        with closing(sqlite3.connect(target)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (viewer.SCHEMA,))
+            self.assertEqual(db.execute('SELECT original_bytes FROM documents WHERE id=?', (name,)).fetchone(),
+                             (len(original),))
+            self.assertFalse(db.execute("SELECT 1 FROM sqlite_schema WHERE name='sample'").fetchone())
+        public = self.stage(self.root)
+        self.assertNotIn('preview', public['series'][0])
+        self.assertFalse(list((self.root / 'downloads').rglob('*')))
 
     def test_pages_discovery_reads_only_the_pinned_retained_series_and_checks_chunks(self):
         with mock.patch.object(storage, 'PART_BYTES', 2048):
