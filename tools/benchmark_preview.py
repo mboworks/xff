@@ -109,6 +109,31 @@ def retain(root, raw, source, pull, tested_commit, platform, completed_at, artif
     return destination
 
 
+def measurement_record(path, record):
+    """Exclude the merge base added by retain() only when the original artifact proves it was absent."""
+    if record.get('kind') != 'pr-preview' or not record.get('binary_verification'):
+        return record
+    source = record.get('source', {})
+    try:
+        commit_sha(record.get('head'))
+        commit_sha(record.get('base'))
+        branch_head = commit_sha(record.get('branch_head'))
+        if source.get('event') != 'pull_request' or source.get('head_sha') != branch_head:
+            return record
+        raw = benchmark_records.read_bytes(path.with_name('artifact.json'))
+        if hashlib.sha256(raw).hexdigest() != record.get('artifact_sha256'):
+            return record
+        original = json.loads(raw)
+    except (OSError, ValueError):
+        return record
+    if (not isinstance(original, dict) or 'base' in original
+            or not {'head', 'tool_comparisons', 'binary_verification'} <= original.keys()
+            or any(key not in record or record[key] != value for key, value in original.items())):
+        return record
+    # Keep the wrapper's workflow metadata and all measured fields for the usual provenance checks.
+    return {key: value for key, value in record.items() if key != 'base'}
+
+
 def selected(root, pulls):
     """Expose only the newest compatible artifact for each current PR head/platform."""
     root = Path(root)

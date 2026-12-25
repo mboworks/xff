@@ -544,7 +544,7 @@ def binary_evidence(path, record):
         except (ValueError, OSError):
             retained = {}
         return benchmark_provenance.describe(record, retained)
-    return benchmark_provenance.describe(record)
+    return benchmark_provenance.describe(benchmark_preview.measurement_record(path, record))
 
 
 def timing_record(record):

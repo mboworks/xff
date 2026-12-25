@@ -189,6 +189,46 @@ class BenchmarkDatabaseTest(unittest.TestCase):
             database.publish(self.root, self.renderer, pulls=[])
         refresh.assert_called_once()
 
+    def test_refresh_repairs_a_previously_indexed_preview_after_the_pr_closes(self):
+        view = records.view_report(self.fixture.record(origin='ci', comparison='parent'), 'traditional')
+        original = dict(head=view['head'], tool_comparisons=view['tool_comparisons'])
+        with open(view['revision']['binary'], 'rb') as executable:
+            original['binary_verification'] = database.landscape.benchmark_provenance.verify_retention(
+                original, executable, 'CI preview build')
+        raw = json.dumps(original).encode()
+        source = dict(id=42, run_attempt=1, head_sha='c' * 40, head_branch='feature', event='pull_request',
+                      created_at='2026-11-09T00:00:00Z', pull_requests=[dict(number=9)])
+        pull = dict(number=9, state='open', head=dict(sha=source['head_sha']))
+        record = dict(original, kind='pr-preview', platform='linux', source=source, branch_head=source['head_sha'],
+                      pull_number=9, base='b' * 40, completed_at=source['created_at'], artifact_sha256=storage.digest(raw))
+        folder = self.root / 'previews/9/42/1/linux'
+        folder.mkdir(parents=True)
+        (folder / 'artifact.json').write_bytes(raw)
+        (folder / 'report.json').write_text(json.dumps(record))
+
+        def snapshot(manifest):
+            entry = next(item for item in manifest['catalog'] if item['source'] == 'pr-9')
+            series = next(item for item in manifest['series'] if item['id'] == entry['database'])
+            path = self.fixture.root / 'preview.sqlite'
+            storage.unpack(self.root, series, path)
+            with closing(sqlite3.connect(path)) as db:
+                state, = db.execute('SELECT state FROM binary').fetchone()
+                return state, comparisons(db, entry['record_id'])
+
+        # Simulate the old publisher, which included the merge base in the proof check.
+        with mock.patch.object(database.preview, 'measurement_record', side_effect=lambda path, item: item):
+            before = database.publish(self.root, self.renderer, pulls=[pull])
+        state, rows = snapshot(before)
+        self.assertEqual(state, 'Not verified')
+        self.assertEqual(len(rows), len(self.fixture.cases))
+        after = database.publish(self.root, self.renderer, pulls=[])
+        self.assertEqual(snapshot(after), ('Verified against Retention', rows))
+        self.assertEqual(before['catalog'], after['catalog'])
+        self.assertEqual(database.publish(self.root, self.renderer, pulls=[])['series'], after['series'])
+        storage.expand(self.root)
+        self.assertEqual((folder / 'artifact.json').read_bytes(), raw)
+        self.assertEqual(json.loads((folder / 'report.json').read_bytes()), record)
+
     def test_import_retains_exact_originals_sidecars_and_single_renderer(self):
         (self.root / "assets").mkdir(exist_ok=True)
         (self.root / "assets/plotly-landscape.js").write_text("obsolete benchmark renderer")
