@@ -279,7 +279,11 @@ async function start() {
   );
   if (!response.ok)
     throw new Error("Benchmark manifest: HTTP " + response.status);
-  const manifest = await response.json();
+  function viewerManifest(manifest2) {
+    manifest2.series = manifest2.series.map((series2) => series2.preview ?? series2);
+    return manifest2;
+  }
+  const manifest = viewerManifest(await response.json());
   const series = new Map(manifest.series.map((s) => [s.id, s]));
   function resolveRecord(id) {
     const seen = /* @__PURE__ */ new Set();
@@ -457,7 +461,7 @@ async function start() {
     actions.replaceChildren();
     if (documents) {
       downloads(actions, catalog, documents);
-    } else {
+    } else if (manifest.retained) {
       const archive = document.createElement("a");
       const { repository, revision } = manifest.retained;
       archive.href = `https://github.com/${repository}/tree/${revision}/benchmarks`;
@@ -547,7 +551,7 @@ async function start() {
               { cache: "reload", signal }
             );
             if (!response2.ok) throw error;
-            const latest = await response2.json();
+            const latest = viewerManifest(await response2.json());
             Object.assign(manifest, latest);
             series.clear();
             latest.series.forEach((value) => series.set(value.id, value));
