@@ -14,6 +14,7 @@ import tempfile
 
 import benchmark_backfill as backfill
 import benchmark_compare as compare
+import benchmark_provenance
 import benchmark_records
 import benchmark_recovery_platforms as series
 import benchmark_release_pair as pair
@@ -246,8 +247,7 @@ def retain(root, artifacts, source, repository, allow_partial=False):
             record = json.loads(expected.read_text())
             validate_report(record, batch, job, plan)
             collection = batch['contract']['collection']
-            require(collection['id'] == run and 1 <= collection['run_attempt'] <= attempt
-                    and collection['head_sha'] == source['head_sha'], 'batch source workflow mismatch')
+            require(benchmark_provenance.matches_backfill_source(trusted, collection), 'batch source workflow mismatch')
             record.update(source=trusted, collection=collection, campaign=plan['identity'])
             saved = destination / job['platform'] / sha / 'report.json'
             record['original_reports'] = (benchmark_records.read(saved)['original_reports'] if benchmark_records.exists(saved)

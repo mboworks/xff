@@ -373,6 +373,12 @@ data is harmless; changing a retained campaign is an error. The index, version s
 PR/release references prefer a validated CI backfill for its measured platform and commit. They
 use the historical commit/merge time, not the replay date or the publisher's source commit.
 
+The workflow commit identifies the driver on `main`. The publisher checks the run ID, driver
+commit and attempt against the job that collected the samples. It checks the measured commit
+against the historical revision and build manifest. A proof from the collector that checked
+the original executable can therefore remain **Verified against Retention** after publication.
+Corroborating hashes alone can establish **Consistent**. A mismatch remains **Not verified**.
+
 Each replacement links its original measurements, including the paired base/head results that
 the backfill does not reproduce. These original reports are protected from ordinary retention;
 backfill records are also kept outside that bounded run cache. New commits remain independent
