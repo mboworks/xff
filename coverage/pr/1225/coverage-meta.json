@@ -28,5 +28,8 @@
   },
   "pull_state": "merged",
   "reference_time": "2026-12-26T16:15:52Z",
-  "history": null
+  "history": {
+    "commit": "9bfea54f886073376d8bbca0aee1990ff296ba7c",
+    "position": 1163
+  }
 }
