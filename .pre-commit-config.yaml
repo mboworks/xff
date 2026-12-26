@@ -270,6 +270,20 @@ repos:
         language: python
         entry: tools/check_status_assert.py
         files: _test\.cc$
+      - id: check-release-site-links
+        name: Check release-site Markdown mappings offline
+        language: python
+        entry: python3 tools/check_release_site.py
+        additional_dependencies: &release-site-parser [mistune==3.4.0]
+        files: '(\.md$|^release-site\.json$|^tools/((check_)?release_site(_test)?\.py|release-site-requirements\.txt)$|^\.pre-commit-config\.yaml$)'
+        pass_filenames: false
+      - id: check-release-site-links-test
+        name: Test offline release-site link checks
+        language: python
+        entry: python3 tools/check_release_site_test.py
+        additional_dependencies: *release-site-parser
+        files: ^tools/(check_)?release_site(_test)?\.py$
+        pass_filenames: false
       - id: align-markdown-tables
         name: Align Markdown tables
         description: |

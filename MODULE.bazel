@@ -59,7 +59,12 @@ pip.parse(
     python_version = "3.13",
     requirements_lock = "//tools:benchmark-requirements.txt",
 )
-use_repo(pip, "benchmark_pypi")
+pip.parse(
+    hub_name = "release_site_pypi",
+    python_version = "3.13",
+    requirements_lock = "//tools:release-site-requirements.txt",
+)
+use_repo(pip, "benchmark_pypi", "release_site_pypi")
 
 bazel_dep(name = "mimalloc", version = "3.7.2")
 single_version_override(

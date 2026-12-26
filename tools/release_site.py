@@ -12,6 +12,7 @@ from pathlib import Path
 import posixpath
 import re
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.parse import quote, unquote, urlsplit, urlunsplit
@@ -35,12 +36,40 @@ def git(source, *args):
     return subprocess.check_output(["git", "-C", str(source), *args], text=True).strip()
 
 
+# The read-only Markdown POST can be replayed even if gh already consumed stdin.
+_TRANSIENT_MARKDOWN_ERROR = re.compile(
+    r"\bREFUSED_STREAM\b|connection reset by peer|unexpected EOF|i/o timeout|"
+    r"TLS handshake timeout",
+    re.IGNORECASE,
+)
+
+
+def retry_markdown(diagnostic):
+    status = re.search(r"\bHTTP (\d{3})\b", diagnostic)
+    if status:
+        return int(status[1]) in (500, 502, 503, 504)
+    return bool(_TRANSIENT_MARKDOWN_ERROR.search(diagnostic))
+
+
 def render(markdown, repository):
-    return subprocess.check_output(
-        ["gh", "api", "markdown", "--input", "-"],
-        input=json.dumps({"text": markdown, "mode": "gfm", "context": repository}),
-        text=True,
-    )
+    payload = json.dumps({"text": markdown, "mode": "gfm", "context": repository})
+    for delay in (1, 2, None):
+        try:
+            return subprocess.check_output(
+                ["gh", "api", "markdown", "--input", "-"],
+                input=payload, text=True, stderr=subprocess.PIPE, timeout=60,
+            )
+        except subprocess.CalledProcessError as error:
+            diagnostic = error.stderr or ""
+            if diagnostic:
+                print(diagnostic.rstrip(), file=sys.stderr)
+            if delay is None or not retry_markdown(diagnostic):
+                raise
+        except subprocess.TimeoutExpired:
+            if delay is None:
+                raise
+        print(f"GitHub Markdown request failed. Retrying in {delay}s.", file=sys.stderr)
+        time.sleep(delay)
 
 
 def version(tag):
@@ -107,6 +136,21 @@ def configuration(source, override=None):
             raise ValueError(f"Pages excludes hidden destinations: {dst}")
         destinations.add(dst)
     return config, data
+
+
+def tracked_documents(source, config):
+    """Validate the source files and share one link map with the offline check."""
+    documents = {
+        **config["pages"],
+        **config.get("files", {}),
+        **{logical: mapping["destination"] for logical, mapping in config.get("generated_html", {}).items()},
+    }
+    tracked = set(git(source, "ls-files", "-z").split("\0"))
+    for document in documents:
+        path = source / document
+        if document not in tracked or not path.is_file() or path.resolve() != path.absolute():
+            raise ValueError(f"Missing, untracked, or symlinked document: {document}")
+    return documents
 
 
 def headings(body):
@@ -306,11 +350,7 @@ def build(source, retained, repository, tag, renderer=None, config_path=None,
     documents = config["pages"]
     files = config.get("files", {})
     generated_html = config.get("generated_html", {})
-    tracked = set(git(source, "ls-files", "-z").split("\0"))
-    for document in [*documents, *files, *generated_html]:
-        path = source / document
-        if document not in tracked or not path.is_file() or path.resolve() != path.absolute():
-            raise ValueError(f"Missing, untracked, or symlinked document: {document}")
+    destinations = tracked_documents(source, config)
     if generated_html and generated_root is None:
         raise ValueError("Generated HTML is configured but no generated root was provided")
     generated_root = generated_root.resolve() if generated_root is not None else None
@@ -356,11 +396,7 @@ def build(source, retained, repository, tag, renderer=None, config_path=None,
             # secondary limit within a single site build.
             if index and render_page is render:
                 time.sleep(1)
-            parser = Links(source, output, document, {
-                **documents,
-                **files,
-                **{logical: mapping["destination"] for logical, mapping in generated_html.items()},
-            }, repository, sha, tag)
+            parser = Links(source, output, document, destinations, repository, sha, tag)
             parser.feed(headings(render_page((source / document).read_text(), repository)))
             target = output / documents[document]
             target.parent.mkdir(parents=True, exist_ok=True)
