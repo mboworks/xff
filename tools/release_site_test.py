@@ -12,6 +12,44 @@ from unittest import mock
 import release_site as site
 
 
+class MarkdownRequestTest(unittest.TestCase):
+    def setUp(self):
+        self.request = self.enterContext(mock.patch.object(site.subprocess, "check_output"))
+        self.sleep = self.enterContext(mock.patch.object(site.time, "sleep"))
+        self.stderr = self.enterContext(mock.patch.object(site.sys, "stderr"))
+
+    def test_refused_stream_replays_the_complete_request(self):
+        failure = subprocess.CalledProcessError(
+            1, "gh", stderr="http2: Transport: cannot retry err [stream ID 1; REFUSED_STREAM; received from peer]")
+        self.request.side_effect = [failure, "<p>Report</p>"]
+        self.assertEqual(site.render("Report", "mboworks/xff"), "<p>Report</p>")
+        first, second = self.request.call_args_list
+        self.assertEqual(first, second)
+        self.assertEqual(json.loads(second.kwargs["input"]),
+                         {"text": "Report", "mode": "gfm", "context": "mboworks/xff"})
+        self.sleep.assert_called_once_with(1)
+
+    def test_gateway_errors_and_timeouts_share_a_retry_budget(self):
+        failure = subprocess.CalledProcessError(1, "gh", stderr="gh: Bad Gateway (HTTP 502)")
+        self.request.side_effect = [failure, subprocess.TimeoutExpired("gh", 60), failure]
+        with self.assertRaises(subprocess.CalledProcessError) as caught:
+            site.render("Report", "mboworks/xff")
+        self.assertIs(caught.exception, failure)
+        self.assertEqual(self.request.call_count, 3)
+        self.assertEqual(self.sleep.call_args_list, [mock.call(1), mock.call(2)])
+        self.stderr.write.assert_any_call(failure.stderr)
+
+    def test_permanent_errors_fail_without_delay(self):
+        for message in ("gh: Forbidden (HTTP 403)", "gh: unexpected EOF (HTTP 422)", "unknown error"):
+            with self.subTest(message=message):
+                self.request.reset_mock()
+                self.request.side_effect = subprocess.CalledProcessError(1, "gh", stderr=message)
+                with self.assertRaises(subprocess.CalledProcessError):
+                    site.render("Report", "mboworks/xff")
+                self.request.assert_called_once()
+                self.sleep.assert_not_called()
+
+
 class ReleaseSiteTest(unittest.TestCase):
     def setUp(self):
         self.temporary = tempfile.TemporaryDirectory()

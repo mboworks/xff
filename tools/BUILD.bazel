@@ -364,6 +364,16 @@ py_library(
 )
 
 py_library(
+    name = "check_release_site_lib",
+    srcs = ["check_release_site.py"],
+    imports = ["."],
+    deps = [
+        ":release_site_lib",
+        "@release_site_pypi//mistune",
+    ],
+)
+
+py_library(
     name = "clang_tidy_compdb_lib",
     srcs = ["clang_tidy_compdb.py"],
     imports = [
@@ -690,6 +700,16 @@ py_test(
 )
 
 py_test(
+    name = "check_release_site_test",
+    size = "small",
+    srcs = ["check_release_site_test.py"],
+    deps = [
+        ":check_release_site_lib",
+        ":release_site_lib",
+    ],
+)
+
+py_test(
     name = "clang_tidy_compdb_test",
     size = "small",
     srcs = ["clang_tidy_compdb_test.py"],
@@ -993,6 +1013,7 @@ test_suite(
         ":check_module_versions_test",
         ":check_namespace_style_test",
         ":check_raw_pointers_test",
+        ":check_release_site_test",
         ":clang_tidy_compdb_test",
         ":clang_tidy_pre_push_test",
         ":clang_tidy_runner_test",
@@ -2094,7 +2115,10 @@ py_library(
     deps = [":benchmark_database_storage_lib"],
 )
 
-exports_files(["benchmark-requirements.txt"])
+exports_files([
+    "benchmark-requirements.txt",
+    "release-site-requirements.txt",
+])
 
 py_library(
     name = "benchmark_evidence_lib",
