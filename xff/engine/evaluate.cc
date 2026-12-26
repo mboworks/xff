@@ -2326,15 +2326,13 @@ bool EvalType(const parser::Expr& expr, EvalContext& ctx) {
 // xff -mime GLOB: match the entry's media type (derived from its extension via the
 // mime table) against a shell glob, so -mime 'image/*' selects png/jpeg/... at once.
 // Matching is ALWAYS case-insensitive: MIME type/subtype names are case-insensitive per
-// RFC 2045 / 6838, so 'IMAGE/*' and 'image/*' behave the same. Both sides are ASCII-lowered and
+// RFC 2045 / 6838, so 'IMAGE/*' and 'image/*' behave the same. ASCII-lowercase values are
 // glob-compared, so it is independent of --case / -i / -s (which govern the text matchers, not
 // this derived vocabulary). Content is not read; an unknown or absent extension is
-// application/octet-stream. (See mime::TypeForName for the deferred richer-data plan.)
+// application/octet-stream.
 // NOLINTNEXTLINE(misc-const-correctness): EvalFn requires a mutable context.
 bool EvalMime(const parser::Expr& expr, EvalContext& ctx) {
-  return !expr.args.empty()
-         && Fnmatch(
-             absl::AsciiStrToLower(expr.args.front()), absl::AsciiStrToLower(mime::TypeForName(ctx.visit.name)), 0);
+  return !expr.args.empty() && Fnmatch(absl::AsciiStrToLower(expr.args.front()), mime::TypeForName(ctx.visit.name), 0);
 }
 
 // xff -lang GLOB: match the entry's programming/markup language (from its extension or filename
@@ -3134,10 +3132,15 @@ struct FirstLimit {
 };
 
 struct MimePattern {
-  // Includes the terminator required by fnmatch. Unlike std::string, capacity has no
-  // inline storage, so owned byte accounting remains exact without allocator inspection.
-  std::vector<char> bytes;
+  // The prepared predicate and all workers share a single immutable type
+  // index. Keep the operand within its original three-word storage budget.
+  // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays): owning dynamic storage for fnmatch.
+  std::unique_ptr<char[]> bytes;
+  std::size_t size;
+  mime::TypeSnapshot types;
 };
+
+static_assert(sizeof(MimePattern) <= sizeof(std::vector<char>));
 
 enum class GlobKind : std::uint8_t { kFallback, kLiteral, kPrefix, kSuffix, kContains, kPrefixSuffix };
 
@@ -3445,12 +3448,14 @@ bool EvalPreparedTemplate(
 }
 
 PreparedOperand PrepareMimeOperand(std::string_view argument) {
-  MimePattern pattern;
-  pattern.bytes.reserve(argument.size() + 1);
-  for (const char byte : argument) {
-    pattern.bytes.push_back(absl::ascii_tolower(byte));
-  }
-  pattern.bytes.push_back('\0');
+  MimePattern pattern{
+      // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays): filled once below.
+      .bytes = std::make_unique_for_overwrite<char[]>(argument.size() + 1),
+      .size = argument.size() + 1,
+      .types = mime::ActiveTypes(),
+  };
+  std::ranges::transform(argument, pattern.bytes.get(), [](char byte) { return absl::ascii_tolower(byte); });
+  pattern.bytes[argument.size()] = '\0';
   return pattern;
 }
 
@@ -3469,9 +3474,11 @@ bool EvalPreparedMime(const parser::Expr&, const PreparedOperand& operand, Execu
   if (!std::holds_alternative<MimePattern>(operand)) {
     return false;
   }
-  const auto& pattern = std::get<MimePattern>(operand).bytes;
-  const auto type = absl::AsciiStrToLower(mime::TypeForName(context.visit.name));
-  return ::fnmatch(pattern.data(), type.c_str(), 0) == 0;
+  const auto& pattern = std::get<MimePattern>(operand);
+  const auto type = pattern.types.TypeForName(context.visit.name);
+  // TypeSnapshot guarantees lowercase, NUL-terminated storage, including for user layers.
+  // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
+  return ::fnmatch(pattern.bytes.get(), type.data(), 0) == 0;
 }
 
 template<std::int64_t UnitSeconds, bool AllowUnitSuffix>
@@ -4528,7 +4535,7 @@ std::size_t PreparedExpression::StorageBytes() const {
   std::size_t text_bytes = 0;
   for (const auto& operand : data_->operands) {
     if (std::holds_alternative<MimePattern>(operand)) {
-      text_bytes += std::get<MimePattern>(operand).bytes.capacity();
+      text_bytes += std::get<MimePattern>(operand).size;
     } else if (std::holds_alternative<FieldTemplate>(operand)) {
       text_bytes += std::get<FieldTemplate>(operand).value->StorageBytes();
     } else if (std::holds_alternative<SimilarityOperand>(operand)) {

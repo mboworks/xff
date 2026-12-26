@@ -15,3 +15,10 @@ Where multiple media types claim one extension, generation uses the precedence p
 `mime-types`: IANA beats unspecified, Apache, then nginx; `application/*` wins a same-source tie;
 `application/octet-stream` never displaces a more specific type. The resulting JSON is an ordinary
 xff vocabulary layer and remains inspectable and overrideable at runtime.
+
+Bazel runs `compile_mime_db.py` on that normalized JSON when the extra is linked.
+It emits a static string pool, type metadata and sorted extension claims. A type-only
+lookup can read the table directly when it covers every core extension. The complete
+catalog is built on demand for metadata or when layers need merging. Files supplied
+through `--mime-vocabulary` still use the full JSON schema and are validated before
+traversal.

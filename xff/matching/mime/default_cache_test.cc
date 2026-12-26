@@ -19,8 +19,10 @@ using ::testing::Ref;
 struct DefaultCacheTest : ::testing::Test {};
 
 TEST_F(DefaultCacheTest, ReusesImmutableDefaultsAndRetainsViewsAcrossLaterRegistration) {
+  const auto core = ActiveTypes();
   RegisterDatabase({.name = "cache-default", .json = R"({"application/x-cache":{"extensions":["memo"]}})"});
   EXPECT_THAT(Configure({}, ConflictPolicy::kError), IsOk());
+  const auto registered = ActiveTypes();
   const auto initial = Types();
   ASSERT_THAT(initial, Not(IsEmpty()));
   const auto& first = initial.front();
@@ -33,6 +35,8 @@ TEST_F(DefaultCacheTest, ReusesImmutableDefaultsAndRetainsViewsAcrossLaterRegist
   EXPECT_THAT(Configure({}, ConflictPolicy::kError), IsOk());
   EXPECT_THAT(TypeForName("file.memo"), EqualsText("application/x-later"));
   EXPECT_THAT(original.type, EqualsText("application/x-cache"));
+  EXPECT_THAT(core.TypeForName("file.memo"), EqualsText("application/octet-stream"));
+  EXPECT_THAT(registered.TypeForName("file.memo"), EqualsText("application/x-cache"));
   const auto changed = Types();
   EXPECT_THAT(changed.front(), Not(Ref(first)));
   EXPECT_THAT(Configure({}, ConflictPolicy::kError), IsOk());
