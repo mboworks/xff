@@ -29,6 +29,7 @@
 #include "nlohmann/json.hpp"
 #include "xff/matching/language/catalog.h"
 #include "xff/matching/language/language_database_api.h"
+#include "xff/matching/ordered_json/ordered_json.h"
 #include "xff/vfs/local_fs.h"
 
 namespace xff::language {
@@ -70,7 +71,7 @@ struct LanguageVocabulary {
   Matches extension_matches;
   Matches filename_matches;
   std::vector<LanguageInfo> views;
-  std::vector<std::unique_ptr<const nlohmann::ordered_json>> layers;
+  std::vector<std::unique_ptr<const vocabulary::Members>> layers;
   std::vector<std::unique_ptr<const std::string>> normalized;
 };
 
@@ -368,14 +369,12 @@ class LayerProcessor {
       : vocabulary_(vocabulary), layer_(layer), conflicts_(conflicts) {}
 
   absl::Status Apply(std::string_view text) {
-    root_ = std::make_unique<Json>(Json::parse(text, nullptr, false));
-    if (root_->is_discarded()) {
-      return JsonError(layer_, "invalid JSON");
+    auto parsed = vocabulary::ParseObject(text, "canonical language name");
+    if (!parsed.ok()) {
+      return JsonError(layer_, parsed.status().message());
     }
-    if (!root_->is_object()) {
-      return JsonError(layer_, "top level must be an object keyed by canonical language name");
-    }
-    for (const auto& [name, value] : root_->items()) {
+    root_ = *std::move(parsed);
+    for (const auto& [name, value] : *root_) {
       MBO_RETURN_IF_ERROR(ApplyEntry(name, value));
     }
     Commit();
@@ -481,10 +480,11 @@ class LayerProcessor {
   }
 
   static void RemoveShared(LanguageVocabulary::SharedClaims& claims, const Replacements& replacements) {
+    if (replacements.empty()) {
+      return;
+    }
     for (auto& [key, languages] : claims) {
-      for (const auto& language : replacements) {
-        languages.erase(language);
-      }
+      std::erase_if(languages, [&](const auto& name) { return replacements.contains(name); });
     }
     std::erase_if(claims, [](const auto& claim) { return claim.second.empty(); });
   }
@@ -492,11 +492,13 @@ class LayerProcessor {
   void Commit() {
     RemoveShared(vocabulary_.shared_extensions, replaced_shared_extensions_);
     RemoveShared(vocabulary_.shared_filenames, replaced_shared_filenames_);
-    for (const std::string& name : replaced_extensions_) {
-      std::erase_if(vocabulary_.extensions, [&](const auto& claim) { return claim.second == name; });
+    if (!replaced_extensions_.empty()) {
+      std::erase_if(
+          vocabulary_.extensions, [&](const auto& claim) { return replaced_extensions_.contains(claim.second); });
     }
-    for (const std::string& name : replaced_filenames_) {
-      std::erase_if(vocabulary_.filenames, [&](const auto& claim) { return claim.second == name; });
+    if (!replaced_filenames_.empty()) {
+      std::erase_if(
+          vocabulary_.filenames, [&](const auto& claim) { return replaced_filenames_.contains(claim.second); });
     }
     for (auto& [name, info] : languages_) {
       vocabulary_.languages[name] = std::move(info);
@@ -533,7 +535,7 @@ class LayerProcessor {
   Replacements replaced_shared_filenames_;
   LanguageVocabulary::SharedClaims shared_extensions_;
   LanguageVocabulary::SharedClaims shared_filenames_;
-  std::unique_ptr<const Json> root_;
+  std::unique_ptr<const vocabulary::Members> root_;
   std::vector<std::unique_ptr<const std::string>> normalized_;
 };
 

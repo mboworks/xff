@@ -33,6 +33,7 @@ cc_library(
     ],
     visibility = ["//xff:__subpackages__"],
     deps = [
+        "//xff/matching/ordered_json:ordered_json_cc",
         "//xff/matching/regex:regex_cc",
         "//xff/vfs:local_fs_cc",
         "@abseil-cpp//absl/container:btree",

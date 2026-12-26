@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "gmock/gmock.h"
@@ -41,9 +42,10 @@ using ::testing::IsEmpty;
 struct MimeTest : ::testing::Test {
   void TearDown() override { EXPECT_THAT(Configure({}, ConflictPolicy::kError), IsOk()); }
 
-  static std::string Write(std::string_view text) {
+  static std::string Write(std::string_view text, std::string_view suffix = {}) {
     const std::filesystem::path path =
-        std::filesystem::path(::testing::TempDir()) / ::testing::UnitTest::GetInstance()->current_test_info()->name();
+        std::filesystem::path(::testing::TempDir())
+        / std::string(::testing::UnitTest::GetInstance()->current_test_info()->name()).append(suffix);
     std::ofstream(path) << text;
     return path.string();
   }
@@ -73,6 +75,48 @@ TEST_F(MimeTest, NoExtensionOrDotfileFallsBackToOctetStream) {
   EXPECT_THAT(TypeForName("README"), Eq("application/octet-stream"));
   EXPECT_THAT(TypeForName(".bashrc"), Eq("application/octet-stream"));  // a dotfile has no extension
   EXPECT_THAT(TypeForName(""), Eq("application/octet-stream"));
+}
+
+TEST_F(MimeTest, PreparedTypesSurviveFailedAndSuccessfulReconfiguration) {
+  const auto core = ActiveTypes();
+  ASSERT_THAT(Configure({Write(R"({"application/Replaced":{"extensions":["TxT"]}})")}, ConflictPolicy::kError), IsOk());
+  const auto first = ActiveTypes();
+  EXPECT_THAT(first.TypeForName("file.TXT"), Eq("application/replaced"));
+  EXPECT_THAT(Configure({Write("bad")}, ConflictPolicy::kError), StatusIs(absl::StatusCode::kInvalidArgument));
+  EXPECT_THAT(ActiveTypes().TypeForName("file.txt"), Eq("application/replaced"));
+  ASSERT_THAT(Configure({}, ConflictPolicy::kError), IsOk());
+  EXPECT_THAT(ActiveTypes().TypeForName("file.txt"), Eq("text/plain"));
+  EXPECT_THAT(core.TypeForName("file.txt"), Eq("text/plain"));
+  EXPECT_THAT(first.TypeForName("file.txt"), Eq("application/replaced"));
+}
+
+TEST_F(MimeTest, ClearingEveryClaimKeepsTheMergedIndexEmpty) {
+  std::string layer = "{";
+  for (const auto& info : Types()) {
+    if (layer.size() > 1) {
+      layer.push_back(',');
+    }
+    layer.push_back('"');
+    layer.append(info.type).append(R"(":{"extensions":[]})");
+  }
+  layer.push_back('}');
+  ASSERT_THAT(Configure({Write(layer)}, ConflictPolicy::kError), IsOk());
+  EXPECT_THAT(TypeForName("file.txt"), Eq("application/octet-stream"));
+  EXPECT_THAT(InfoForName("file.txt").type, Eq("application/octet-stream"));
+}
+
+TEST_F(MimeTest, SuffixIsPartOfTheLastPathComponent) {
+  const auto snapshot = ActiveTypes();
+  for (const std::string_view path : {"dir.png/name", "dir.png/", "dir/.png", "dir/.", "..", "a.png."}) {
+    SCOPED_TRACE(path);
+    EXPECT_THAT(snapshot.TypeForName(path), Eq("application/octet-stream"));
+    EXPECT_THAT(InfoForName(path).type, Eq("application/octet-stream"));
+  }
+  for (const std::string_view path : {"dir/.file.PnG", "dir.png/.file.png", "dir/..png", "file..png"}) {
+    SCOPED_TRACE(path);
+    EXPECT_THAT(snapshot.TypeForName(path), Eq("image/png"));
+    EXPECT_THAT(InfoForName(path).type, Eq("image/png"));
+  }
 }
 
 TEST_F(MimeTest, JsonLayerOverridesMappingAndSuppliesMetadata) {
@@ -176,6 +220,70 @@ TEST_F(MimeTest, RejectsEveryMalformedVocabularyShape) {
         Configure({Write(json)}, ConflictPolicy::kError),
         StatusIs(absl::StatusCode::kInvalidArgument, HasSubstr(message)));
   }
+}
+
+TEST_F(MimeTest, DuplicateKeyRetainsFirstPositionWithTheLastValue) {
+  const std::string file = Write(R"({
+    "application/z": {"extensions": ["old"]},
+    "application/a": {"extensions": ["shared"]},
+    "application/z": {
+      "extensions": ["shared"], "source": "obsolete", "source": "current",
+      "unused": {"values": [{"extensions": ["ignored"]}]}
+    }
+  })");
+  ASSERT_THAT(Configure({file}, ConflictPolicy::kFirst), IsOk());
+  EXPECT_THAT(TypeForName("f.shared"), Eq("application/z"));
+  EXPECT_THAT(InfoForName("f.shared").source, Eq("current"));
+  EXPECT_THAT(TypeForName("f.old"), Eq("application/octet-stream"));
+  EXPECT_THAT(TypeForName("f.ignored"), Eq("application/octet-stream"));
+  ASSERT_THAT(Configure({file}, ConflictPolicy::kLast), IsOk());
+  EXPECT_THAT(TypeForName("f.shared"), Eq("application/a"));
+}
+
+TEST_F(MimeTest, ValidatesOnlyTheFinalValueOfEachKeyAfterParsingTheWholeDocument) {
+  const std::string file = Write(R"({"test/a":null,"test/a":{"extensions":["new"]}})");
+  ASSERT_THAT(Configure({file}, ConflictPolicy::kError), IsOk());
+  EXPECT_THAT(TypeForName("x.new"), Eq("test/a"));
+  for (const std::string_view value : {"false", "[]", "null", "42"}) {
+    SCOPED_TRACE(value);
+    const std::string invalid = Write(R"({"test/a":{},"test/a":)" + std::string(value) + "}");
+    EXPECT_THAT(
+        Configure({invalid}, ConflictPolicy::kError),
+        StatusIs(absl::StatusCode::kInvalidArgument, HasSubstr("invalid media-type entry: test/a")));
+  }
+  EXPECT_THAT(
+      Configure({Write(R"({"test/a":false,)")}, ConflictPolicy::kError),
+      StatusIs(absl::StatusCode::kInvalidArgument, HasSubstr("invalid JSON")));
+  EXPECT_THAT(TypeForName("x.new"), Eq("test/a"));
+}
+
+TEST_F(MimeTest, MetadataListsOnlyClaimsThatSurviveAllLayers) {
+  const auto original = Write(R"({"test/first":{"extensions":["keep","move"]}})", ".first");
+  const auto override_file = Write(R"({"test/second":{"extensions":["move"]}})", ".second");
+  const auto removal = Write(R"({"test/second":{"extensions":[]}})", ".third");
+  ASSERT_THAT(Configure({original, override_file}, ConflictPolicy::kError), IsOk());
+  const auto previous = InfoForName("f.move");
+  EXPECT_THAT(InfoForName("f.keep").extensions, ElementsAre("keep"));
+  EXPECT_THAT(previous.type, Eq("test/second"));
+  ASSERT_THAT(Configure({original, override_file, removal}, ConflictPolicy::kError), IsOk());
+  EXPECT_THAT(InfoForName("f.keep").extensions, ElementsAre("keep"));
+  EXPECT_THAT(TypeForName("f.move"), Eq("application/octet-stream"));
+  EXPECT_THAT(previous.extensions, ElementsAre("move"));
+}
+
+TEST_F(MimeTest, ReplacingSeveralTypesRemovesOnlyTheirOldExtensions) {
+  const std::string file = Write(R"({
+    "text/plain": {"extensions": ["plain"]},
+    "image/jpeg": {"extensions": []},
+    "image/png": {"source": "kept"}
+  })");
+  ASSERT_THAT(Configure({file}, ConflictPolicy::kError), IsOk());
+  EXPECT_THAT(TypeForName("file.txt"), Eq("application/octet-stream"));
+  EXPECT_THAT(TypeForName("file.jpeg"), Eq("application/octet-stream"));
+  EXPECT_THAT(TypeForName("file.jpg"), Eq("application/octet-stream"));
+  EXPECT_THAT(TypeForName("file.plain"), Eq("text/plain"));
+  EXPECT_THAT(TypeForName("file.png"), Eq("image/png"));
+  EXPECT_THAT(InfoForName("file.png").source, Eq("kept"));
 }
 
 TEST_F(MimeTest, AcceptsRepeatedClaimByTheSameType) {

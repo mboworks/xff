@@ -16,6 +16,7 @@
 #ifndef XFF_MATCHING_MIME_MIME_H_
 #define XFF_MATCHING_MIME_MIME_H_
 
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -44,6 +45,25 @@ enum class ConflictPolicy { kError, kFirst, kLast };
 // Conflict policy applies to two different types claiming the same extension inside one input file.
 // Published snapshots remain alive for the process lifetime, so returned views remain valid.
 absl::Status Configure(absl::Span<const std::string> files, ConflictPolicy conflicts);
+
+struct TypeIndex;
+
+// One immutable, process-retained selection for a prepared -mime predicate.
+// A later Configure cannot invalidate a worker that holds an older selection.
+class TypeSnapshot {
+ public:
+  // The returned ASCII-lowercased type has stable, NUL-terminated storage.
+  [[nodiscard]] std::string_view TypeForName(std::string_view name) const;
+
+ private:
+  friend TypeSnapshot ActiveTypes();
+
+  explicit TypeSnapshot(const TypeIndex& index) : index_(index) {}
+
+  std::reference_wrapper<const TypeIndex> index_;
+};
+
+TypeSnapshot ActiveTypes();
 
 // The complete metadata for the file named `name`. Its strings and spans view an immutable,
 // process-retained vocabulary snapshot and therefore remain valid for the process lifetime.

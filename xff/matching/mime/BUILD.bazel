@@ -25,6 +25,7 @@ cc_library(
     hdrs = ["mime.h"],
     visibility = ["//xff:__subpackages__"],
     deps = [
+        "//xff/matching/ordered_json:ordered_json_cc",
         "//xff/vfs:local_fs_cc",
         "@abseil-cpp//absl/log:check",
         "@abseil-cpp//absl/status",
@@ -59,6 +60,7 @@ cc_test(
         ":mime_cc",
         "@googletest//:gtest_main",
         "@mboworks_mbo//mbo/testing:status_cc",
+        "@xff_extras_api//:mime_database_cc",
         "@xff_mime_db//:mime_db_register_cc",
     ],
 )

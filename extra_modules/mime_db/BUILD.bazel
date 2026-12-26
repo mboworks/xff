@@ -1,6 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 # SPDX-License-Identifier: Apache-2.0
 
+load("@aspect_rules_py//py:defs.bzl", "py_binary", "py_test")
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
 load("@xff_extras_api//:license_body.bzl", "license_body")
 load("@xff_extras_api//:mime_database.bzl", "mime_database")
@@ -13,9 +14,24 @@ license_body(
     spdx = "MIT",
 )
 
+py_binary(
+    name = "compile_mime_db",
+    srcs = ["compile_mime_db.py"],
+)
+
+py_test(
+    name = "compile_mime_db_test",
+    size = "small",
+    srcs = [
+        "compile_mime_db.py",
+        "compile_mime_db_test.py",
+    ],
+)
+
 mime_database(
     name = "mime_db_data_cc",
     src = "data/mime-db.json",
+    compiler = ":compile_mime_db",
     database_name = "mime-db 1.54.0",
 )
 

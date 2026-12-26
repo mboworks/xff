@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
+# SPDX-License-Identifier: Apache-2.0
+
+load("//xff:cc.bzl", "cc_library", "cc_test")
+
+package(default_visibility = ["//visibility:private"])
+
+cc_library(
+    name = "ordered_json_cc",
+    srcs = ["ordered_json.cc"],
+    hdrs = ["ordered_json.h"],
+    visibility = [
+        "//xff/matching/language:__pkg__",
+        "//xff/matching/mime:__pkg__",
+    ],
+    deps = [
+        "@abseil-cpp//absl/container:flat_hash_map",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/status:statusor",
+        "@abseil-cpp//absl/strings",
+        "@nlohmann_json//:json",
+    ],
+)
+
+cc_test(
+    name = "ordered_json_test",
+    size = "small",
+    srcs = ["ordered_json_test.cc"],
+    deps = [
+        ":ordered_json_cc",
+        "@abseil-cpp//absl/status",
+        "@googletest//:gtest_main",
+        "@mboworks_mbo//mbo/testing:status_cc",
+    ],
+)
