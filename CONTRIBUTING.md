@@ -324,7 +324,8 @@ the dynamic loader. See the [musl link measurements](docs/benchmarks/musl-link-2
 for binary size, runtime and peak memory on both architectures.
 
 See the [profile measurements](docs/benchmark-allocators.md#linux-release-profiles)
-for the CPU and allocator decisions. These builds use no PGO profiles.
+for the CPU and allocator decisions. The [Linux C++ library and LTO comparison](docs/benchmarks/linux-stdlib-lto-20261226.md)
+covers the choice of libc++ and verifies which objects LLD optimizes. These builds use no PGO profiles.
 
 Default PR jobs, post-merge benchmark builds and tag builds run `tools/release_smoke.py`
 against both stripped executables after staging. The [benchmark viewer](docs/benchmark-history.md#what-is-compared)

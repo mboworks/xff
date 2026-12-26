@@ -47,12 +47,19 @@ artifact uploader excludes them. Hidden source paths remain valid; for example,
 Navigation links support `{owner}`, `{repo}`, `{tag}`, `{version}`, and `{commit}`. `{version}`
 omits a leading `v` for compatibility with coverage report paths. By default, the configuration
 and content come from the release tag. Every linked local Markdown page, including directory
-README links, must have a `pages` mapping. Publication fails for an omitted mapping, a missing
+README links, must have a `pages` or `generated_html` mapping. Publication fails for an omitted mapping, a missing
 generated file, or a broken anchor within the snapshot. Links to configured pages follow their
 destination mappings; other local source links use the exact release commit. Embedded images are
 copied, including remote badges. Markdown conversion uses the
-[GitHub Markdown API](https://docs.github.com/en/rest/markdown/markdown) at publication time;
-browsing the result requires no Markdown renderer or CDN.
+[GitHub Markdown API](https://docs.github.com/en/rest/markdown/markdown) at publication time.
+The publisher retries transient transport errors, timeouts and HTTP 500, 502, 503 or 504 responses
+twice, waiting one then two seconds. Each attempt has a 60-second timeout. Browsing the result
+requires no Markdown renderer or CDN.
+
+Run `pre-commit run check-release-site-links --all-files` to check the mappings locally.
+The hook uses Mistune to find links in configured pages and the publisher's resolver to check
+their targets. Once pre-commit has installed its environment, the check runs offline without
+GitHub credentials. CI still verifies the GitHub-rendered HTML, images and anchors.
 
 After the Release workflow succeeds, `Publish release site` retains the snapshot on
 `coverage-pages`. Coverage, benchmark, and release producers share a writer queue to preserve every
