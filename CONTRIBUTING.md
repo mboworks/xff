@@ -327,7 +327,7 @@ See the [profile measurements](docs/benchmark-allocators.md#linux-release-profil
 for the CPU and allocator decisions. The [Linux C++ library and LTO comparison](docs/benchmarks/linux-stdlib-lto-20261226.md)
 covers the choice of libc++ and verifies which objects LLD optimizes. These builds use no PGO profiles.
 
-Default PR jobs, post-merge benchmark builds and tag builds run `tools/release_smoke.py`
+PR builds, post-merge benchmark builds and tag builds run `tools/release_smoke.py`
 against both stripped executables after staging. The [benchmark viewer](docs/benchmark-history.md#what-is-compared)
 uses these staged development binaries. Tags use the release version. The disposable corpus checks the exact stamped version,
 help, JSONL/CSV/NUL filename round trips, escaped plain/TSV record boundaries, named INI

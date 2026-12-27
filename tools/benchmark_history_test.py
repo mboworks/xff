@@ -329,10 +329,38 @@ class BenchmarkHistoryTest(unittest.TestCase):
         expression = workflow.split('  benchmark-expression:\n', 1)[1].split('  benchmark-measure:\n', 1)[0]
         self.assertNotIn('Measure expression preparation', build)
         self.assertIn('expression_benchmark expression_run_benchmark', build)
-        self.assertIn('needs: benchmark-build', expression)
         self.assertIn('"${RUNNER_TEMP}/expression_benchmark"', expression)
         self.assertIn('"${RUNNER_TEMP}/expression_run_benchmark"', expression)
         self.assertIn('  benchmark-measure:\n    name:', workflow)
+
+    def test_pr_builds_overlap_tests_but_measurements_wait_for_both(self):
+        workflow = repository_file('.github/workflows/main.yml').read_text()
+        def job(name):
+            source = workflow.split('\n  ' + name + ':\n', 1)[1]
+            return re.split(r'\n  [\w-]+:', source, maxsplit=1)[0]
+
+        for name in ('test', 'benchmark-build'):
+            self.assertIn('needs: [pre-commit, trunk]', job(name))
+        for name in ('benchmark-release', 'benchmark-expression', 'benchmark-measure'):
+            self.assertIn('needs: [test, benchmark-build]', job(name))
+            self.assertNotIn('always()', job(name))
+        # These jobs tolerate skipped shards. Never select or publish after a failed test.
+        for name in ('benchmark-select-initial', 'benchmark-aggregate'):
+            for dependency in ('test', 'benchmark-build'):
+                self.assertIn(f"needs.{dependency}.result == 'success'", job(name))
+
+        build = job('benchmark-build')
+        self.assertIn("if: github.event_name == 'pull_request'", build)
+        self.assertIn('tools/build_release.sh portable 0.0.0', job('test'))
+        self.assertIn('name: release-candidate-ubuntu-latest', job('test'))
+        for os_name, profile, target in (('ubuntu-24.04', 'optimized', 'linux-x86_64-v3-optimized'),
+                                         ('macos-latest', 'macos', 'macos-arm64')):
+            entry = build.split('- os: ' + os_name, 1)[1].split('- os: ', 1)[0]
+            self.assertIn('profile: ' + profile, entry)
+            self.assertIn('target: ' + target, entry)
+        self.assertIn('name: release-candidate-${{ matrix.os }}', build)
+        self.assertLess(build.index('cp "${executable}"'), build.index('tools/build_release.sh'))
+        self.assertLess(build.index('tools/build_release.sh'), build.index('Freeze staged benchmark CLI'))
 
     def test_merge_gate_includes_every_workflow_job(self):
         jobs = repository_file('.github/workflows/main.yml').read_text().split('\njobs:\n', 1)[1]
@@ -435,11 +463,14 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 self.assertEqual(launcher.read_text(), 'native //tools:process_resources_native')
                 # A later configuration switch can change bazel-bin or overwrite original artifacts.
                 (root / 'configured-output/native/tools/process_resources_native').write_text('overwritten')
+                helpers = ('expression_benchmark', 'expression_run_benchmark')
+                for target in helpers:
+                    (root / 'configured-output/native/xff/engine' / target).write_text('overwritten')
                 profile = 'linux-x86_64-v3-optimized'
                 environment.update(PROFILE=profile, BENCHMARK_HEAD='head', BENCHMARK_BASE='base')
                 if workflow == 'main.yml':
-                    (root / 'candidates').mkdir()
-                    staged = root / 'candidates' / ('xff-' + profile)
+                    (root / 'dist').mkdir()
+                    staged = root / 'dist' / ('xff-' + profile)
                 else:
                     pair = root / 'extended-build'
                     for role in ('head', 'base'):
@@ -460,6 +491,8 @@ class BenchmarkHistoryTest(unittest.TestCase):
                                cwd=root, env=environment, check=True, capture_output=True, text=True)
                 self.assertEqual(frozen.read_text(), 'production //xff/cli:xff')
                 self.assertEqual(launcher.read_text(), 'native //tools:process_resources_native')
+                for target in helpers:
+                    self.assertEqual((root / target).read_text(), 'native //xff/engine:' + target)
 
     def test_workflow_lto_builds_select_only_shipping_cli_targets(self):
         import shlex
