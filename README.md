@@ -248,9 +248,9 @@ use mold. Releases provide six stripped executables directly. Each has a matchin
 level-19 Zstandard-compressed `.tar.zst` archive.
 Each archive contains its own executable and matching symbol file under `debug/`; no `.tar.gz`
 duplicate is published. See the [latest release](https://github.com/mboworks/xff/releases/latest)
-for downloads and installation instructions. The Linux and macOS CI jobs run the core and
-extras tests, then build and execute each staged pair. Sanitizer jobs use their own Clang
-configurations. Each release also publishes
+for downloads and installation instructions. PR builds stage and smoke-test the optimized
+Linux and macOS pairs alongside the core and extras tests. Benchmark measurements wait for
+both. Sanitizer jobs use their own Clang configurations. Each release also publishes
 an attested `SHA256SUMS` manifest and installation instructions, including generation of the
 matching man page directly from the installed binary with `xff --pager=never --man`.
 

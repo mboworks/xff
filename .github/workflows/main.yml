@@ -162,18 +162,16 @@ jobs:
             bazel-testlogs/xff/engine/expression_allocations_test/test.log
           retention-days: 7
           if-no-files-found: error
-      # On main the Benchmarks workflow stages and qualifies these pairs.
-      # Ubuntu 24.04 keeps the optimized build within the glibc 2.39 baseline.
-      - name: Stage and smoke-test release artifacts
-        if: matrix.config.name == 'default' && github.event_name == 'pull_request'
-        env:
-          PROFILE: ${{ matrix.os == 'ubuntu-24.04' && 'optimized' || matrix.os == 'ubuntu-latest' && 'portable' || 'macos' }}
-        run: tools/build_release.sh "${PROFILE}" 0.0.0
-      - name: Upload release candidates
-        if: matrix.config.name == 'default' && github.event_name == 'pull_request'
+      # The PR benchmark builders stage optimized Linux and macOS in parallel.
+      # On main the Benchmarks workflow stages and qualifies all four pairs.
+      - name: Stage and smoke-test the portable Linux pair
+        if: matrix.config.name == 'default' && matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
+        run: tools/build_release.sh portable 0.0.0
+      - name: Upload portable Linux candidates
+        if: matrix.config.name == 'default' && matrix.os == 'ubuntu-latest' && github.event_name == 'pull_request'
         uses: actions/upload-artifact@v7
         with:
-          name: release-candidate-${{ matrix.os }}
+          name: release-candidate-ubuntu-latest
           path: dist/*
           retention-days: 7
           if-no-files-found: error
@@ -752,18 +750,25 @@ jobs:
           key: ${{ steps.bazel-cache.outputs.key }}
 
   benchmark-build:
-    needs: test
+    needs: [pre-commit, trunk]
     name: Benchmark build (${{ matrix.platform }})
     if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-latest
+          # Keep the optimized candidate within the glibc 2.39 baseline.
+          - os: ubuntu-24.04
             platform: linux
+            profile: optimized
+            target: linux-x86_64-v3-optimized
+            cache: default-ubuntu24
             timeout: 60
           - os: macos-latest
             platform: macos
+            profile: macos
+            target: macos-arm64
+            cache: default
             timeout: 60
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.timeout }}
@@ -779,31 +784,37 @@ jobs:
           python-version: "3.13"
       - uses: ./.github/actions/bazel-cache-restore
         with:
-          namespace: default
+          namespace: ${{ matrix.cache }}
+      # Copy every native helper before switching the Bazel configuration.
       - name: Build benchmark helpers (optimized, no LTO)
         run: |
           bazel build //tools:process_resources_native //xff/engine:expression_benchmark //xff/engine:expression_run_benchmark --config=clang_opt --disk_cache="${HOME}/.cache/bazel-disk"
           launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"
-      - uses: actions/download-artifact@v8
-        with:
-          name: release-candidate-${{ matrix.platform == 'linux' && 'ubuntu-24.04' || 'macos-latest' }}
-          path: candidates
-      - name: Freeze staged benchmark CLI
-        env:
-          PROFILE: ${{ matrix.platform == 'linux' && 'linux-x86_64-v3-optimized' || 'macos-arm64' }}
-        run: |
-          install -m 0755 "candidates/xff-${PROFILE}" "${RUNNER_TEMP}/benchmark-head"
-          echo "${PROFILE}" >"${RUNNER_TEMP}/release-profile"
-          shasum -a 256 "${RUNNER_TEMP}/benchmark-head"
-      - name: Stage expression benchmark executables
-        run: |
           for target in expression_benchmark expression_run_benchmark; do
             executable="$(bazel cquery "config(//xff/engine:${target}, target)" --config=clang_opt \
               --output=starlark --starlark:expr='target.files_to_run.executable.path')"
             cp "${executable}" "${RUNNER_TEMP}/${target}"
           done
+      - name: Stage and smoke-test release artifacts
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: tools/build_release.sh "${PROFILE}" 0.0.0
+      - name: Freeze staged benchmark CLI
+        env:
+          PROFILE: ${{ matrix.target }}
+        run: |
+          install -m 0755 "dist/xff-${PROFILE}" "${RUNNER_TEMP}/benchmark-head"
+          echo "${PROFILE}" >"${RUNNER_TEMP}/release-profile"
+          shasum -a 256 "${RUNNER_TEMP}/benchmark-head"
+      - name: Upload release candidates
+        uses: actions/upload-artifact@v7
+        with:
+          name: release-candidate-${{ matrix.os }}
+          path: dist/*
+          retention-days: 7
+          if-no-files-found: error
       - name: Package frozen binaries for all measurement candidates
         run: tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head release-profile benchmark-resource-launcher expression_benchmark expression_run_benchmark
       - name: Plan three measured rounds per shard
@@ -883,7 +894,7 @@ jobs:
 
   benchmark-expression:
     name: Benchmark expression measurements (${{ matrix.platform }})
-    needs: benchmark-build
+    needs: [test, benchmark-build]
     if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
@@ -952,7 +963,7 @@ jobs:
 
   benchmark-measure:
     name: Benchmark measurement (${{ matrix.platform }}, shard ${{ matrix.shard }})
-    needs: benchmark-build
+    needs: [test, benchmark-build]
     if: github.event_name == 'pull_request'
     strategy:
       fail-fast: false
@@ -984,10 +995,10 @@ jobs:
 
   benchmark-select-initial:
     name: Check initial benchmark agreement
-    needs: [benchmark-build, benchmark-measure]
+    needs: [test, benchmark-build, benchmark-measure]
     if:
-      always() && github.event_name == 'pull_request' && needs.benchmark-build.result == 'success' &&
-      needs.benchmark-measure.result != 'failure'
+      always() && github.event_name == 'pull_request' && needs.test.result == 'success' &&
+      needs.benchmark-build.result == 'success' && needs.benchmark-measure.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
       actions: read
@@ -1148,6 +1159,7 @@ jobs:
     name: Benchmark comparison (Linux and macOS, best 7 of 9)
     needs:
       [
+        test,
         benchmark-build,
         benchmark-measure,
         benchmark-select-initial,
@@ -1157,7 +1169,9 @@ jobs:
         benchmark-measure-fifth-linux,
         benchmark-measure-fifth-macos,
       ]
-    if: always() && github.event_name == 'pull_request' && needs.benchmark-build.result == 'success'
+    if: >-
+      always() && github.event_name == 'pull_request' &&
+      needs.test.result == 'success' && needs.benchmark-build.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       actions: read

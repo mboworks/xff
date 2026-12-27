@@ -29,7 +29,10 @@ the matching `xff_full` for extended workloads.
 - **macOS** continues the native ARM64 history (libSystem, `-O2`).
 
 All four use ThinLTO. The reports identify the release target and executable
-SHA-256. PR previews use the staged optimized Linux and native macOS candidates.
+SHA-256. PR benchmark jobs build the optimized Linux and native macOS pairs
+alongside the test matrix. They copy the benchmark helpers before switching
+Bazel configurations and use the smoke-tested CLI from each pair for previews.
+Measurements wait for both the builds and the test matrix to pass.
 The separate PR comparison runs both x86-64 Linux full builds together with optimized
 as the reference, and measures the macOS full build on Apple Silicon.
 

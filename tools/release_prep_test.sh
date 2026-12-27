@@ -259,7 +259,7 @@ test_release_binaries_use_shared_configuration_and_staging() {
   for workflow in "${release_workflow}" "${main_workflow}"; do
     expected=1
     if [[ "${workflow}" == "${main_workflow}" ]]; then
-      expected=2
+      expected=3
     fi
     if [ "$(count_lines_with 'tools/build_release.sh' "${workflow}")" -ne "${expected}" ]; then
       fail "${workflow}: build and smoke-test using the same release script"
