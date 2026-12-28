@@ -193,6 +193,9 @@ New local collections default to the versioned `broad/v2` and `deep/v2` layouts 
 nested exact-count anchors and is reused in layout, worker-count, file-count order. Broad uses
 shallow groups of at most 64 generated files; deep uses a narrow chain with at most 512 generated
 files per directory. Both layouts are prepared before measurement and verified unchanged afterward.
+The longest path in the standard deep tree uses 1,002 bytes before the temporary directory
+prefix. Serial setup and verification use relative paths to stay within the macOS path limit.
+The commands still run from their original anchors with the same filenames and expected output.
 Pass `--layout-revision=legacy` to continue an existing legacy dataset explicitly. The `.gitignore`
 is included in reported input counts and throughput in every revision. No third-party corpus is
 downloaded, and hosted CI remains unchanged until the local measurements support a separate decision.

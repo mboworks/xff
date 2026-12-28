@@ -5,6 +5,7 @@
 import base64
 import copy
 import contextlib
+from dataclasses import replace
 import io
 import json
 import os
@@ -332,6 +333,43 @@ thread.join()
         self.assertEqual(result['contract']['fixture_version'], 3)
         self.assertEqual(result['contract']['collection_order'], 'layout, worker count, file count')
         self.assertEqual([layout['name'] for layout in result['contract']['layouts']], ['broad', 'deep'])
+
+    def test_deep_layout_io_fits_macos_path_limit_without_changing_measurement_paths(self):
+        # Exercise the same depth as the standard 100k tree with only 98 files.
+        layout = replace(compare.benchmark_layouts.LAYOUTS['deep/v2'], files_per_directory=1)
+        fixture = compare.benchmark_fixture
+        cwd = Path.cwd()
+        with (mock.patch.dict(compare.benchmark_layouts.LAYOUTS, {'deep/v2': layout}),
+              mock.patch.object(compare, 'tool_info', return_value={'status': 'unavailable', 'path': '/unused'}),
+              mock.patch.object(fixture, 'materialize', wraps=fixture.materialize) as populate,
+              mock.patch.object(fixture, 'tree_identity', wraps=fixture.tree_identity) as verify,
+              mock.patch.object(compare, 'scenarios', wraps=compare.scenarios) as scenarios):
+            result = compare.collect_scales(Path('/unused'), [98], depth=2, repetitions=1, keep=1,
+                                            cpu_counts=(1,), layouts=('deep/v2',))
+        self.assertEqual(Path.cwd(), cwd)
+        root, rows, *_ = scenarios.call_args.args
+        self.assertTrue(root.is_absolute())
+        self.assertEqual(len(rows), 98)
+        self.assertTrue(all(path.is_relative_to(root) for path, _ in rows))
+        self.assertGreaterEqual(max(len(os.fsencode(path)) for path, _ in rows), 1024)
+        entries = populate.call_args.args[1]
+        for operation in (populate, verify):
+            prefix = operation.call_args.args[0]
+            self.assertLess(max(len(os.fsencode(prefix / entry.name)) for entry in entries), 1024)
+        self.assertEqual(result['tasks'][0]['expected_count'], 98)
+        self.assertFalse(root.exists())
+
+    def test_prepared_layout_restores_directory_and_cleans_up_after_io_failure(self):
+        cwd = Path.cwd()
+        for operation in ('materialize', 'tree_identity'):
+            with (self.subTest(operation=operation), tempfile.TemporaryDirectory() as parent,
+                  mock.patch.object(compare, 'tool_info', return_value={'status': 'unavailable', 'path': '/unused'}),
+                  mock.patch.object(compare.benchmark_fixture, operation, side_effect=OSError('fixture I/O'))):
+                with self.assertRaisesRegex(OSError, 'fixture I/O'):
+                    compare.collect_scales(Path('/unused'), [10], repetitions=1, cpu_counts=(1,),
+                                           layouts=('deep/v2',), fixture_parent=parent)
+                self.assertEqual(Path.cwd(), cwd)
+                self.assertEqual(list(Path(parent).iterdir()), [])
 
     def test_warmup_is_discarded_and_tools_are_interleaved(self):
         calls = []
