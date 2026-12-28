@@ -34,6 +34,11 @@ absl::StatusOr<DirectoryNames> FileSystem::ReadCompactNames(std::string_view dir
   return names;
 }
 
+absl::StatusOr<LazyDirectory> FileSystem::ReadLazyDirectory(std::string_view dir) const {
+  MBO_ASSIGN_OR_RETURN(auto names, ReadCompactNames(dir));
+  return LazyDirectory{.names = std::move(names)};
+}
+
 absl::StatusOr<DirectoryMetadata> FileSystem::ReadDirMetadata(std::string_view, MetadataFields) const {
   return absl::UnimplementedError("filesystem does not support directory metadata observations");
 }

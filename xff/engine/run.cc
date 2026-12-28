@@ -1116,6 +1116,10 @@ class ControlledFileSystem : public vfs::FileSystem {
     return fs_.ReadCompactNames(dir);
   }
 
+  absl::StatusOr<vfs::LazyDirectory> ReadLazyDirectory(std::string_view dir) const override {
+    return fs_.ReadLazyDirectory(dir);
+  }
+
   absl::StatusOr<vfs::Metadata> Stat(std::string_view path, bool follow) const override {
     return fs_.Stat(path, follow);
   }
@@ -1234,6 +1238,15 @@ std::optional<std::string> BlockedAction(const parser::Expr& expr, const config:
     return blocked;
   }
   return expr.rhs ? BlockedAction(*expr.rhs, policy) : std::nullopt;
+}
+
+// A listing may retain a directory identity only when the command cannot
+// replace it or delegate to a command that can change the host filesystem.
+bool CanRetainDirectoryForStat(const parser::Expr& expr) {
+  if (expr.kind == parser::Expr::Kind::kPredicate) {
+    return !ActionCapability(*expr.descriptor);
+  }
+  return CanRetainDirectoryForStat(*expr.lhs) && (!expr.rhs || CanRetainDirectoryForStat(*expr.rhs));
 }
 
 // Resolve once from capabilities. Only an unconditional metadata consumer allows eager
@@ -6203,6 +6216,8 @@ RunResult RunFindCore(
       || absl::c_any_of(column_templates, [](const fields::Template& field) { return field.NeedsBirthTime(); })
       || absl::c_any_of(summary_templates, [](const auto& item) { return item.has_value() && item->NeedsBirthTime(); });
   options.metadata_fields = birth_time ? vfs::MetadataFields::kBirthTime : vfs::MetadataFields::kBasic;
+  options.retain_directory_for_stat =
+      options.metadata == MetadataDemand::kOnDemand && expression && CanRetainDirectoryForStat(*expression);
   // Only independent audited predicates enter the matcher pool. Keep traversal controls,
   // side effects and every unclassified feature in the ordinary coordinator evaluator.
   mbo::types::OptionalRef<const parser::Expr> parallel_expression;

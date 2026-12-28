@@ -30,6 +30,7 @@
 #include <utility>
 #include <vector>
 
+#include "absl/cleanup/cleanup.h"
 #include "absl/functional/function_ref.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
@@ -270,6 +271,112 @@ struct NameListingTest : ::testing::Test {
     return observations;
   }
 };
+
+struct DirectoryProbe final : FakeFs {
+  bool SupportsNameOnlyListings() const override { return true; }
+
+  absl::StatusOr<vfs::LazyDirectory> ReadLazyDirectory(std::string_view dir) const override {
+    MBO_ASSIGN_OR_RETURN(auto names, ReadCompactNames(dir));
+    events.push_back(absl::StrCat("open ", dir));
+    absl::Cleanup close = [this] { events.emplace_back("closed"); };
+    return vfs::LazyDirectory{
+        .names = std::move(names),
+        .stat =
+            [this, close = std::move(close)](const std::string& name, std::string_view path) {
+              events.push_back(absl::StrCat("stat ", name, " ", path));
+              return Stat(path, false);
+            },
+    };
+  }
+
+  mutable std::vector<std::string> events;
+};
+
+TEST_F(NameListingTest, LazyLookupsShareOneDirectoryAndReleaseItBeforeDescent) {
+  DirectoryProbe filesystem;
+  filesystem.AddDir("/r", 1, {FileEntry("/r/a", "a"), FileEntry("/r/b", "b"), DirEntry("/r/sub", "sub")});
+  filesystem.AddFile("/r/a", 1);
+  filesystem.AddDir("/r/sub", 1, {FileEntry("/r/sub/c", "c")});
+  filesystem.AddFile("/r/sub/c", 1);
+  const auto roots = std::to_array<std::string>({"/r"});
+  WalkOptions options{
+      .sort = SortOrder::kDir,
+      .metadata = MetadataDemand::kOnDemand,
+      .metadata_fields = vfs::MetadataFields::kBasic,
+      .retain_directory_for_stat = true,
+  };
+  const auto check = [&](bool consume, bool early_stop = false) {
+    filesystem.events.clear();
+    EXPECT_THAT(
+        Walk(
+            filesystem, roots, options,
+            [&](const Visit& visit) {
+              if (consume) {
+                for (int attempt = 0; attempt < 2; ++attempt) {
+                  if (visit.name == "b") {
+                    EXPECT_THAT(visit.EnsureMetadata(), StatusIs(absl::StatusCode::kNotFound));
+                  } else {
+                    EXPECT_THAT(visit.EnsureMetadata(), IsOk());
+                  }
+                }
+              }
+              return early_stop && visit.name == "a" ? WalkAction::kStop : WalkAction::kContinue;
+            },
+            [](std::string_view, absl::Status status) { EXPECT_THAT(status, IsOk()); }),
+        IsOk());
+  };
+  check(false);
+  EXPECT_THAT(filesystem.events, ElementsAre("open /r", "closed", "open /r/sub", "closed"));
+  check(true);
+  EXPECT_THAT(
+      filesystem.events,
+      ElementsAre("open /r", "stat a /r/a", "stat b /r/b", "closed", "open /r/sub", "stat c /r/sub/c", "closed"));
+  check(true, true);
+  EXPECT_THAT(filesystem.events, ElementsAre("open /r", "stat a /r/a", "closed"));
+  options.symlinks = SymlinkMode::kAll;
+  check(true);
+  EXPECT_THAT(filesystem.events, IsEmpty());
+  options.symlinks = SymlinkMode::kNever;
+  options.metadata_fields = vfs::MetadataFields::kBirthTime;
+  check(true);
+  EXPECT_THAT(filesystem.events, IsEmpty());
+  options.metadata_fields = vfs::MetadataFields::kBasic;
+  options.metadata = MetadataDemand::kNever;
+  check(false);
+  EXPECT_THAT(filesystem.events, IsEmpty());
+}
+
+TEST_F(NameListingTest, ReadAheadDoesNotRetainDirectoryHandles) {
+  DirectoryProbe filesystem;
+  filesystem.AddDir("/r", 1, {DirEntry("/r/a", "a"), DirEntry("/r/b", "b")});
+  for (const std::string dir : {"/r/a", "/r/b"}) {
+    filesystem.AddDir(dir, 1, {FileEntry(dir + "/leaf", "leaf")});
+    filesystem.AddFile(dir + "/leaf", 1);
+  }
+  const auto roots = std::to_array<std::string>({"/r"});
+  const WalkOptions options{
+      .sort = SortOrder::kDir,
+      .workers = 3,
+      .metadata = MetadataDemand::kOnDemand,
+      .metadata_fields = vfs::MetadataFields::kBasic,
+      .retain_directory_for_stat = true,
+  };
+  std::vector<std::string> files;
+  EXPECT_THAT(
+      Walk(
+          filesystem, roots, options,
+          [&](const Visit& visit) {
+            EXPECT_THAT(visit.EnsureMetadata(), IsOk());
+            if (visit.name == "leaf") {
+              files.emplace_back(visit.path);
+            }
+            return WalkAction::kContinue;
+          },
+          [](std::string_view, absl::Status status) { EXPECT_THAT(status, IsOk()); }),
+      IsOk());
+  EXPECT_THAT(files, ElementsAre("/r/a/leaf", "/r/b/leaf"));
+  EXPECT_THAT(filesystem.events, ElementsAre("open /r", "closed"));
+}
 
 TEST_F(NameListingTest, FullPathObservationsKeepSymlinkFollowingOrderingAndLazyMetadata) {
   static constexpr auto kOrders = std::to_array({
@@ -537,10 +644,12 @@ TEST_F(NameListingTest, LazyTypeChangesSurviveWideCacheGrowthAndLaterDirectoryTr
   children.push_back(FileEntry("/root/changed", "changed"));
   filesystem.AddDir("/root/changed", 1, {FileEntry("/root/changed/nested", "nested")});
   filesystem.AddFile("/root/changed/nested", 1);
+  // Change the type of subsequent leaves too. Only type changes and
+  // failures grow the segmented cache past the first directory.
   for (std::size_t index = 0; index < 130; ++index) {
     const std::string name = absl::StrCat("item-", index);
     const std::string path = absl::StrCat("/root/", name);
-    children.push_back(FileEntry(path, name));
+    children.push_back(SymlinkEntry(path, name));
     filesystem.AddFile(path, 1);
   }
   filesystem.AddDir("/root", 1, std::move(children));
@@ -554,11 +663,15 @@ TEST_F(NameListingTest, LazyTypeChangesSurviveWideCacheGrowthAndLaterDirectoryTr
             ++visited;
             if (visit.path == "/root/changed") {
               EXPECT_THAT(visit.metadata.type, vfs::FileType::kRegular);
+            } else if (visit.name.starts_with("item-")) {
+              EXPECT_THAT(visit.metadata.type, vfs::FileType::kSymlink);
             }
             EXPECT_THAT(visit.EnsureMetadata(), IsOk());
             EXPECT_THAT(visit.EnsureMetadata(), IsOk());
             if (visit.path == "/root/changed") {
               EXPECT_THAT(visit.metadata.type, vfs::FileType::kDirectory);
+            } else if (visit.name.starts_with("item-")) {
+              EXPECT_THAT(visit.metadata.type, vfs::FileType::kRegular);
             }
             if (visit.path.starts_with("/root/changed")) {
               changed.emplace_back(visit.path);

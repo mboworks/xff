@@ -42,6 +42,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -55,6 +56,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -332,11 +334,30 @@ auto& DirectoryReadBuffer() {
 }
 #endif
 
+// Local directory readers supply a native, NUL-terminated child name.
+// XFF_HOST_IO: read basic fields from the directory already used for enumeration.
+absl::StatusOr<Metadata> StatChild(int descriptor, const std::string& name, std::string_view path) {
+  // A short basename must not make an overlong traversal path succeed.
+  if (path.size() >= PATH_MAX) {
+    return LocalFs{}.StatFields(path, false, MetadataFields::kBasic);
+  }
+  struct stat st{};
+  if (::fstatat(descriptor, name.c_str(), &st, AT_SYMLINK_NOFOLLOW) != 0) {
+    const int error = errno;
+    return absl::ErrnoToStatus(error, absl::StrCat("lstat('", path, "')"));
+  }
+#if defined(__APPLE__)
+  return MetadataFromStat(st, absl::TimeFromTimespec(st.st_birthtimespec));
+#else
+  return MetadataFromStat(st, std::nullopt);
+#endif
+}
+
 // The two listing formats share record validation and error handling. Each
 // appender owns the name before the next read can overwrite the native buffer.
-template<typename Append>
+template<typename Append, typename Retain = std::nullopt_t>
 // XFF_HOST_IO: read a native directory through a private, read-only descriptor.
-absl::Status ForEachDirectoryName(std::string_view dir, const Append& append) {
+absl::Status ForEachDirectoryName(std::string_view dir, const Append& append, const Retain& retain = std::nullopt) {
   const std::string dir_str(dir);
   const auto consume = [&](std::string_view name, unsigned char type) {
     if (name != "." && name != "..") {
@@ -349,7 +370,7 @@ absl::Status ForEachDirectoryName(std::string_view dir, const Append& append) {
   if (descriptor < 0) {
     return absl::ErrnoToStatus(errno, absl::StrCat("opendir('", dir, "')"));
   }
-  const absl::Cleanup close = [&] { ::close(descriptor); };
+  absl::Cleanup close = [descriptor] { ::close(descriptor); };
   auto& buffer = DirectoryReadBuffer();
   for (;;) {
     const auto bytes = ::getdents64(descriptor, buffer.data(), buffer.size());
@@ -380,12 +401,18 @@ absl::Status ForEachDirectoryName(std::string_view dir, const Append& append) {
       block.remove_prefix(size);
     }
   }
+  if constexpr (std::is_same_v<Retain, std::nullopt_t>) {
+    std::move(close).Invoke();
+  } else {
+    retain(descriptor, std::move(close));
+  }
 #else
   DIR* dirp = ::opendir(dir_str.c_str());
   if (dirp == nullptr) {
     return absl::ErrnoToStatus(errno, absl::StrCat("opendir('", dir, "')"));
   }
 
+  absl::Cleanup close = [dirp] { ::closedir(dirp); };
   errno = 0;
   // Thread-safe here: each directory is opened and iterated by exactly one worker, so this DIR* is
   // never shared across threads. readdir is only unsafe for threads sharing a stream (readdir_r, the
@@ -398,9 +425,13 @@ absl::Status ForEachDirectoryName(std::string_view dir, const Append& append) {
     errno = 0;
   }
   const int read_errno = errno;
-  ::closedir(dirp);
   if (read_errno != 0) {
     return absl::ErrnoToStatus(read_errno, absl::StrCat("readdir('", dir, "')"));
+  }
+  if constexpr (std::is_same_v<Retain, std::nullopt_t>) {
+    std::move(close).Invoke();
+  } else {
+    retain(dirfd(dirp), std::move(close));
   }
 #endif
   return absl::OkStatus();
@@ -429,6 +460,25 @@ absl::StatusOr<DirectoryNames> LocalFs::ReadCompactNames(std::string_view dir) c
     entry.type = type;
   }));
   return names;
+}
+
+absl::StatusOr<LazyDirectory> LocalFs::ReadLazyDirectory(std::string_view dir) const {
+  LazyDirectory listing;
+  MBO_RETURN_IF_ERROR(ForEachDirectoryName(
+      dir,
+      [&](std::string_view name, FileType type) {
+        auto& entry = listing.names.emplace_back();
+        entry.name.assign(name);
+        entry.type = type;
+      },
+      [&](int descriptor, auto close) {
+        if (descriptor >= 0) {
+          listing.stat = [descriptor, close = std::move(close)](const std::string& name, std::string_view path) {
+            return StatChild(descriptor, name, path);
+          };
+        }
+      }));
+  return listing;
 }
 
 absl::StatusOr<Metadata> LocalFs::Stat(std::string_view path, bool follow_symlinks) const {

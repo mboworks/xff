@@ -417,7 +417,8 @@ its measured gains and remaining costs are documented there too.
 Field selection is independent of eager versus lazy demand. Ordinary traversal and size, owner,
 mode and modification-time consumers request portable stat fields. Birth-time predicates and compiled
 `{btime}` fields request creation time too; arbitrary entry callbacks retain complete metadata.
-Linux basic requests use `stat`/`lstat`. Creation-time requests use one `statx` lookup for basic fields
+Linux basic requests use `stat` or `lstat`, with the directory-relative option below.
+Creation-time requests use one `statx` lookup for basic fields
 and birth time, with a portable fallback when unavailable or incomplete. macOS already supplies birth
 time in ordinary stat results, so it needs no extra call. The request is resolved once per walk;
 a walk containing a birth-time consumer requests that field whenever its metadata is loaded.
@@ -426,7 +427,19 @@ Fuzzy predicates compile the extended query once. A truth-only lookup skips rank
 quality thresholds, `{fuzzy}`, result-set selection and score ordering retain scored evaluation.
 Deferred-expression memoization is allocated only when the expression contains a deferred consumer.
 
-Lazy metadata is exclusively owned by the coordinator after a directory-read future hands
-off its listing. Its cached value and status need neither locks nor atomics. Matcher workers
+When the coordinator reads a compact listing synchronously, it can keep that directory open for
+on-demand, non-following basic metadata. The local backend uses `fstatat` with
+`AT_SYMLINK_NOFOLLOW` on the enumerated child name. This avoids resolving every ancestor for
+every match. If another process replaces a parent, these lookups still see the original directory.
+The full path remains available for diagnostics and for the usual path length checks. Content
+reads and later descent still resolve paths independently. This does not provide a tree snapshot.
+
+The handle closes before descent or on early exit. Queued sibling listings close their handles
+during enumeration. Commands that can execute programs or mutate files, requests for birth time,
+and backends that only supply names keep path-based lookups.
+
+The coordinator owns lazy metadata after a directory-read future hands off its listing.
+A successful lookup with an unchanged type stays in the visit. Errors and changed types stay
+in the listing so a newly discovered directory can still be traversed. Matcher workers
 receive owned entries without lazy loaders, and their eligibility excludes metadata predicates.
 Presentation may consume the eager metadata carried by those entries after matching completes.

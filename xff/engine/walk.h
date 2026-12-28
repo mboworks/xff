@@ -111,6 +111,9 @@ struct WalkOptions {
   // Only for read-only visitors that cannot prune. Allow one child directory
   // read to overlap its parent's visits when no sibling reads can overlap.
   bool read_only_listing = false;
+  // Allow a synchronous, read-only listing to retain its directory handle.
+  // Callers that may rename entries or execute external commands leave this off.
+  bool retain_directory_for_stat = false;
 };
 
 // One visited entry handed to the `Visitor`. `path`/`name` reference storage

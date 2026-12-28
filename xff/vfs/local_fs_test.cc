@@ -26,6 +26,7 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -463,6 +464,43 @@ TEST_F(LocalFsTest, MetadataMatchesNativeStatForFilesDirectoriesAndLinks) {
 #endif
     }
   }
+}
+
+TEST_F(LocalFsTest, RelativeStatsKeepBasicFieldsAndNeverFollowLinks) {
+  MBO_ASSERT_OK_AND_ASSIGN(const auto listing, local_fs_.ReadLazyDirectory(root_.string()));
+  ASSERT_THAT(listing.stat, IsTrue());
+  EXPECT_THAT(listing.names, SizeIs(3));
+  for (const std::string name : {"file.txt", "sub", "link"}) {
+    SCOPED_TRACE(name);
+    const auto path = Path(name);
+    MBO_ASSERT_OK_AND_ASSIGN(const auto expected, local_fs_.StatFields(path, false, MetadataFields::kBasic));
+    MBO_ASSERT_OK_AND_ASSIGN(const auto actual, listing.stat(name, path));
+    EXPECT_THAT(actual.type, Eq(expected.type));
+    EXPECT_THAT(actual.size, Eq(expected.size));
+    EXPECT_THAT(actual.blocks, Eq(expected.blocks));
+    EXPECT_THAT(actual.mode, Eq(expected.mode));
+    EXPECT_THAT(actual.nlink, Eq(expected.nlink));
+    EXPECT_THAT(actual.uid, Eq(expected.uid));
+    EXPECT_THAT(actual.gid, Eq(expected.gid));
+    EXPECT_THAT(actual.ino, Eq(expected.ino));
+    EXPECT_THAT(actual.dev, Eq(expected.dev));
+    EXPECT_THAT(actual.atime, Eq(expected.atime));
+    EXPECT_THAT(actual.mtime, Eq(expected.mtime));
+    EXPECT_THAT(actual.ctime, Eq(expected.ctime));
+    EXPECT_THAT(actual.btime, Eq(expected.btime));
+  }
+}
+
+TEST_F(LocalFsTest, LazyListingsRetainPathsInErrorsAndRejectMissingDirectories) {
+  EXPECT_THAT(local_fs_.ReadLazyDirectory(Path("missing")), StatusIs(absl::StatusCode::kNotFound));
+  MBO_ASSERT_OK_AND_ASSIGN(const auto listing, local_fs_.ReadLazyDirectory(root_.string()));
+  ASSERT_THAT(listing.stat, IsTrue());
+  EXPECT_THAT(
+      listing.stat("missing", Path("missing")), StatusIs(absl::StatusCode::kNotFound, HasSubstr(Path("missing"))));
+  const auto long_path = root_.string() + std::string(PATH_MAX, '/') + "file.txt";
+  const auto expected = local_fs_.StatFields(long_path, false, MetadataFields::kBasic);
+  ASSERT_THAT(expected, Not(IsOk()));
+  EXPECT_THAT(listing.stat("file.txt", long_path), StatusIs(expected.status().code(), HasSubstr(long_path)));
 }
 
 TEST_F(LocalFsTest, BasicMetadataPreservesPortableFieldsAndErrors) {

@@ -62,8 +62,10 @@ std::string_view Basename(std::string_view path) {
 // Complete observations live beside a listing instead of inside every sortable child.
 using CompleteMetadata = vfs::MetadataObservation;
 
-using LazyMetadataPool =
-    mbo::container::SegmentedVector<CompleteMetadata, {.segment_size = 64, .segment_reservation = 0}>;
+struct LazyMetadataPool {
+  mbo::container::SegmentedVector<CompleteMetadata, {.segment_size = 64, .segment_reservation = 0}> entries;
+  vfs::ChildStat stat;
+};
 
 struct Stated {
   ~Stated() = default;
@@ -139,7 +141,7 @@ struct ChildBatch {
 using Listing = absl::StatusOr<ChildBatch>;
 
 // One coordinator owns each completed listing. Its callback observation stays stable
-// when a lazy read fills the listing-owned cache, including cached errors and type changes.
+// during lazy reads. Only a change of file type can affect how traversal continues.
 struct VisitMetadata {
   const Stated& stated;
   LazyMetadataPool& pool;
@@ -148,6 +150,7 @@ struct VisitMetadata {
   bool follow;
   vfs::MetadataFields fields;
   std::optional<vfs::Metadata> hint;
+  bool loaded = false;
 
   static std::optional<vfs::Metadata> InitialHint(const Stated& stated) {
     if (stated.complete) {
@@ -159,17 +162,24 @@ struct VisitMetadata {
   const vfs::Metadata& Value() const { return hint ? *hint : stated.complete->value; }
 
   absl::Status Load() {
+    if (loaded) {
+      return absl::OkStatus();
+    }
     if (!stated.complete && hint) {
-      auto metadata = fs.StatFields(path, follow, fields);
-      auto& cached = pool.emplace_back(
-          CompleteMetadata{
-              .value = metadata.ok() ? *metadata : *hint,
-              .status = metadata.status(),
-          });
-      stated.complete.set_ref(cached);
+      auto metadata = pool.stat ? pool.stat(stated.name, path) : fs.StatFields(path, follow, fields);
       if (metadata.ok()) {
         *hint = *metadata;
+        if (hint->type == stated.type) {
+          // The visit already owns this observation. No subsequent descent
+          // depends on it because directories always start with eager metadata.
+          loaded = true;
+          return absl::OkStatus();
+        }
       }
+      // A race may have turned a file into a directory. Preserve the changed
+      // observation through descent and cache any lookup failure as before.
+      auto& cached = pool.entries.emplace_back(CompleteMetadata{.value = *hint, .status = metadata.status()});
+      stated.complete.set_ref(cached);
     }
     return stated.complete->status;
   }
@@ -792,6 +802,15 @@ class Walker {
 
   Listing ReadOrdinaryNow(const std::string& dir) {
     if (UseCompactNames()) {
+      // Only the coordinator can retain a directory during its visit. Queued
+      // sibling reads close at enumeration, independent of the read-ahead window.
+      if (options_.retain_directory_for_stat && options_.metadata == MetadataDemand::kOnDemand && !follow_children_
+          && options_.metadata_fields == vfs::MetadataFields::kBasic) {
+        MBO_ASSIGN_OR_RETURN(auto listing, fs_.ReadLazyDirectory(dir));
+        ChildBatch batch = FinishCompactNames(std::move(listing.names), dir);
+        batch.lazy.stat = std::move(listing.stat);
+        return batch;
+      }
       MBO_ASSIGN_OR_RETURN(auto names, fs_.ReadCompactNames(dir));
       if (options_.workers > 1 && names.size() >= 4 * kStatChunk && CanShareListingCpu()
           && std::ranges::all_of(names, [](const vfs::DirectoryName& name) {
@@ -1209,6 +1228,8 @@ class Walker {
           }
         }
       }
+      // Close before any descent, including a deep chain of single-child directories.
+      batch.lazy.stat = nullptr;
       batch.names.release();
       if (stopped_) {
         return;
