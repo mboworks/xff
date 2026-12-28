@@ -604,7 +604,6 @@ built-in suffixes, known and unknown names, and varying case. It searches
 for `IMAGE/*` with `--sort=none`. Training used only the small flat
 fixture and a separate override.
 
-
 Full LTO with PGO led on the additional queries and both MIME tests.
 Compared with full LTO plus PGO, the proposed build took 0.95% longer
 on the six queries, 1.19% longer on checkout MIME and 1.16% longer
@@ -755,13 +754,12 @@ do not measure elapsed time.
 | metadata-time | 10    | find     |     930 |  49.6% |     23.2% |        10.0% |
 
 The loader accounts for about two fifths of the short xff samples.
-Find also pays substantial loader costs. Compare the absolute counts
-across equal numbers of invocations. The proposed lean binary has
-498 loader samples against find's 465. Its total is 1,202 against
-760. Focusing exclusively on the loader would miss much of the
-remaining difference. Measure command setup, configuration and
-allocations before starting traversal, and keep the loaded libraries
-and relocation count visible in that comparison.
+For the same number of invocations, the proposed lean binary had
+498 loader samples against 465 for find. The total sample counts
+were 1,202 and 760. The loader explains only part of that gap.
+Measure command setup, configuration and allocations before starting
+traversal. Include the loaded libraries and relocation counts in
+that comparison.
 
 ## What does LTO actually do here?
 
@@ -1093,7 +1091,6 @@ saved 4.29% and 3.48%. BOLT used less peak memory than plain PGO,
 but took over 3% longer on both suites. Adding BOLT to PGO changed
 time by -0.14% and +0.07%. The two experiments agree that the
 incremental benefit of a rewrite after training is small.
-
 
 ### Hot and cold text
 
