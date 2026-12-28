@@ -6,6 +6,7 @@
 import argparse
 import base64
 from collections import Counter
+from contextlib import chdir, contextmanager
 import hashlib
 import html
 import json
@@ -304,6 +305,41 @@ def collect(binary, files=2000, depth=40, repetitions=9, worker=None, require_to
     return report
 
 
+@contextmanager
+def _prepared_layouts(layouts, file_counts, fixture_parent, require_memory, progress):
+    if layouts is None:
+        yield None, None
+        return
+    storage = fixture_storage(fixture_parent, require_memory)
+    with tempfile.TemporaryDirectory(prefix='xff-prepared-layouts-', dir=storage['parent']) as directory:
+        parent = Path(directory)
+        prepared_fixtures = {}
+        layout_definitions = []
+        for layout in benchmark_layouts.registered(layouts):
+            prepared = benchmark_layouts.prepare(layout.label, tuple(file_counts))
+            root = parent / layout.label.replace('/', '-')
+            progress(f'Preparing layout: {layout.label}', force=True)
+            # The standard deep/v2 tree alone takes 1002 bytes of Darwin's 1024-byte
+            # path limit. Keep the temporary prefix out of serial setup and verification.
+            # Measurement commands, callbacks and row filtering still use absolute roots.
+            with chdir(parent):
+                rows = [(parent / path, data)
+                        for path, data in benchmark_fixture.materialize(Path(root.name), prepared.entries)]
+            prepared_fixtures[layout.name] = (prepared, root, rows)
+            definition = prepared.identity
+            definition['generator_identity'] = benchmark_layouts.generator_identity(prepared)
+            definition['anchor_hashes'] = {str(key): value for key, value in prepared.anchor_hashes.items()}
+            layout_definitions.append(definition)
+        try:
+            yield prepared_fixtures, layout_definitions
+        finally:
+            for prepared, root, _ in prepared_fixtures.values():
+                with chdir(parent):
+                    actual = benchmark_fixture.tree_identity(Path(root.name))
+                if actual != benchmark_fixture.materialized_identity(prepared.entries):
+                    raise ValueError(f'prepared layout changed during measurement: {prepared.layout.label}')
+
+
 def collect_scales(binary, file_counts, depth=40, repetitions=9, require_tools=False,
                    fixture_parent=None, require_memory=False, cpu_counts=(1, 4), require_cpu_affinity=False, keep=None, fixtures=None,
                    shard_plan=None, shard_index=0, progress=None, layouts=None, resource_launcher=None,
@@ -329,24 +365,6 @@ def collect_scales(binary, file_counts, depth=40, repetitions=9, require_tools=F
                                for (shape, count), value in sorted((fixtures or {}).items())]}
     progress = progress or MeasurementProgress()
     total_scales = len({(files, cpus) for files, cpus, _ in selected}) if selected is not None else len(cpu_counts) * len(file_counts)
-    prepared_fixtures = None
-    prepared_directory = None
-    layout_definitions = None
-    if layouts is not None:
-        storage = fixture_storage(fixture_parent, require_memory)
-        prepared_directory = tempfile.TemporaryDirectory(prefix='xff-prepared-layouts-', dir=storage['parent'])
-        prepared_fixtures = {}
-        layout_definitions = []
-        for layout in benchmark_layouts.registered(layouts):
-            prepared = benchmark_layouts.prepare(layout.label, tuple(file_counts))
-            root = Path(prepared_directory.name) / layout.label.replace('/', '-')
-            progress(f'Preparing layout: {layout.label}', force=True)
-            rows = benchmark_fixture.materialize(root, prepared.entries)
-            prepared_fixtures[layout.name] = (prepared, root, rows)
-            definition = prepared.identity
-            definition['generator_identity'] = benchmark_layouts.generator_identity(prepared)
-            definition['anchor_hashes'] = {str(key): value for key, value in prepared.anchor_hashes.items()}
-            layout_definitions.append(definition)
     if layouts is not None:
         shapes_order = [layout.name for layout in benchmark_layouts.registered(layouts)]
         coordinates = ((cpus, files, shape) for shape in shapes_order for cpus in cpu_counts for files in file_counts)
@@ -354,7 +372,8 @@ def collect_scales(binary, file_counts, depth=40, repetitions=9, require_tools=F
     else:
         coordinates = ((cpus, files, None) for cpus in cpu_counts for files in file_counts)
     completed_scales = 0
-    try:
+    with _prepared_layouts(layouts, file_counts, fixture_parent, require_memory, progress) as prepared:
+        prepared_fixtures, layout_definitions = prepared
         for cpus, files, shape in coordinates:
             shapes = ([shape] if shape is not None else
                       [name for name in ('broad', 'deep') if selected is None or (files, cpus, name) in selected])
@@ -392,12 +411,6 @@ def collect_scales(binary, file_counts, depth=40, repetitions=9, require_tools=F
                 if combined["contract"]["affinity_by_cpu_count"].setdefault(str(cpus), affinity) != affinity:
                     raise ValueError("CPU affinity changed between fixture scales")
                 combined["tasks"].extend(report["tasks"])
-    finally:
-        if prepared_directory is not None:
-            for prepared, root, _ in prepared_fixtures.values():
-                if benchmark_fixture.tree_identity(root) != benchmark_fixture.materialized_identity(prepared.entries):
-                    raise ValueError(f'prepared layout changed during measurement: {prepared.layout.label}')
-            prepared_directory.cleanup()
     if combined is None:
         raise ValueError('shard contains no measurements')
     if shard_plan:
