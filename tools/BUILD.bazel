@@ -856,6 +856,35 @@ py_test(
     deps = [":test_paths_lib"],
 )
 
+py_library(
+    name = "release_pgo_lib",
+    srcs = ["release_pgo.py"],
+    imports = ["."],
+    deps = [
+        ":benchmark_compare_lib",
+        ":benchmark_extended_lib",
+    ],
+)
+
+py_library(
+    name = "release_smoke_lib",
+    srcs = [
+        "release_smoke.py",
+        "release_smoke_unicode.py",
+    ],
+    imports = ["."],
+)
+
+py_test(
+    name = "release_pgo_test",
+    size = "small",
+    srcs = ["release_pgo_test.py"],
+    deps = [
+        ":release_pgo_lib",
+        ":release_smoke_lib",
+    ],
+)
+
 py_test(
     name = "release_site_test",
     size = "small",
@@ -1037,6 +1066,7 @@ test_suite(
         ":publish_site_test",
         ":release_backfill_test",
         ":release_notes_test",
+        ":release_pgo_test",
         ":release_site_test",
         ":site_artwork_test",
         ":site_storage_test",

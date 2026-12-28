@@ -73,8 +73,25 @@ def verify(directory, source, profile):
     return manifest
 
 
+def verify_trainer(checkout, profile, manifest):
+    # An untrained pair is valid for older optimized revisions only. Check
+    # the revision itself before accepting either a rebuild or a download.
+    trainer = checkout / 'tools/release_pgo.py'
+    expected = build.digest(trainer) if profile == 'optimized' and trainer.is_file() else None
+    records.require(manifest.get('pgo', {}).get('training_sha256') == expected,
+                    'training evidence does not match the release checkout')
+
+
+def release_builder(repo, profile):
+    # An older optimized parent must keep the release policy it shipped.
+    # The shared builder still supports the pre-profile and ARM64 transitions.
+    if profile == 'optimized':
+        return repo.resolve() / 'tools/build_release.sh'
+    return Path(__file__).resolve().with_name('build_release.sh')
+
+
 def freeze(repo, directory, source, profile):
-    script = Path(__file__).resolve().with_name('build_release.sh')
+    script = release_builder(repo, profile)
     with tempfile.TemporaryDirectory(dir=directory) as tmp, (directory / 'build.log').open('w') as log:
         build.build_logged([str(script), profile, '0.0.0', tmp], repo, log)
         evidence = Path(tmp)
@@ -84,14 +101,19 @@ def freeze(repo, directory, source, profile):
         shutil.copy2(evidence / 'link-actions.json', directory / 'link-actions.json')
         records.require(build.clean_source(repo, source['revision']) == source, 'source changed during release build')
         full = directory / 'xff_full'
-        build.write(directory / 'build.json', dict(
+        manifest = dict(
             source=source, profile=profile, target=target, command=command, artifact=artifact,
             sha256=build.digest(full), bytes=full.stat().st_size, lean_sha256=build.digest(directory / 'xff'),
             links_sha256=build.digest(directory / 'link-actions.json'),
             unstripped_sha256=build.digest(repo / artifact),
             configuration={name: build.digest(repo / name) for name in
                            ('.bazelrc', '.bazelversion', 'MODULE.bazel', 'MODULE.bazel.lock',
-                            'bazelmod/llvm.MODULE.bazel') if (repo / name).is_file()}))
+                            'bazelmod/llvm.MODULE.bazel') if (repo / name).is_file()})
+        if (evidence / 'training.json').exists():
+            manifest['pgo'] = records.read(evidence / 'training.json')
+            manifest['configuration']['tools/release_pgo.py'] = build.digest(repo / 'tools/release_pgo.py')
+        verify_trainer(repo, profile, manifest)
+        build.write(directory / 'build.json', manifest)
 
 
 def prepare(repo, parent, root, platform, repository):
@@ -119,6 +141,8 @@ def prepare(repo, parent, root, platform, repository):
         else:
             restore(raw, directory, sha)
         manifest = verify(directory, source, profile)
+        if raw is not None:
+            verify_trainer(checkout, profile, manifest)
         profiles[role] = manifest['target']
         (root / (role + '-profile')).write_text(manifest['target'] + '\n')
         print(f"{role}: {sha} {manifest['target']} lean={manifest['lean_sha256']} full={manifest['sha256']}")

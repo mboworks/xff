@@ -154,19 +154,20 @@ jobs:
       - name: Build benchmark helpers (optimized, no LTO)
         run: |
           # Python runfiles may build a transitioned helper, not the target copied below.
-          bazel build //xff/engine:read_benchmark //tools:benchmark_resources //tools:process_resources_native //xff/engine:expression_benchmark //xff/engine:expression_run_benchmark --config=clang_opt \
-            --disk_cache="${HOME}/.cache/bazel-disk"
-          read_helper="$(bazel cquery 'config(//xff/engine:read_benchmark, target)' --config=clang_opt \
+          # Share the release script's repository cache for all LLVM lookups.
+          cache=(--disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
+          bazel build //xff/engine:read_benchmark //tools:benchmark_resources //tools:process_resources_native //xff/engine:expression_benchmark //xff/engine:expression_run_benchmark --config=clang_opt "${cache[@]}"
+          read_helper="$(bazel cquery 'config(//xff/engine:read_benchmark, target)' --config=clang_opt "${cache[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${read_helper}" "${RUNNER_TEMP}/benchmark-head-reads"
-          launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt \
+          launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt "${cache[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"
-          driver="$(pwd)/$(bazel cquery //tools:benchmark_resources --config=clang_opt \
+          driver="$(pwd)/$(bazel cquery //tools:benchmark_resources --config=clang_opt "${cache[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           echo "BENCHMARK_DRIVER=${driver}" >>"${GITHUB_ENV}"
           for target in expression_benchmark expression_run_benchmark; do
-            executable="$(bazel cquery "config(//xff/engine:${target}, target)" --config=clang_opt \
+            executable="$(bazel cquery "config(//xff/engine:${target}, target)" --config=clang_opt "${cache[@]}" \
               --output=starlark --starlark:expr='target.files_to_run.executable.path')"
             cp "${executable}" "${RUNNER_TEMP}/${target}"
           done
@@ -208,14 +209,17 @@ jobs:
         working-directory: ${{ runner.temp }}/benchmark-base
         run: |
           # Parent revisions may predate clang_opt; disable their global ThinLTO feature explicitly.
-          bazel build //xff/engine:read_benchmark --config=clang --config=release --features=-thin_lto --disk_cache="${HOME}/.cache/bazel-disk"
-          read_helper="$(bazel cquery 'config(//xff/engine:read_benchmark, target)' --config=clang --config=release --features=-thin_lto \
+          cache=(--disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
+          bazel build //xff/engine:read_benchmark --config=clang --config=release --features=-thin_lto "${cache[@]}"
+          read_helper="$(bazel cquery 'config(//xff/engine:read_benchmark, target)' --config=clang --config=release --features=-thin_lto "${cache[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${read_helper}" "${RUNNER_TEMP}/benchmark-base-reads"
       - name: Preserve build identities
         run: |
-          cat "${RUNNER_TEMP}/benchmark-base/.bazelrc" "${RUNNER_TEMP}/benchmark-base/bazelmod/llvm.MODULE.bazel" "${RUNNER_TEMP}/base-profile" | shasum -a 256 | cut -d ' ' -f 1 > "${RUNNER_TEMP}/base-build-identity"
-          cat .bazelrc bazelmod/llvm.MODULE.bazel "${RUNNER_TEMP}/release-profile" | shasum -a 256 | cut -d ' ' -f 1 > "${RUNNER_TEMP}/head-build-identity"
+          python3 tools/benchmark_history.py build-identity --checkout="${RUNNER_TEMP}/benchmark-base" \
+            --profile-file="${RUNNER_TEMP}/base-profile" > "${RUNNER_TEMP}/base-build-identity"
+          python3 tools/benchmark_history.py build-identity \
+            --profile-file="${RUNNER_TEMP}/release-profile" > "${RUNNER_TEMP}/head-build-identity"
           echo "$(bazel --version); module-lock=$(shasum -a 256 MODULE.bazel.lock); base-module-lock=$(shasum -a 256 "${RUNNER_TEMP}/benchmark-base/MODULE.bazel.lock")" > "${RUNNER_TEMP}/benchmark-tools"
       - name: Plan equal sample shards and stage shared binaries
         run: |

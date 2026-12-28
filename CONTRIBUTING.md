@@ -325,7 +325,30 @@ for binary size, runtime and peak memory on both architectures.
 
 See the [profile measurements](docs/benchmark-allocators.md#linux-release-profiles)
 for the CPU and allocator decisions. The [Linux C++ library and LTO comparison](docs/benchmarks/linux-stdlib-lto-20261226.md)
-covers the choice of libc++ and verifies which objects LLD optimizes. These builds use no PGO profiles.
+covers the choice of libc++ and verifies which objects LLD optimizes.
+
+Only the optimized Linux x86-64 release script adds
+[profile-guided optimization](docs/benchmarks/linux-release-pgo-20261227.md).
+Run it on a native v3-capable machine with Python 3, a writable temporary directory
+and permission to set CPU affinity within the current CPU set. Both passes use
+ThinLTO. The first builds instrumented versions of both tools. The training driver
+creates disposable inputs, checks every command's output and combines execution
+counts and first-call order with the pinned LLVM toolchain's `llvm-profdata`.
+The second pass builds both release executables with that profile. A temporary
+Bazel repository exposes the same file to both CLI links through the
+`//xff/cli:startup_profile` label. LLD uses `--bp-startup-sort=function` to
+group functions used together during startup. The link sets `--lto-O3` for the
+ThinLTO backend and uses `-fsplit-machine-functions` with LLD's
+`-z keep-text-section-prefix`.
+The smoke check requires the hot, unlikely and split code sections and rejects
+leftover profiling counters. LLD's own `-O2` setting stays unchanged.
+
+Each invocation trains from scratch and deletes temporary profiles on exit.
+The ordinary `--config=linux_optimized` build remains available as an untrained
+baseline. Tests need no training. For the exact staged files and build evidence,
+pass a new output directory as the third argument. Its `training.json` lists
+the workload counts, compiler tool version and hashes of the trainer, profile
+and two instrumented programs.
 
 PR builds, post-merge benchmark builds and tag builds run `tools/release_smoke.py`
 against both stripped executables after staging. The [benchmark viewer](docs/benchmark-history.md#what-is-compared)

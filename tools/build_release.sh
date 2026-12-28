@@ -47,12 +47,51 @@ flags=("--config=${config}" --config=xff_full)
 if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
   flags+=(--disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
 fi
-build=(bazel build "${flags[@]}" //xff/cli:xff //xff/cli:xff_full)
-"${build[@]}"
+targets=(//xff/cli:xff //xff/cli:xff_full)
 executable() {
-  bazel cquery "config(//xff/cli:$1, target)" "${flags[@]}" \
+  local label="$1"
+  shift
+  if [[ "${label}" != @* ]]; then
+    label="//xff/cli:${label}"
+  fi
+  bazel cquery "config(${label}, target)" "${flags[@]}" "$@" \
     --output=starlark --starlark:expr='target.files_to_run.executable.path'
 }
+actions='mnemonic("CppLink", //xff/cli:xff_full)'
+if [[ "${profile}" == optimized ]]; then
+  # Keep both passes on the production ThinLTO path. Tests and ordinary
+  # builds never need a profile, and only these two tools train together.
+  scratch="$(mktemp -d "${TMPDIR:-/tmp}/xff-pgo.XXXXXXXX")"
+  trap 'rm -rf -- "${scratch}"' EXIT
+  instrument=("--fdo_instrument=${scratch}" --copt=-fprofile-update=atomic
+    '--per_file_copt=.+[.](C|cc|cpp|cxx|c)$@-ftemporal-profile')
+  merger=@llvm_toolchain_llvm//:llvm-profdata
+  bazel build "${flags[@]}" "${instrument[@]}" "${targets[@]}" "${merger}"
+  python3 "${tools}/release_pgo.py" \
+    --lean="$(executable xff "${instrument[@]}")" \
+    --full="$(executable xff_full "${instrument[@]}")" \
+    --profdata="$(executable "${merger}" "${instrument[@]}")" \
+    --output="${scratch}/training.profdata"
+  # Pass the same indexed profile to LLD as a declared, sandboxed input.
+  # The injected repository is scoped to this build and removed on exit.
+  touch "${scratch}/REPO.bazel"
+  printf '%s\n' 'package(default_visibility = ["//visibility:private"])' \
+    'filegroup(name = "profile", srcs = ["training.profdata"], visibility = ["@@//xff/cli:__pkg__"])' >"${scratch}/BUILD.bazel"
+  # LLD's ThinLTO optimizer has its own optimization level. Keep cold
+  # fragments apart from hot code when combining the input sections.
+  flags+=("--fdo_optimize=${scratch}/training.profdata"
+    "--linkopt=-Wl,--lto-O3" "--linkopt=-Wl,-z,keep-text-section-prefix"
+    --linkopt=-fsplit-machine-functions
+    "--inject_repository=xff_training=${scratch}"
+    --//xff/cli:startup_profile=@xff_training//:profile)
+  if [[ -n "${evidence}" ]]; then
+    mkdir -p "${evidence}"
+    cp "${scratch}/training.json" "${evidence}/training.json"
+    actions='mnemonic("CppLink|CppCompile", //xff/cli:xff_full + //xff/engine:walk_cc)'
+  fi
+fi
+build=(bazel build "${flags[@]}" "${targets[@]}")
+"${build[@]}"
 lean="$(executable xff)"
 full="$(executable xff_full)"
 "${tools}/stage_release_artifacts.sh" "${target%%-*}" "${target#*-}" "${lean}" "${full}" "${dist}"
@@ -64,6 +103,6 @@ for name in xff xff_full; do
   python3 "${tools}/release_smoke.py" "${dist}/${name}-${target}" "${smoke[@]}"
 done
 if [[ -n "${evidence}" ]]; then
-  bazel aquery 'mnemonic("CppLink", //xff/cli:xff_full)' "${flags[@]}" --output=jsonproto >"${evidence}/link-actions.json"
+  bazel aquery "${actions}" "${flags[@]}" --output=jsonproto >"${evidence}/link-actions.json"
   printf '%s\n' "${target}" "${full}" "${build[@]}" >"${evidence}/build.args"
 fi

@@ -62,6 +62,63 @@ def production_command(manifest):
     return all(flag in manifest['command'] for flag in ('//xff/cli:xff_full', '--config=' + config, '--config=xff_full'))
 
 
+def thin_lto(arguments):
+    return [arg for arg in arguments if arg.startswith(('-flto', '-fno-lto'))] == ['-flto=thin']
+
+
+def verify_training(manifest, actions):
+    command = manifest['command']
+    profiles = [arg for arg in command if arg.startswith('--fdo_optimize=')]
+    flags = [arg for action in actions for arg in action.get('arguments', [])]
+    require(not any(arg.startswith(('--fdo_instrument', '-fprofile-generate')) for arg in command + flags),
+            'instrumented release build')
+    if (not profiles and 'pgo' not in manifest and 'tools/release_pgo.py' not in manifest.get('configuration', {})
+            and not any(arg.startswith('-fprofile-use=') for arg in flags)):
+        return None  # Untrained platforms and historical optimized pairs.
+    require(len(profiles) == 1 and manifest.get('profile') == 'optimized',
+            'unexpected release profile optimization')
+    receipt = manifest.get('pgo', {})
+    require(receipt.get('training_sha256') == manifest.get('configuration', {}).get('tools/release_pgo.py')
+            and re.fullmatch('[0-9a-f]{64}', receipt.get('training_sha256', ''))
+            and re.fullmatch('[0-9a-f]{64}', receipt.get('profile_sha256', '')) and receipt.get('llvm'),
+            'missing training evidence')
+    for tool in ('xff', 'xff_full'):
+        counts = receipt.get('commands', {}).get(tool, {})
+        require(re.fullmatch('[0-9a-f]{64}', receipt.get('instrumented', {}).get(tool, ''))
+                and counts and all(type(n) is int and n > 0 for n in counts.values()),
+                f'incomplete training for {tool}')
+    # Link arguments alone cannot establish that Clang used the profile.
+    name = Path(profiles[0].split('=', 1)[1]).name
+    compiles = [a['arguments'] for a in actions if a.get('mnemonic') == 'CppCompile'
+                and 'xff/engine/walk.cc' in a.get('arguments', [])]
+    require(name and compiles and all(thin_lto(args) and '-ffat-lto-objects' in args and
+            [Path(arg.split('=', 1)[1]).name for arg in args if arg.startswith('-fprofile-use=')] == [name]
+            for args in compiles), 'profile-use compilation evidence missing')
+    return name
+
+
+def production_link(manifest, actions):
+    profile = verify_training(manifest, actions)
+    # A strip action can also mention the unstripped binary as an input.
+    links = [action['arguments'] for action in actions if action.get('mnemonic') == 'CppLink'
+             and manifest['artifact'] in action.get('arguments', [])]
+    require(len(links) == 1 and thin_lto(links[0]), 'production ThinLTO link evidence missing')
+    require(production_command(manifest), 'full production configuration missing')
+    link = links[0]
+    if profile:
+        requested = [arg.removeprefix('--linkopt=') for arg in manifest['command'] if arg.startswith('--linkopt=')]
+        require('-Wl,--fat-lto-objects' in link and all(arg in link for arg in requested),
+                'trained release link options missing')
+    # The CLI targets add these two flags via a label, outside --linkopt.
+    startup = [arg for arg in manifest['command'] if arg.startswith('--//xff/cli:startup_profile=')]
+    profiles = [Path(arg.split('=', 1)[1]).name for arg in link if arg.startswith('-Wl,--irpgo-profile=')]
+    orders = [arg for arg in link if arg.startswith('-Wl,--bp-startup-sort=')]
+    if startup or profiles or orders:
+        require(profile and len(startup) == 1 and profiles == [profile] and orders == ['-Wl,--bp-startup-sort=function'],
+                'startup profile link evidence mismatch')
+    return link
+
+
 def build_proof(directory, revision):
     manifest = read(directory / 'build.json')
     require(manifest['source']['revision'] == revision['sha'] and manifest['source']['clean'] is True,
@@ -69,12 +126,9 @@ def build_proof(directory, revision):
     require(digest(directory / 'build.json') == revision['build_sha256']
             and digest(directory / 'link-actions.json') == revision['link_actions_sha256'], 'build evidence changed')
     require(digest(directory / 'xff_full') == manifest['sha256'] == revision['binary_sha256'], 'frozen binary changed')
-    links = [action['arguments'] for action in read(directory / 'link-actions.json')['actions']
-             if manifest['artifact'] in action.get('arguments', [])]
-    require(len(links) == 1 and '-flto=thin' in links[0], 'production ThinLTO link evidence missing')
-    require(production_command(manifest),
-            'full production configuration missing')
-    return {'manifest': manifest, 'link_arguments': links[0],
+    actions = read(directory / 'link-actions.json')['actions']
+    link = production_link(manifest, actions)
+    return {'manifest': manifest, 'link_arguments': link,
             'manifest_sha256': revision['build_sha256'], 'link_actions_sha256': revision['link_actions_sha256']}
 
 

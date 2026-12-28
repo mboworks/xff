@@ -35,7 +35,7 @@ class ExtendedFixture:
                         'configuration': {'.bazelrc': 'c' * 64}}
             (directory / 'build.json').write_text(json.dumps(manifest, indent=2) + '\n')
             (directory / 'link-actions.json').write_text(json.dumps({'actions': [
-                {'arguments': ['clang++', '-flto=thin', '-o', artifact]}]}) + '\n')
+                {'mnemonic': 'CppLink', 'arguments': ['clang++', '-flto=thin', '-o', artifact]}]}) + '\n')
             revision = {'sha': sha, 'pr': index, 'date': f'2026-11-0{index}T00:00:00Z',
                         'subject': 'Synthetic fixture', 'binary': str(binary), 'binary_sha256': manifest['sha256'],
                         'build_sha256': records.digest(directory / 'build.json'),

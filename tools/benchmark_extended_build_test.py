@@ -71,7 +71,7 @@ class BenchmarkExtendedBuildTest(unittest.TestCase):
                     events.append('aquery')
                     self.assertEqual((directory / 'xff_full').read_bytes(), frozen_bytes)
                     kwargs['stdout'].write(json.dumps({'actions': [
-                        {'arguments': ['clang++', '-flto=thin', '-o', artifact]}]}))
+                        {'mnemonic': 'CppLink', 'arguments': ['clang++', '-flto=thin', '-o', artifact]}]}))
                     built.write_bytes(b'alias changed after the frozen copy')
 
             def logged(command, checkout, log):

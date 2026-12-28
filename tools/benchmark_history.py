@@ -32,6 +32,25 @@ def checked_sha(value):
     return value
 
 
+def build_identity(checkout, profile):
+    """Keep untrained identities stable and compare training policies across revisions."""
+    target = profile.read_bytes()
+    identity = hashlib.sha256()
+    for path in (".bazelrc", "bazelmod/llvm.MODULE.bazel"):
+        identity.update((checkout / path).read_bytes())
+    identity.update(target)
+    # The profile itself varies with both source and scheduling. Include the
+    # recipe so a retrain does not suppress every subsequent paired ratio.
+    trainer = checkout / "tools/release_pgo.py"
+    if target.strip() == b"linux-x86_64-v3-optimized" and trainer.is_file():
+        # The trainer imports the command builders and corpus generators.
+        # A change there can alter the counts even with the same driver.
+        for path in ("tools/build_release.sh", "xff/cli/BUILD.bazel", "tools/release_pgo.py",
+                     "tools/benchmark_compare.py", "tools/benchmark_extended.py", "tools/benchmark_fixture.py"):
+            identity.update(hashlib.sha256((checkout / path).read_bytes()).digest())
+    return identity.hexdigest()
+
+
 def statistics_for(values):
     values = [value for value in values if value is not None]
     if not values:
@@ -428,6 +447,9 @@ def positive(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    identity = commands.add_parser("build-identity")
+    identity.add_argument("--checkout", type=Path, default=Path("."))
+    identity.add_argument("--profile-file", type=Path, required=True)
     measure = commands.add_parser("measure")
     for name in ("driver", "base-binary", "head-binary", "output"):
         measure.add_argument("--" + name, type=Path, required=True)
@@ -449,7 +471,9 @@ def main():
     refresh.add_argument("--repository", required=True)
     refresh.add_argument("--links-only", action="store_true", help="Refresh SQLite viewer links without HTML pages")
     args = parser.parse_args()
-    if args.action == "measure":
+    if args.action == "build-identity":
+        print(build_identity(args.checkout, args.profile_file))
+    elif args.action == "measure":
         measure_pair(args)
     else:
         args.root.mkdir(parents=True, exist_ok=True)
