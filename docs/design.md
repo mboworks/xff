@@ -87,7 +87,9 @@ Backends advertise whether it is preferable to the stat concurrency already avai
 observations can move into sorted batches; missing/error observations retain ordinary stats.
 Metadata-free traversal does not request the capability. Mac uses bulk metadata for eligible regular
 files while keeping directory/link/mount-sensitive stats, parallel coordinator reads and full
-unsupported/malformed-read fallback. Linux retains ordinary enumeration/stat. The
+unsupported/malformed-read fallback. Linux keeps separate enumeration and stat calls. For eligible
+[on-demand reads](design-parallel.md#metadata-demand), the local filesystem can look up a child
+relative to the directory it just enumerated. The
 [measured policy and explicit workload costs](benchmarks/bulk-directory-metadata-20261105.md)
 include serial symlink overhead and wide serial memory growth. These reads remain best-effort
 observations, not an atomic tree snapshot.

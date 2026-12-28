@@ -32,7 +32,7 @@ namespace xff::vfs {
 
 // `FileSystem` over the real local filesystem, backed by POSIX
 // `getdents64` on recent glibc or `opendir`/`readdir` elsewhere, and
-// `lstat`/`stat`. Birth time is populated from
+// `lstat`/`stat` or directory-relative `fstatat`. Birth time is populated from
 // `st_birthtime` (macOS/BSD) or `statx(STATX_BTIME)` (Linux) when the kernel
 // and filesystem record it; otherwise `Metadata::btime` is left empty.
 //
@@ -46,6 +46,7 @@ class LocalFs final : public FileSystem {
 
   absl::StatusOr<std::vector<Entry>> ReadDirNames(std::string_view dir) const override;
   absl::StatusOr<DirectoryNames> ReadCompactNames(std::string_view dir) const override;
+  absl::StatusOr<LazyDirectory> ReadLazyDirectory(std::string_view dir) const override;
 
   bool SupportsDirectoryMetadata(std::size_t stat_workers) const override;
   absl::StatusOr<DirectoryMetadata> ReadDirMetadata(std::string_view dir, MetadataFields fields) const override;

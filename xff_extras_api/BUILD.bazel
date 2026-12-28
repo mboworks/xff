@@ -254,6 +254,7 @@ cc_library(
     deps = [
         ":host_descriptors_interface_cc",
         ":read_source_cc",
+        "@abseil-cpp//absl/functional:any_invocable",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/status:statusor",
         "@abseil-cpp//absl/strings",

@@ -24,6 +24,7 @@
 #include <string_view>
 #include <vector>
 
+#include "absl/functional/any_invocable.h"
 #include "absl/status/status.h"
 #include "absl/status/statusor.h"
 #include "mbo/container/segmented_vector.h"
@@ -49,6 +50,16 @@ struct DirectoryName {
 // Keep the segments through traversal. A small last segment bounds the unused
 // capacity when several listings are waiting for their turn to be visited.
 using DirectoryNames = mbo::container::SegmentedVector<DirectoryName, {.segment_size = 256, .segment_reservation = 0}>;
+
+// One compact listing with an optional, owning lookup for non-following basic
+// metadata. The name is an unmodified child of this directory. The full path
+// preserves diagnostics and path-length errors.
+using ChildStat = absl::AnyInvocable<absl::StatusOr<Metadata>(const std::string&, std::string_view) const>;
+
+struct LazyDirectory {
+  DirectoryNames names;
+  ChildStat stat;
+};
 
 // An owned metadata observation. In a directory listing, a non-OK status requests ordinary stat;
 // that lookup, rather than the observation status, determines the visible per-entry error.
@@ -118,6 +129,11 @@ class FileSystem {
   // type and source hints and errors as ReadDirNames. The default adapts that
   // listing. Native readers can construct the final segments directly.
   virtual absl::StatusOr<DirectoryNames> ReadCompactNames(std::string_view dir) const;
+
+  // A read-only, synchronous consumer can keep the enumerator's directory
+  // until the end of this listing. Backends without a lookup return just the
+  // compact names. The caller then uses ordinary StatFields.
+  virtual absl::StatusOr<LazyDirectory> ReadLazyDirectory(std::string_view dir) const;
 
   // Explicit optional capability for eager metadata. Consumers must not request it for lazy or
   // metadata-free traversal. Implementations preserve ReadDir/ReadDirNames path conventions and

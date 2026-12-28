@@ -118,6 +118,7 @@ TEST_F(VfsSeamTest, DefaultNameListingPreservesCompletePathsAndErrors) {
   EXPECT_THAT(seam.ReadDirNames("/box"), IsOkAndHolds(ElementsAre(Field(&Entry::path, Eq("/box/member.txt")))));
   EXPECT_THAT(seam.ReadDirNames("/missing"), StatusIs(absl::StatusCode::kNotFound));
   EXPECT_THAT(seam.ReadCompactNames("/box"), StatusIs(absl::StatusCode::kUnimplemented));
+  EXPECT_THAT(seam.ReadLazyDirectory("/box"), StatusIs(absl::StatusCode::kUnimplemented));
   EXPECT_THAT(seam.SupportsDirectoryMetadata(1), IsFalse());
   EXPECT_THAT(seam.ReadDirMetadata("/box", MetadataFields::kBasic), StatusIs(absl::StatusCode::kUnimplemented));
 }
@@ -138,16 +139,20 @@ TEST_F(VfsSeamTest, CompactNamesAdaptNameOnlyBackendsInOrderIncludingRemoteAndUn
   };
 
   const NamesFs fs;
-  EXPECT_THAT(
-      fs.ReadCompactNames("/names"),
-      IsOkAndHolds(ElementsAre(
-          AllOf(
-              Field(&DirectoryName::name, Eq("z-last")), Field(&DirectoryName::type, FileType::kSymlink),
-              Field(&DirectoryName::source, Source::kRemote)),
-          AllOf(
-              Field(&DirectoryName::name, Eq("a-first")), Field(&DirectoryName::type, FileType::kUnknown),
-              Field(&DirectoryName::source, Source::kLocalFs)))));
+  const auto expected = ElementsAre(
+      AllOf(
+          Field(&DirectoryName::name, Eq("z-last")), Field(&DirectoryName::type, FileType::kSymlink),
+          Field(&DirectoryName::source, Source::kRemote)),
+      AllOf(
+          Field(&DirectoryName::name, Eq("a-first")), Field(&DirectoryName::type, FileType::kUnknown),
+          Field(&DirectoryName::source, Source::kLocalFs)));
+  EXPECT_THAT(fs.ReadCompactNames("/names"), IsOkAndHolds(expected));
   EXPECT_THAT(fs.ReadCompactNames("/missing"), StatusIs(absl::StatusCode::kPermissionDenied));
+
+  MBO_ASSERT_OK_AND_ASSIGN(const auto listing, fs.ReadLazyDirectory("/names"));
+  EXPECT_THAT(listing.names, expected);
+  EXPECT_THAT(listing.stat, IsFalse());
+  EXPECT_THAT(fs.ReadLazyDirectory("/missing"), StatusIs(absl::StatusCode::kPermissionDenied));
 }
 
 TEST_F(VfsSeamTest, ReadOnlyBackendNeverFallsBackToHostOutput) {

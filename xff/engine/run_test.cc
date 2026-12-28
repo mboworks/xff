@@ -4058,6 +4058,13 @@ class NameOnlyRunFs final : public NoBtimeFs {
 
   bool ReadNames() const { return read_names_; }
 
+  absl::StatusOr<vfs::LazyDirectory> ReadLazyDirectory(std::string_view dir) const override {
+    directory_requests_.emplace_back(dir);
+    return FileSystem::ReadLazyDirectory(dir);
+  }
+
+  const std::vector<std::string>& DirectoryRequests() const { return directory_requests_; }
+
   bool SupportsDirectoryMetadata(std::size_t stat_workers) const override { return observations_ && stat_workers <= 1; }
 
   absl::StatusOr<vfs::DirectoryMetadata> ReadDirMetadata(std::string_view dir, vfs::MetadataFields) const override {
@@ -4075,6 +4082,7 @@ class NameOnlyRunFs final : public NoBtimeFs {
  private:
   const bool observations_;
   mutable bool read_names_ = false;
+  mutable std::vector<std::string> directory_requests_;
   mutable bool read_observations_ = false;
 };
 
@@ -4088,6 +4096,47 @@ TEST_F(RunTest, NameOnlyListingSurvivesSafetyWrapperAndXffArchiveDefaults) {
   EXPECT_THAT(result.errors, Eq(0));
   EXPECT_THAT(filesystem.ReadNames(), IsTrue());
   EXPECT_THAT(output, EqualsText("/fake/f.txt\n"));
+}
+
+TEST_F(RunTest, LazyReadOnlyMetadataFallsBackWhenOnlyNamesAreAvailable) {
+  const NameOnlyRunFs filesystem;
+  EXPECT_THAT(
+      RunArgvRecords(
+          {"--exact", "--sort=none", "--color=never", "/fake", "-type", "f", "-size", "0", "-printf", "%p:%s"},
+          filesystem),
+      ElementsAre(EqualsText("/fake/f.txt:0")));
+  EXPECT_THAT(last_errors_, Eq(0));
+  EXPECT_THAT(filesystem.DirectoryRequests(), ElementsAre(EqualsText("/fake")));
+}
+
+TEST_F(RunTest, ACommandWithAFileActionRetainsPathBasedMetadata) {
+  const NameOnlyRunFs filesystem;
+  const auto records = RunArgvRecords(
+      {"--exact", "--sort=none", "--color=never", "--dry-run", "/fake", "-type", "f", "-size", "0", "-delete"},
+      filesystem);
+  EXPECT_THAT(last_errors_, Eq(0));
+  EXPECT_THAT(records, ElementsAre(EqualsText("/fake/f.txt")));
+  EXPECT_THAT(
+      RunArgvRecords(
+          {"--exact", "--sort=none", "--color=never", "--dry-run", "/fake", "-type", "f", "-size", "0", "-fprint",
+           "/fake/f.txt"},
+          filesystem),
+      ElementsAre(HasSubstr("would overwrite")));
+  EXPECT_THAT(last_errors_, Eq(0));
+  EXPECT_THAT(filesystem.DirectoryRequests(), IsEmpty());
+}
+
+TEST_F(RunTest, EvenAnUnreachedCommandExcludesDirectoryRelativeStats) {
+  const NameOnlyRunFs filesystem;
+  EXPECT_THAT(
+      RunArgvRecords(
+          {"--exact", "--sort=none", "--color=never", "--dry-run", "/fake", "-type", "f", "(", "-size", "0", "-print",
+           "-o", "!", "-exec", "echo", "{}", ";", ")"},
+          filesystem),
+      ElementsAre(EqualsText("/fake/f.txt")));
+  EXPECT_THAT(last_errors_, Eq(0));
+  EXPECT_THAT(filesystem.ReadNames(), IsTrue());
+  EXPECT_THAT(filesystem.DirectoryRequests(), IsEmpty());
 }
 
 TEST_F(RunTest, CompleteDirectoryObservationsSurviveSafetyWrapperAndEagerMatchers) {
