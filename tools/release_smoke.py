@@ -26,7 +26,8 @@ def check(condition, message):
 def check_linux_linkage(binary, profile):
     """Reject mislabeled, dynamically dependent or too-new Linux distributions."""
     elf = subprocess.check_output(
-        ["readelf", "-WhldV", binary], text=True, env={**os.environ, "LC_ALL": "C"})
+        ["readelf", "-WShldV", binary], text=True, env={**os.environ, "LC_ALL": "C"})
+    check("__llvm_prf" not in elf, "release binary still contains LLVM profiling counters")
     machine = "AArch64" if profile == "arm64" else "Advanced Micro Devices X86-64"
     check(re.search(rf"Machine:\s+{machine}\s*$", elf, re.MULTILINE), f"expected a {machine} ELF executable")
     check("ELF64" in elf and "little endian" in elf, "expected a little-endian ELF64 executable")
@@ -38,6 +39,8 @@ def check_linux_linkage(binary, profile):
         check(stack and int(stack[1], 16) >= 8 * 1024 * 1024, "portable thread stack below 8 MiB")
     else:
         check("INTERP" in elf and "libc.so.6" in libraries, "optimized binary must use glibc")
+        for section in (".text.hot", ".text.unlikely", ".text.split"):
+            check(section in elf.split(), f"optimized binary missing {section} section")
         check(libraries <= {"libc.so.6", "libm.so.6", "ld-linux-x86-64.so.2"},
               f"unexpected runtime dependencies: {libraries}")
         check(versions and max(versions) <= (2, 39), "optimized binary requires newer glibc than 2.39")

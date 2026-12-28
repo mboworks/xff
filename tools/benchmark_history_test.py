@@ -4,6 +4,7 @@
 
 import argparse
 import gzip
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -220,6 +221,9 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertIn("tools/benchmark_release_pair.py", measure)
         self.assertIn("platform: [linux, linux_portable, linux_arm64, macos]", measure)
         self.assertIn("--release-profile=", shard_action)
+        self.assertEqual(measure.count("tools/benchmark_history.py build-identity"), 2)
+        self.assertIn("tools/benchmark_history.py build-identity", shard_action)
+        self.assertIn('--build-identity="${identity}"', shard_action)
         self.assertIn("target.files_to_run.executable.path", measure)
         self.assertIn("'default-ubuntu24' || 'default'", measure)
         self.assertNotIn("bazel-cache-save", measure)
@@ -359,8 +363,8 @@ class BenchmarkHistoryTest(unittest.TestCase):
             self.assertIn('profile: ' + profile, entry)
             self.assertIn('target: ' + target, entry)
         self.assertIn('name: release-candidate-${{ matrix.os }}', build)
-        self.assertLess(build.index('cp "${executable}"'), build.index('tools/build_release.sh'))
-        self.assertLess(build.index('tools/build_release.sh'), build.index('Freeze staged benchmark CLI'))
+        self.assertLess(build.index('cp "${executable}"'), build.index('run: tools/build_release.sh'))
+        self.assertLess(build.index('run: tools/build_release.sh'), build.index('Freeze staged benchmark CLI'))
 
     def test_merge_gate_includes_every_workflow_job(self):
         jobs = repository_file('.github/workflows/main.yml').read_text().split('\njobs:\n', 1)[1]
@@ -424,6 +428,9 @@ class BenchmarkHistoryTest(unittest.TestCase):
                     import re
                     import sys
                     args = sys.argv[1:]
+                    if args[0] == 'cquery' or '//tools:process_resources_native' in args:
+                        assert '--repository_cache=' + str(pathlib.Path.home() / '.cache/bazel-repo') in args
+                        assert '--disk_cache=' + str(pathlib.Path.home() / '.cache/bazel-disk') in args
                     config = 'production' if '--config=clang_release' in args else 'native'
                     output = pathlib.Path('configured-output') / config
                     def artifact(label):
@@ -456,7 +463,7 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 production_name = 'Freeze staged benchmark CLI'
                 self.assertLess(source.index(helper_name), source.index(production_name))
                 environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ['PATH'],
-                                   RUNNER_TEMP=str(root), GITHUB_ENV=str(root / 'github-env'))
+                                   HOME=str(root), RUNNER_TEMP=str(root), GITHUB_ENV=str(root / 'github-env'))
                 subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', step(helper_name)], cwd=root,
                                env=environment, check=True, capture_output=True, text=True)
                 launcher = root / 'benchmark-resource-launcher'
@@ -585,6 +592,44 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 change(value)
                 with self.assertRaises(ValueError):
                     history.summarize(value)
+
+    def test_training_changes_only_the_optimized_build_identity(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'bazelmod').mkdir()
+            (root / 'tools').mkdir()
+            (root / '.bazelrc').write_bytes(b'config')
+            (root / 'bazelmod/llvm.MODULE.bazel').write_bytes(b'llvm')
+            profile = root / 'profile'
+            trainer = root / 'tools/release_pgo.py'
+            builder = root / 'tools/build_release.sh'
+            (root / 'xff/cli').mkdir(parents=True)
+            inputs = [root / path for path in ('xff/cli/BUILD.bazel', 'tools/benchmark_compare.py',
+                                               'tools/benchmark_extended.py', 'tools/benchmark_fixture.py')]
+            for target in ('macos-arm64', 'linux-x86_64-v2-portable', 'linux-arm64-portable',
+                           'linux-x86_64-v3-optimized'):
+                with self.subTest(target=target):
+                    profile.write_text(target + '\n')
+                    old = hashlib.sha256(b'configllvm' + profile.read_bytes()).hexdigest()
+                    self.assertEqual(history.build_identity(root, profile), old)
+                    builder.write_text('build')
+                    for path in inputs:
+                        path.write_text('recipe')
+                    trainer.write_text('train')
+                    trained = history.build_identity(root, profile)
+                    trainer.write_text('new recipe')
+                    revised = history.build_identity(root, profile)
+                    builder.write_text('new flags')
+                    updated = history.build_identity(root, profile)
+                    identities = {old, trained, revised, updated}
+                    for path in inputs:
+                        path.write_text('new recipe')
+                        identities.add(history.build_identity(root, profile))
+                    if target == 'linux-x86_64-v3-optimized':
+                        self.assertEqual(len(identities), 4 + len(inputs))
+                    else:
+                        self.assertEqual(identities, {old})
+                    trainer.unlink()
 
     def test_changed_build_identity_omits_ratios(self):
         value = record()

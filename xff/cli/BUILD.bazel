@@ -30,11 +30,31 @@ ELF_OPTIMIZATIONS = [
     "-Wl,--icf=safe",
 ]
 
+# The optimized release feeds the compiler's indexed profile to LLD.
+# A label flag makes it a declared link input without a source-tree copy.
+filegroup(name = "no_profile")
+
+label_flag(
+    name = "startup_profile",
+    build_setting_default = ":no_profile",
+)
+
+config_setting(
+    name = "no_startup_profile",
+    flag_values = {":startup_profile": ":no_profile"},
+)
+
 # Static musl has no dynamic loader. Only glibc uses packed relative relocations.
 RELEASE_ELF_LINKOPTS = select({
     "//xff:release_musl_link_optimizations": ELF_OPTIMIZATIONS,
     "//xff:release_elf_link_optimizations": ELF_OPTIMIZATIONS + ["-Wl,-z,pack-relative-relocs"],
     "//conditions:default": [],
+}) + select({
+    ":no_startup_profile": [],
+    "//conditions:default": [
+        "-Wl,--irpgo-profile=$(location :startup_profile)",
+        "-Wl,--bp-startup-sort=function",
+    ],
 })
 
 # Shared CLI implementation; production and isolated test entry points supply arguments.
@@ -160,6 +180,7 @@ cc_test(
 cc_binary(
     name = "xff",
     srcs = ["entry.cc"],
+    additional_linker_inputs = [":startup_profile"],
     linkopts = RELEASE_ELF_LINKOPTS,
     malloc = "//xff:cli_allocator",
     visibility = ["//visibility:public"],
@@ -174,6 +195,7 @@ cc_binary(
 cc_binary(
     name = "xff_full",
     srcs = ["entry.cc"],
+    additional_linker_inputs = [":startup_profile"],
     linkopts = RELEASE_ELF_LINKOPTS,
     malloc = "//xff:cli_allocator",
     target_compatible_with = XFF_FULL_ONLY,

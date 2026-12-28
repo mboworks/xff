@@ -20,7 +20,9 @@ Each merged revision stages and smoke-tests four release pairs with
 the matching `xff_full` for extended workloads.
 
 - **Linux** continues the existing x86-64 history with the optimized glibc build
-  (v3, Ubuntu 24.04, `-O3`).
+  (v3, Ubuntu 24.04, `-O3`). The optimized release script applies
+  [profile-guided optimization](benchmarks/linux-release-pgo-20261227.md)
+  to both executables, including function ordering based on first calls.
 - **Linux portable** has its own `linux_portable` history for static musl
   (v2, mimalloc, `-O3`).
 - **Linux ARM64** records `linux-arm64-portable` on native `ubuntu-24.04-arm`
@@ -39,9 +41,16 @@ as the reference, and measures the macOS full build on Apple Silicon.
 The build job retains the pair, its manifest and link evidence for 30 days.
 A subsequent run looks up the exact first parent's main-push artifact for that
 profile. It verifies the archive digest, source tree, executable hashes and
-ThinLTO link record before reuse. A missing or expired pair is rebuilt from
-the parent checkout. A failed integrity check stops the job. For the first
-Linux comparison across the transition, the parent uses the old generic glibc
+ThinLTO link record before reuse. Trained pairs also record the instrumented
+binary digests, workload counts, training script and profile digests, the
+LLVM tool version and the profile-use compile action. Verification checks the
+requested link options against the actual link action, including the profile
+filename and startup ordering when requested. A missing or expired
+optimized Linux pair is rebuilt with the parent checkout's own release
+script. This preserves the untrained baseline across the transition. Other
+profiles use the shared script against the parent checkout. A failed integrity
+check stops the job. For the first Linux comparison across the earlier
+introduction of the release profiles, the parent uses the old generic glibc
 configuration. It is labelled `linux-x86_64` and contributes no portable history
 point. Older results keep their original build identities.
 
@@ -69,10 +78,16 @@ inherit an earlier maximum. Reported variability is descriptive, not statistical
 The versioned contract records fixture/scenario versions, fixture identity, build arguments,
 build-setting/toolchain identities, Python/Bazel information, runner class, platform, CPU count,
 worker count, repetition policy, and cache treatment. Different build identities omit ratios and
-retain the two measured distributions. The identity conservatively hashes `.bazelrc` and the LLVM
-module configuration; even a nonfunctional edit can therefore suppress a ratio. These paired-workload ratios do not compare separate workflow runs. Cross-tool matrices separately
-compare compatible cells with retained main results and label their baseline and sampling policies. Raw observations remain downloadable
-as JSON so summaries can be reproduced.
+retain the two measured distributions. The identity hashes `.bazelrc`, the LLVM
+module configuration and the release target. Trained optimized Linux builds also
+include the release script, the CLI build file with its link options, the
+trainer and the three modules that generate training commands and fixtures. This excludes paired ratios across the transition and
+allows comparisons between revisions using the same recipe even when profile
+counts differ. Any edit to those modules changes this identity, including edits
+that only affect reporting. Each paired ratio uses a single workflow
+run. Cross-tool matrices separately compare compatible cells with retained main
+results and label their baseline and sampling policies. Raw observations remain
+downloadable as JSON so summaries can be reproduced.
 
 ## Publication and retention
 

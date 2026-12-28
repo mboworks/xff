@@ -59,6 +59,7 @@ runs:
         if [[ "${BENCHMARK_SHARD}" == 0 && -f "benchmark-report-${platform}.json" ]]; then
           cp "benchmark-report-${platform}.json" benchmark-shard.json
         fi
+        identity="$(python3 tools/benchmark_history.py build-identity --profile-file="${RUNNER_TEMP}/release-profile")"
         python3 tools/benchmark_compare.py --binary="${RUNNER_TEMP}/benchmark-head" \
           --resource-launcher="${RUNNER_TEMP}/benchmark-resource-launcher" \
           --report=benchmark-shard.json --head="${BENCHMARK_HEAD}" \
@@ -66,7 +67,7 @@ runs:
           --cpus=1 --cpus=3 --repetitions=3 --keep=3 --require-tools "${storage[@]}" \
           --runner-class="github-hosted ${BENCHMARK_RUNNER}" \
           --release-profile="$(cat "${RUNNER_TEMP}/release-profile")" \
-          --build-identity="$(cat .bazelrc bazelmod/llvm.MODULE.bazel "${RUNNER_TEMP}/release-profile" | shasum -a 256 | cut -d ' ' -f 1)"
+          --build-identity="${identity}"
     - uses: actions/upload-artifact@v7
       with:
         name: benchmark-shard-${{ inputs.platform }}-${{ inputs.shard }}

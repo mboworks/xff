@@ -297,6 +297,10 @@ test_release_binaries_use_shared_configuration_and_staging() {
   done
   # shellcheck disable=SC2016  # literal release builder variables
   for required in '//xff/cli:xff //xff/cli:xff_full' 'bazel cquery' 'executable xff)' 'executable xff_full)' \
+    '--fdo_instrument=' '--copt=-fprofile-update=atomic' '@llvm_toolchain_llvm//:llvm-profdata' \
+    '${tools}/release_pgo.py' '--fdo_optimize=' '--linkopt=-Wl,--lto-O3' '--linkopt=-fsplit-machine-functions' \
+    '--linkopt=-Wl,-z,keep-text-section-prefix' '@-ftemporal-profile' \
+    '--inject_repository=xff_training=' '--//xff/cli:startup_profile=@xff_training//:profile' \
     '${tools}/stage_release_artifacts.sh' '${tools}/release_smoke.py' 'macos-arm64'; do
     if [[ "$(count_lines_with "${required}" "${builder}")" -ne 1 ]]; then
       fail "shared release builder missing ${required}"
@@ -338,13 +342,18 @@ test_release_elf_link_optimizations_are_scoped() {
   "$(count_lines_with 'ELF_OPTIMIZATIONS + ["-Wl,-z,pack-relative-relocs"]' "${cli_build}")" -ne 1 ]]; then
     fail "release config: only the glibc link should pack relative relocations"
   fi
-  for option in '-Wl,-O2' '-Wl,--icf=safe' '-Wl,-z,pack-relative-relocs'; do
+  # shellcheck disable=SC2016  # literal Bazel location expansion
+  for option in '-Wl,-O2' '-Wl,--icf=safe' '-Wl,-z,pack-relative-relocs' \
+    '-Wl,--irpgo-profile=$(location :startup_profile)' '-Wl,--bp-startup-sort=function'; do
     if [ "$(count_lines_with "${option}" "${cli_build}")" -ne 1 ]; then
       fail "release config: ${option} must be declared exactly once"
     fi
   done
   if [ "$(count_lines_with 'linkopts = RELEASE_ELF_LINKOPTS' "${cli_build}")" -ne 2 ]; then
     fail "release config: lean and full binaries must share the optimized ELF linkopts"
+  fi
+  if [ "$(count_lines_with 'additional_linker_inputs = [":startup_profile"]' "${cli_build}")" -ne 2 ]; then
+    fail "release config: declare the startup profile on both CLI links"
   fi
 }
 
