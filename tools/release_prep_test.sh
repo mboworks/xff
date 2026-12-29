@@ -343,14 +343,16 @@ test_release_elf_link_optimizations_are_scoped() {
     fail "release config: only the glibc link should pack relative relocations"
   fi
   # shellcheck disable=SC2016  # literal Bazel location expansion
-  for option in '-Wl,-O2' '-Wl,--icf=safe' 'preserve_text_sections' '-Wl,-z,pack-relative-relocs' \
+  for option in '-Wl,-O2' '-Wl,--icf=safe' 'fat_lto_link' 'preserve_text_sections' '-Wl,-z,pack-relative-relocs' \
     '-Wl,--irpgo-profile=$(location :startup_profile)' '-Wl,--bp-startup-sort=function'; do
     if [ "$(count_lines_with "${option}" "${cli_build}")" -ne 1 ]; then
       fail "release config: ${option} must be declared exactly once"
     fi
   done
+  local release_features
+  release_features="$(sed -n '/^RELEASE_FEATURES = select(/,/^})/p' "${cli_build}" | tr -d '[:space:]')"
   if [ "$(count_lines_with 'features = RELEASE_FEATURES' "${cli_build}")" -ne 2 ] \
-    || [ "$(count_lines_with '"fat_lto_link", "preserve_text_sections"' "${cli_build}")" -ne 1 ]; then
+    || [[ "${release_features}" != *'":linux_production":["fat_lto_link","preserve_text_sections"'* ]]; then
     fail "release config: both primary links must enable full LTO and preserve text sections"
   fi
   if [ "$(count_lines_with 'linkopts = RELEASE_ELF_LINKOPTS' "${cli_build}")" -ne 2 ]; then
