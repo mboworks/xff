@@ -26617,6 +26617,70 @@
   },
   {
     "platform": "linux / x86_64",
+    "commit": "2d71d205d4aee1fe9c1cb035a0bd5f49fae166ac",
+    "label": "PR 1232 / 2d71d205d4",
+    "cpu_capped": true,
+    "platform_name": "linux / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "pr-1232",
+    "source_label": "PR #1232 preview",
+    "links": [
+      {
+        "label": "PR #1232 preview",
+        "href": "https://github.com/mboworks/xff/pull/1232"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "c44bf64666dbac100387a8af33f933caf765eb172e04fd0303d240d6705b1043",
+      "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/52555610948/attempts/1 (benchmark-build-linux) at 2026-12-29T16:49:44.284275+00:00.",
+      "retention_reference": "https://github.com/mboworks/xff/actions/runs/52555610948/attempts/1 (benchmark-build-linux)",
+      "verified_at": "2026-12-29T16:49:44.284275+00:00"
+    },
+    "date": "2026-12-29T15:44:26Z",
+    "measurement_date": "2026-12-29T16:49:50Z",
+    "backfill": false,
+    "run": 52555610948,
+    "attempt": 1,
+    "report": "previews/1232/52555610948/1/linux/",
+    "figures": "previews/1232/52555610948/1/linux/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-1024-azure-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-1024-azure-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "macos / arm64",
+    "commit": "2d71d205d4aee1fe9c1cb035a0bd5f49fae166ac",
+    "label": "PR 1232 / 2d71d205d4",
+    "cpu_capped": false,
+    "platform_name": "macos / arm64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "pr-1232",
+    "source_label": "PR #1232 preview",
+    "links": [
+      {
+        "label": "PR #1232 preview",
+        "href": "https://github.com/mboworks/xff/pull/1232"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "16fb5ceaa05ab4354ff217213d3467a2b6b6da32735510e297409693c2a97c7b",
+      "reason": "SHA-256 checked against https://github.com/mboworks/xff/actions/runs/52555610948/attempts/1 (benchmark-build-macos) at 2026-12-29T16:49:44.968097+00:00.",
+      "retention_reference": "https://github.com/mboworks/xff/actions/runs/52555610948/attempts/1 (benchmark-build-macos)",
+      "verified_at": "2026-12-29T16:49:44.968097+00:00"
+    },
+    "date": "2026-12-29T15:44:26Z",
+    "measurement_date": "2026-12-29T16:49:50Z",
+    "backfill": false,
+    "run": 52555610948,
+    "attempt": 1,
+    "report": "previews/1232/52555610948/1/macos/",
+    "figures": "previews/1232/52555610948/1/macos/landscape.json",
+    "identity": "xff benchmarks - macOS-26.7.3-arm64-arm-64bit-Mach-O / macos-arm64",
+    "platform_details": "macOS 26.7.3 / arm64"
+  },
+  {
+    "platform": "linux / x86_64",
     "commit": "00d4f84df01e00f1ce2d7c83576ac38b2eb2fb7b",
     "label": "PR #1055 / 00d4f84df0",
     "cpu_capped": true,
