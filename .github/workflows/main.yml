@@ -97,9 +97,8 @@ jobs:
         with:
           namespace: ${{ matrix.os == 'ubuntu-24.04' && 'default-ubuntu24' || matrix.config.name }}
           legacy-prefix: bazel-disk-${{ matrix.os }}-${{ matrix.config.name }}-
-      # Every matrix cell uses hermetic LLVM. Do not persist the repository cache: one LLVM archive
-      # is ~4.4 GB and would consume almost half of GitHub's per-repository cache budget. Compiled
-      # actions remain in the bounded disk cache above; LLVM itself re-fetches each run.
+      # Restore only compiled actions. Linux fetches the small hermetic-LLVM
+      # compiler and the selected prebuilt C++ runtime on every fresh runner.
       # man_test renders `xff --man` through a roff formatter; it is a required test
       # dependency (no skip). macOS ships mandoc; install it on Linux.
       - name: Install roff formatter (mandoc)
@@ -473,13 +472,8 @@ jobs:
           key: ${{ steps.bazel-cache.outputs.key }}
           max-bytes: "1500000000"
 
-  # ThreadSanitizer for the parallel walk (issue #43; mutually exclusive with the
-  # asan cell). ubuntu-only. Like the asan cell this uses --config=clang, which
-  # downloads a ~4.4 GB hermetic LLVM: we deliberately do NOT cache that (it would
-  # eat almost half of GitHub's 10 GB/repo limit and re-downloads quickly from the
-  # LLVM release). Instead we cache the disk (instrumented compiled outputs), the
-  # expensive recurring work that previously rebuilt from scratch every run; LLVM
-  # re-fetches each run.
+  # ThreadSanitizer for the parallel walk. Keep the instrumented build outputs
+  # in their own disk cache and fetch the compiler and runtime separately.
   tsan:
     permissions:
       contents: read
@@ -514,24 +508,13 @@ jobs:
           key: ${{ steps.bazel-cache.outputs.key }}
           max-bytes: "2600000000"
 
-  # MemorySanitizer: reads of UNINITIALIZED memory, which asan does not catch. Linux only
-  # (MSan is effectively Linux/x86-64 Clang; there is no macOS support), so this is a single
-  # ubuntu cell and never joins the macOS matrix.
-  #
-  # MSan false-positives on any code it did not instrument. Everything we link builds from
-  # source under bazel, so --config=msan's -fsanitize=memory reaches it - EXCEPT the C++
-  # standard library, which ships prebuilt (uninstrumented) in the hermetic LLVM. That one
-  # exception is handled by the TOOLCHAIN: --config=msan turns on toolchains_llvm's `msan`
-  # feature, which swaps in the instrumented libc++ overlay the `libcxx_url` attribute in
-  # bazelmod/llvm.MODULE.bazel fetches. So this cell needs no extra build step and no
-  # cmake/ninja - it is a plain `bazel test`, exactly like the tsan cell above.
+  # MemorySanitizer uses the matching pre-instrumented LLVM 23 C++ runtime.
+  # The toolchain selects it with --features=msan on Linux.
   msan:
     permissions:
       contents: read
       actions: write # Retire replaced main cache generations after successful uploads.
     needs: [pre-commit, trunk]
-    # LLVM 22.1.8 LLD requires libxml2.so.2; Ubuntu 26.04 only packages SONAME 16.
-    # Keep the matching MSan compiler/libc++ pair on a host with compatible libraries.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -542,8 +525,8 @@ jobs:
         with:
           namespace: msan-ubuntu24
           legacy-prefix: bazel-disk-msan-
-      - name: Install LLVM 22 runtime dependency and roff formatter
-        run: sudo apt-get install -y libxml2 mandoc
+      - name: Install roff formatter
+        run: sudo apt-get install -y mandoc
       # Installed for the same reason as the tsan cell, though every mounting test skips here: a
       # mount runs through the dlopened SYSTEM libfuse3, and MSan reports everything it did not
       # instrument as uninitialized. The skips key off --config=msan itself (the MEMORY_SANITIZER
