@@ -59,17 +59,27 @@ executable() {
 }
 actions='mnemonic("CppLink", //xff/cli:xff_full)'
 if [[ "${profile}" == optimized ]]; then
-  # Keep both passes on the production ThinLTO path. Tests and ordinary
+  # Keep both passes on the production full LTO path. Tests and ordinary
   # builds never need a profile, and only these two tools train together.
   scratch="$(mktemp -d "${TMPDIR:-/tmp}/xff-pgo.XXXXXXXX")"
   trap 'rm -rf -- "${scratch}"' EXIT
+  # Apply the same LLD backend and section layout to training and profile use.
+  flags+=("--linkopt=-Wl,--lto-O3" --linkopt=-fsplit-machine-functions)
   instrument=("--fdo_instrument=${scratch}" --copt=-fprofile-update=atomic
     '--per_file_copt=.+[.](C|cc|cpp|cxx|c)$@-ftemporal-profile')
   merger=@llvm_toolchain_llvm//:llvm-profdata
   bazel build "${flags[@]}" "${instrument[@]}" "${targets[@]}" "${merger}"
+  train_lean="$(executable xff "${instrument[@]}")"
+  train_full="$(executable xff_full "${instrument[@]}")"
+  for binary in "${train_lean}" "${train_full}"; do
+    # Profile-based hot and split sections are checked after profile use.
+    sections="$(readelf -SW "${binary}")"
+    grep -Fq ' .text.unlikely ' <<<"${sections}"
+    grep -Fq '__llvm_prf_cnts' <<<"${sections}"
+  done
   python3 "${tools}/release_pgo.py" \
-    --lean="$(executable xff "${instrument[@]}")" \
-    --full="$(executable xff_full "${instrument[@]}")" \
+    --lean="${train_lean}" \
+    --full="${train_full}" \
     --profdata="$(executable "${merger}" "${instrument[@]}")" \
     --output="${scratch}/training.profdata"
   # Pass the same indexed profile to LLD as a declared, sandboxed input.
@@ -77,11 +87,7 @@ if [[ "${profile}" == optimized ]]; then
   touch "${scratch}/REPO.bazel"
   printf '%s\n' 'package(default_visibility = ["//visibility:private"])' \
     'filegroup(name = "profile", srcs = ["training.profdata"], visibility = ["@@//xff/cli:__pkg__"])' >"${scratch}/BUILD.bazel"
-  # LLD's ThinLTO optimizer has its own optimization level. Keep cold
-  # fragments apart from hot code when combining the input sections.
   flags+=("--fdo_optimize=${scratch}/training.profdata"
-    "--linkopt=-Wl,--lto-O3" "--linkopt=-Wl,-z,keep-text-section-prefix"
-    --linkopt=-fsplit-machine-functions
     "--inject_repository=xff_training=${scratch}"
     --//xff/cli:startup_profile=@xff_training//:profile)
   if [[ -n "${evidence}" ]]; then

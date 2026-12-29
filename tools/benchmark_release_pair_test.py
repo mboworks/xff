@@ -122,6 +122,9 @@ class ReleasePairTest(unittest.TestCase):
             link = dict(actions[-1], arguments=[arg for arg in actions[-1]['arguments'] if arg != removed])
             with self.subTest(removed=removed), self.assertRaisesRegex(ValueError, 'link'):
                 pair.records.production_link(saved, [*actions[:-1], link])
+        full = [dict(action, arguments=[{'-flto=thin': '-flto=full', '-Wl,--fat-lto-objects': '-ffat-lto-objects'}
+                                        .get(arg, arg) for arg in action['arguments']]) for action in actions]
+        self.assertIn('-flto=full', pair.records.production_link(saved, full))
         original = actions[-1]['arguments']
         without = [arg for arg in original if arg not in (profile, order)]
         for flags in ([profile + '.other', order], [profile, order, order], [profile, profile, order]):

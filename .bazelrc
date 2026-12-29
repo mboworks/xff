@@ -125,7 +125,8 @@ common:clang --cxxopt=-gmlt --host_cxxopt=-gmlt
 # Linux IR backend actions inherit source-only toolchain arguments. Ignore that specific warning
 # there; source compilation keeps its full warnings-as-errors policy.
 common:clang --ltobackendopt=-Wno-unused-command-line-argument
-# Linker selection and LTO feature overrides come from the toolchain module.
+# Linux tests use mold on native code. Production links use the bundled LLD.
+common:clang --features=test_link_mold
 common:clang --define is_clang=true
 
 # Optimized tests and development tools use --config=clang_opt, without LTO links.
@@ -136,7 +137,7 @@ common:lto --features=thin_lto
 common:release --compilation_mode=opt
 common:release --strip=never
 common:release --copt=-O2
-common:release --features=xff_release_objects
+common:clang_opt --features=fat_lto_objects
 # Only the two CLI targets consume the platform-scoped ELF link optimizations.
 common:release --//xff:xff_release_elf_link_optimizations=True
 common:clang_opt --config=clang --config=release

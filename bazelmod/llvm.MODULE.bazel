@@ -13,108 +13,34 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""Use hermetic-LLVM and standalone target runtimes on Linux."""
+"""Prefer hermetic LLVM with matching target runtimes."""
 
 bazel_dep(name = "toolchains_llvm", version = "1.15.0")
 git_override(
     module_name = "toolchains_llvm",
-    commit = "95964cea46f06f1b3c03c18659b96828b20cb784",
+    commit = "26a471c2fa5c9baaf080e8e5e827d2c4ef231f7d",
     remote = "https://github.com/bazel-contrib/toolchains_llvm.git",
-)
-
-# Linux compiler releases have a fourth component for the package revision.
-# Darwin still needs the full LLVM distribution for Apple-specific runtimes.
-LLVM_VERSIONS = {
-    "": "23.1.5",
-    "linux-aarch64": "23.1.8.1",
-    "linux-x86_64": "23.1.8.1",
-}
-LINUX_TARGETS = ["linux-aarch64", "linux-x86_64"]
-RUNTIMES = "@toolchains_llvm//toolchain/distributions/runtimes:"
-
-# Keep musl and the Linux headers from each SDK. The C++ libraries and
-# headers come from the same versioned runtime as the other Linux builds.
-MUSL_EXCLUDES = ["package/usr/include/c++", "package/usr/lib/libc++*", "package/usr/lib/libunwind*", "package/usr/share/libc++"]
-sysroot = use_repo_rule("@toolchains_llvm//toolchain:sysroot.bzl", "sysroot")
-sysroot(
-    name = "xff_musl",
-    exclude_patterns = MUSL_EXCLUDES,
-    integrity = "sha512-6OyIwP9vXoMG/JbOVrvCliv30SYcp8cxzzfNrnz3JgC2DueYDkaHhWwxJ8+iHFMl35KnY1qkTjrfJqhX7EWTNw==",
-    strip_components = 1,
-    url = "https://registry.npmjs.org/musl-sysroot-x86_64-linux-musl/-/musl-sysroot-x86_64-linux-musl-0.1.2.tgz",
-)
-sysroot(
-    name = "xff_musl_arm64",
-    exclude_patterns = MUSL_EXCLUDES,
-    integrity = "sha512-PbQkGjhaFreuWe/dn9kkr5FA4cqzEn3Ng/ZCDky6Po/t0AbxdYx3NcRrZjTUmAhdiHC/fqmv1aIqAagpPRGV8Q==",
-    strip_components = 1,
-    url = "https://registry.npmjs.org/musl-sysroot-aarch64-linux-musl/-/musl-sysroot-aarch64-linux-musl-0.1.2.tgz",
 )
 
 llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm", dev_dependency = True)
 llvm.toolchain(
     name = "llvm_toolchain_llvm",
-    extra_llvm_distribution_files = ["@toolchains_llvm//toolchain/distributions:hermetic_llvm.jsonc"],
-    extra_known_features = [
-        "//bazelmod:release_objects",
-        "//bazelmod:production_lto",
-    ],
+    extra_known_features = ["//bazelmod:production_lto"],
+    test_mold_version = "latest",
+    glibc_version = "2.39",
     linker = {
         "darwin-aarch64": "auto",
         "darwin-x86_64": "auto",
-        "linux-aarch64": "mold",
-        "linux-x86_64": "mold",
     },
-    linker_versions = {
-        "linux-aarch64": "latest",
-        "linux-x86_64": "latest",
-    },
-    llvm_versions = LLVM_VERSIONS,
-    # The base catalogue selects ASan, MSan, TSan or UBSan by build feature.
-    runtime_catalog = RUNTIMES + "linux-glibc-2.39-23.1.8.json",
+    llvm_source = "prefer-hermetic",
+    llvm_version = "getenv(LLVM_VERSION,latest:major==23)",
 )
 
-# Mold's archive has no matching LLVMgold plugin. Bundled LLD implements Bazel's
-# separate indexing/backend protocol without an external plugin. Other builds keep mold.
-llvm.feature_override(
-    name = "llvm_toolchain_llvm",
-    features = [
-        "thin_lto",
-        "-asan",
-        "-msan",
-        "-tsan",
-        "-ubsan",
-    ],
-    linker = {
-        "linux-aarch64": "",
-        "linux-x86_64": "",
-    },
-    targets = LINUX_TARGETS,
-)
+# The portable binaries use musl, with their own static link and stack size.
+LINUX_TARGETS = ["linux-aarch64", "linux-x86_64"]
 
-# Both optimized configurations use the same Linux toolchain and fat-object flags.
-# Only xff_production_lto adds IR-consuming link flags. Do not enable Bazel's
-# thin_lto feature here: its split backend protocol would discard native-object sharing.
-llvm.feature_override(
-    name = "llvm_toolchain_llvm",
-    features = [
-        "xff_release_objects",
-        "-thin_lto",
-        "-asan",
-        "-msan",
-        "-tsan",
-        "-ubsan",
-        "-xff_musl",
-    ],
-    linker = {
-        "linux-aarch64": "",
-        "linux-x86_64": "",
-    },
-    targets = LINUX_TARGETS,
-)
-
-# Static releases use musl for C and the target-specific libc++ package.
 MUSL_LINK_FLAGS = ["-static", "-Wl,-z,stack-size=8388608"]
+
 llvm.feature_override(
     name = "llvm_toolchain_llvm",
     compile_flags = {
@@ -123,18 +49,7 @@ llvm.feature_override(
     },
     features = ["xff_musl", "-thin_lto"],
     link_flags = {"linux-aarch64": MUSL_LINK_FLAGS, "linux-x86_64": MUSL_LINK_FLAGS},
-    linker = {"linux-aarch64": "", "linux-x86_64": ""},
-    # Configuration checks these Linux sysroots even on Darwin hosts.
-    llvm_version = "23.1.8.1",
-    runtime_catalog = RUNTIMES + "linux-musl-1.2.6-23.1.8.json",
-    sysroot = {
-        "linux-aarch64": "@@+sysroot+xff_musl_arm64//sysroot:sysroot",
-        "linux-x86_64": "@@+sysroot+xff_musl//sysroot:sysroot",
-    },
-    target_system_name = {
-        "linux-aarch64": "aarch64-unknown-linux-musl",
-        "linux-x86_64": "x86_64-unknown-linux-musl",
-    },
+    musl_version = "1.2.6",
     targets = LINUX_TARGETS,
 )
 

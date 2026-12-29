@@ -33,30 +33,7 @@ exports_files([
     "xz-crc64-bounds.patch",
 ])
 
-# Linux fat objects contain native code and ThinLTO IR. Mach-O does not support
-# -ffat-lto-objects, so optimized test compilation there remains native.
-cc_args(
-    name = "release_object_args",
-    actions = [
-        "@rules_cc//cc/toolchains/actions:c_compile",
-        "@rules_cc//cc/toolchains/actions:cpp_compile",
-    ],
-    args = select({
-        "@platforms//os:linux": [
-            "-flto=thin",
-            "-ffat-lto-objects",
-        ],
-        "//conditions:default": [],
-    }),
-)
-
-cc_feature(
-    name = "release_objects",
-    args = [":release_object_args"],
-    feature_name = "xff_release_objects",
-    visibility = ["//visibility:public"],  # Consumed by generated LLVM toolchain repositories.
-)
-
+# Mach-O needs a separate ThinLTO compilation for production.
 cc_args(
     name = "production_compile_args",
     actions = [
@@ -73,10 +50,6 @@ cc_args(
     name = "production_link_args",
     actions = ["@rules_cc//cc/toolchains/actions:link_actions"],
     args = select({
-        "@platforms//os:linux": [
-            "-flto=thin",
-            "-Wl,--fat-lto-objects",
-        ],
         "@platforms//os:macos": ["-flto=thin"],
         "//conditions:default": [],
     }),

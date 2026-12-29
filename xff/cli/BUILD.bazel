@@ -57,6 +57,18 @@ RELEASE_ELF_LINKOPTS = select({
     ],
 })
 
+# Only the two production links consume the bitcode in Linux FatLTO objects.
+config_setting(
+    name = "linux_production",
+    constraint_values = ["@platforms//os:linux"],
+    values = {"features": "xff_production_lto"},
+)
+
+RELEASE_FEATURES = select({
+    ":linux_production": ["fat_lto_link", "preserve_text_sections"],
+    "//conditions:default": [],
+})
+
 # Shared CLI implementation; production and isolated test entry points supply arguments.
 cc_library(
     name = "main_cc",
@@ -181,6 +193,7 @@ cc_binary(
     name = "xff",
     srcs = ["entry.cc"],
     additional_linker_inputs = [":startup_profile"],
+    features = RELEASE_FEATURES,
     linkopts = RELEASE_ELF_LINKOPTS,
     malloc = "//xff:cli_allocator",
     visibility = ["//visibility:public"],
@@ -196,6 +209,7 @@ cc_binary(
     name = "xff_full",
     srcs = ["entry.cc"],
     additional_linker_inputs = [":startup_profile"],
+    features = RELEASE_FEATURES,
     linkopts = RELEASE_ELF_LINKOPTS,
     malloc = "//xff:cli_allocator",
     target_compatible_with = XFF_FULL_ONLY,
