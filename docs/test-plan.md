@@ -118,27 +118,27 @@ sanitizer configuration for memory, undefined-behavior, or concurrency changes.
 The required workflow provides distinct evidence rather than treating one green
 build as sufficient:
 
-| Job                    | Evidence                                                                                                                                |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `pre-commit` / `trunk` | Repository policy, formatting, static checks, generated metadata, and workflow lint.                                                    |
-| `test (ubuntu-latest)` | Complete core and extras graph under hermetic Clang/libc++, production ThinLTO, required Linux FUSE tests, and staged release binaries. |
-| `test (macos-latest)`  | The same production configuration and staged binaries on macOS.                                                                         |
-| `gcc`                  | Compilation compatibility with the supported GCC build.                                                                                 |
-| `minimal`              | Lean core still builds after the removable extras modules are physically absent.                                                        |
-| `asan`                 | AddressSanitizer plus UndefinedBehaviorSanitizer.                                                                                       |
-| `tsan`                 | ThreadSanitizer over the parallel implementation.                                                                                       |
-| `msan`                 | Linux MemorySanitizer with the instrumented libc++ toolchain.                                                                           |
-| `coverage`             | LLVM source coverage, category thresholds, and changed-line/branch enforcement.                                                         |
-| `fuzz`                 | Bounded campaigns for every discovered fuzz target plus committed-corpus replay in ordinary tests.                                      |
-| `xff-md`               | The checked-in reference and NOTICE.md match the all-extras generator.                                                                  |
-| `clang-tidy`           | Changed C/C++ translation units checked against the generated hermetic compile database.                                                |
-| `Release site tests`   | Release notes, install snippets, links, and configured documentation generation.                                                        |
-| `done`                 | Aggregate gate proving every required dependency completed successfully.                                                                |
+| Job                    | Evidence                                                                                                                             |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `pre-commit` / `trunk` | Repository policy, formatting, static checks, generated metadata, and workflow lint.                                                 |
+| `test (Ubuntu)`        | Optimized core and extras tests with native mold links, required FUSE integration, and a static musl release check on Ubuntu latest. |
+| `test (macos-latest)`  | Optimized core and extras tests with native Apple links.                                                                             |
+| `Benchmark build`      | Stage and smoke-test the optimized Linux pair with full LTO and PGO and the macOS pair with ThinLTO.                                 |
+| `arm64-release`        | Stage and smoke-test the static Linux ARM64 pair.                                                                                    |
+| `gcc`                  | Compilation compatibility with the supported GCC build.                                                                              |
+| `minimal`              | Lean core still builds after the removable extras modules are physically absent.                                                     |
+| `asan`                 | AddressSanitizer plus UndefinedBehaviorSanitizer.                                                                                    |
+| `tsan`                 | ThreadSanitizer over the parallel implementation.                                                                                    |
+| `msan`                 | Linux MemorySanitizer with the instrumented libc++ toolchain.                                                                        |
+| `coverage`             | LLVM source coverage, category thresholds, and changed-line/branch enforcement.                                                      |
+| `fuzz`                 | Bounded campaigns for every discovered fuzz target plus committed-corpus replay in ordinary tests.                                   |
+| `xff-md`               | The checked-in reference and NOTICE.md match the all-extras generator.                                                               |
+| `clang-tidy`           | Changed C/C++ translation units checked against the generated hermetic compile database.                                             |
+| `Release site tests`   | Release notes, install snippets, links, and configured documentation generation.                                                     |
+| `done`                 | Aggregate gate proving every required dependency completed successfully.                                                             |
 
-Linux FUSE coverage is an explicit runner promise: those tests fail instead of
-silently skipping when the mount path is unavailable. The default platform jobs
-stage and execute the binaries produced by their single ThinLTO Bazel test run;
-they do not perform a second Bazel build or test invocation.
+Linux CI requires a working FUSE mount path. Benchmark jobs reuse the staged
+release binaries for measurements after the test matrix passes.
 
 ## Release verification
 

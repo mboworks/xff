@@ -62,11 +62,7 @@ def production_command(manifest):
     return all(flag in manifest['command'] for flag in ('//xff/cli:xff_full', '--config=' + config, '--config=xff_full'))
 
 
-def production_lto(arguments):
-    return [arg for arg in arguments if arg.startswith(('-flto', '-fno-lto'))] in (['-flto=thin'], ['-flto=full'])
-
-
-def verify_training(manifest, actions):
+def verify_training(manifest, actions, link_lto=None):
     command = manifest['command']
     profiles = [arg for arg in command if arg.startswith('--fdo_optimize=')]
     flags = [arg for action in actions for arg in action.get('arguments', [])]
@@ -91,25 +87,30 @@ def verify_training(manifest, actions):
     name = Path(profiles[0].split('=', 1)[1]).name
     compiles = [a['arguments'] for a in actions if a.get('mnemonic') == 'CppCompile'
                 and 'xff/engine/walk.cc' in a.get('arguments', [])]
-    require(name and compiles and all(production_lto(args) and '-ffat-lto-objects' in args and
+    require(name and compiles, 'profile-use compilation evidence missing')
+    mode = link_lto or suite.production_lto(compiles[0])
+    require(mode and all(suite.production_lto(args) == mode and '-ffat-lto-objects' in args and
             [Path(arg.split('=', 1)[1]).name for arg in args if arg.startswith('-fprofile-use=')] == [name]
             for args in compiles), 'profile-use compilation evidence missing')
     return name
 
 
 def production_link(manifest, actions):
-    profile = verify_training(manifest, actions)
     # A strip action can also mention the unstripped binary as an input.
     links = [action['arguments'] for action in actions if action.get('mnemonic') == 'CppLink'
              and manifest['artifact'] in action.get('arguments', [])]
-    require(len(links) == 1 and production_lto(links[0]), 'production LTO link evidence missing')
+    mode = suite.production_lto(links[0]) if len(links) == 1 else None
+    require(mode, 'production LTO link evidence missing')
+    profile = verify_training(manifest, actions, mode)
     require(production_command(manifest), 'full production configuration missing')
     link = links[0]
     if profile:
         requested = [arg.removeprefix('--linkopt=') for arg in manifest['command'] if arg.startswith('--linkopt=')]
-        fat = '-ffat-lto-objects' if '-flto=full' in link else '-Wl,--fat-lto-objects'
-        require(fat in link and all(arg in link for arg in requested),
-                'trained release link options missing')
+        if mode == '-flto=full':
+            requested.extend(['-ffat-lto-objects', '-Wl,-z,keep-text-section-prefix'])
+        else:
+            requested.append('-Wl,--fat-lto-objects')
+        require(all(arg in link for arg in requested), 'trained release link options missing')
     # The CLI targets add these two flags via a label, outside --linkopt.
     startup = [arg for arg in manifest['command'] if arg.startswith('--//xff/cli:startup_profile=')]
     profiles = [Path(arg.split('=', 1)[1]).name for arg in link if arg.startswith('-Wl,--irpgo-profile=')]
@@ -224,7 +225,7 @@ def validate(record, source=None):
                 and manifest['sha256'] == entry['binary_sha256']
                 and proof['manifest_sha256'] == entry['build_sha256']
                 and proof['link_actions_sha256'] == entry['link_actions_sha256'], 'binary/build identity mismatch')
-        require(production_lto(proof['link_arguments']) and manifest['artifact'] in proof['link_arguments']
+        require(suite.production_lto(proof['link_arguments']) and manifest['artifact'] in proof['link_arguments']
                 and production_command(manifest),
                 'production link/configuration evidence missing')
         if 'profile' in manifest:

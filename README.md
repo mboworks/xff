@@ -235,22 +235,20 @@ bazel build --config=xff_full //xff/cli:xff_full
 
 The `//xff` target alias follows your active workspace configuration automatically: it resolves to the lean binary by default, and switches to the full binary under `--config=xff_full`. The underlying targets remain explicit and configuration-stable: `//xff/cli:xff` is always lean, and `//xff/cli:xff_full` is always full.
 
-Optimized tests and development tools use `--config=clang_opt` (`-O2`, native links).
-All four [release profiles](CONTRIBUTING.md#release-artifact-smoke-checks) use
-`--config=clang_release`, which adds linker-managed ThinLTO. For the optimized
-Linux x86-64 pair, `tools/build_release.sh optimized 0.0.0` also trains and applies a
-fresh [profile](docs/benchmarks/linux-release-pgo-20261227.md) for the current checkout.
-The final ThinLTO backend runs at `-O3` and places infrequent code in separate sections.
-LLD uses the recorded order of first calls to group functions used during startup.
-Run release and test builds separately so tests and helpers avoid LTO links.
-Linux uses bundled LLD and fat objects containing native code and ThinLTO IR.
-Builds with matching compile flags can share those objects and select native code or IR
-at link time. Profile generation and use each need a separate compilation.
-LLVM does not support fat LTO objects for Mach-O, so macOS compiles separate native and ThinLTO objects and uses Apple's linker.
-The explicit `--config=clang --config=lto -c opt` configuration still selects ordinary ThinLTO
-(including Bazel's separate Linux backend actions) when deliberately requested. Other Linux builds
-use mold. Releases provide eight stripped executables directly. Each has a matching
-level-19 Zstandard-compressed `.tar.zst` archive.
+Use `--config=clang_opt` for optimized tests and development tools. On Linux, Clang
+puts native code and LLVM bitcode in the same object files. Tests link the native
+code with mold. The two CLI targets use LLD for full LTO under `--config=clang_release`.
+Builds with matching compile flags share those objects. On macOS, release builds
+compile separate ThinLTO objects and use Apple's linker.
+
+For the optimized Linux x86-64 pair, `tools/build_release.sh optimized 0.0.0` trains
+and applies a fresh [profile](docs/benchmarks/linux-release-pgo-20261227.md).
+Both passes use `-O3` and preserve hot and cold code sections. The final link uses
+the recorded first calls to group startup code. Each pass needs its own compilation.
+To request ordinary ThinLTO explicitly, use `--config=clang --config=lto -c opt`.
+
+The four [release profiles](CONTRIBUTING.md#release-artifact-smoke-checks) provide
+eight stripped executables. Each has a matching level-19 Zstandard-compressed `.tar.zst` archive.
 Each archive contains its own executable and matching symbol file under `debug/`; no `.tar.gz`
 duplicate is published. See the [latest release](https://github.com/mboworks/xff/releases/latest)
 for downloads and installation instructions. PR builds stage and smoke-test the optimized

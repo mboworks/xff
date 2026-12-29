@@ -26,7 +26,6 @@ llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm", 
 llvm.toolchain(
     name = "llvm_toolchain_llvm",
     extra_known_features = ["//bazelmod:production_lto"],
-    test_mold_version = "latest",
     glibc_version = "2.39",
     linker = {
         "darwin-aarch64": "auto",
@@ -34,23 +33,17 @@ llvm.toolchain(
     },
     llvm_source = "prefer-hermetic",
     llvm_version = "getenv(LLVM_VERSION,latest:major==23)",
+    test_mold_version = "latest",
 )
 
-# The portable binaries use musl, with their own static link and stack size.
-LINUX_TARGETS = ["linux-aarch64", "linux-x86_64"]
-
-MUSL_LINK_FLAGS = ["-static", "-Wl,-z,stack-size=8388608"]
-
+# The override applies only to the two Linux targets. Both use the same flags.
 llvm.feature_override(
     name = "llvm_toolchain_llvm",
-    compile_flags = {
-        "linux-aarch64": ["-DXFF_STATIC_MUSL"],
-        "linux-x86_64": ["-DXFF_STATIC_MUSL"],
-    },
+    compile_flags = {"": ["-DXFF_STATIC_MUSL"]},
     features = ["xff_musl", "-thin_lto"],
-    link_flags = {"linux-aarch64": MUSL_LINK_FLAGS, "linux-x86_64": MUSL_LINK_FLAGS},
+    link_flags = {"": ["-static", "-Wl,-z,stack-size=8388608"]},
     musl_version = "1.2.6",
-    targets = LINUX_TARGETS,
+    targets = ["linux-aarch64", "linux-x86_64"],
 )
 
 use_repo(llvm, "llvm_toolchain_llvm")
