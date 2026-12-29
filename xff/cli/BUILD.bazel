@@ -65,7 +65,10 @@ config_setting(
 )
 
 RELEASE_FEATURES = select({
-    ":linux_production": ["fat_lto_link", "preserve_text_sections"],
+    ":linux_production": [
+        "fat_lto_link",
+        "preserve_text_sections",
+    ],
     "//conditions:default": [],
 })
 
