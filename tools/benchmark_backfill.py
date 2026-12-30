@@ -229,7 +229,7 @@ def make_contract(args, *, campaign=None, collection=None):
         contract.update(campaign=campaign, collection=collection)
         if platform_name and series.has_release_pair(selected[0]['date']):
             profile = pair.PROFILES[system]
-            contract['build'].update(profile=profile, config=pair.records.RELEASES[profile][1], startup_flags=[])
+            contract['build'].update(profile=profile, config=pair.records.RELEASES[profile][1])
     if getattr(args, 'machine_id', None):
         contract['machine_id'] = args.machine_id
     if getattr(args, 'source_dataset', None):
@@ -272,6 +272,18 @@ def expected_profile(contract, revision):
     if contract.get('purpose') == 'local-addition':
         return pair.local_profile(contract['platform'], contract['environment']['machine'], revision['date'])
     return pair.PROFILES[contract['platform']]
+
+
+def checkout_revision(repo, checkout, sha, *, hosted):
+    """Keep access to the driver's remote when CI checks out a missing historical blob."""
+    if not checkout.exists():
+        if hosted:
+            # A shared clone borrows objects already present, but cannot fetch
+            # the missing blobs of the driver's partial clone.
+            subprocess.run(['git', '-C', str(repo), 'worktree', 'add', '--detach', str(checkout), sha], check=True)
+            return
+        subprocess.run(['git', 'clone', '--shared', '--no-checkout', str(repo), str(checkout)], check=True)
+    subprocess.run(['git', '-C', str(checkout), 'checkout', '--detach', sha], check=True)
 
 
 def checkout_identity(checkout, sha):
@@ -321,9 +333,7 @@ def build(repo, output, revision, contract, disk_cache):
                 raise ValueError('saved binary does not match the staged release')
         return binary, saved
     checkout = output / 'checkout'
-    if not checkout.exists():
-        subprocess.run(['git', 'clone', '--shared', '--no-checkout', str(repo), str(checkout)], check=True)
-    subprocess.run(['git', '-C', str(checkout), 'checkout', '--detach', revision['sha']], check=True)
+    checkout_revision(repo, checkout, revision['sha'], hosted=contract.get('purpose') == 'ci-replacement')
     source = checkout_identity(checkout, revision['sha'])
     options = []
     if disk_cache:

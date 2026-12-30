@@ -34,22 +34,26 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           ref: coverage-pages
           path: benchmark-history
           sparse-checkout-cone-mode: false
+          # Explicit revisions only need a pinned history commit. The default
+          # selection still reads every historical report for its platform.
           sparse-checkout: |
-            /benchmarks/runs/
             /benchmarks/database-manifest.json
-            /benchmarks/data/
+            ${{ inputs.revisions == '' && '/benchmarks/runs/' || '' }}
+            ${{ inputs.revisions == '' && '/benchmarks/data/' || '' }}
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - uses: ./.github/actions/benchmark-storage
       - name: Restore retained database history for planning
+        if: inputs.revisions == ''
         run: python3 tools/benchmark_database_storage.py expand benchmark-history/benchmarks --prefix=runs/
       - name: Freeze the historical revision selection
         id: plan
@@ -98,6 +102,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
