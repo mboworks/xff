@@ -428,10 +428,17 @@ class BenchmarkHistoryTest(unittest.TestCase):
                     import re
                     import sys
                     args = sys.argv[1:]
-                    if args[0] == 'cquery' or '//tools:process_resources_native' in args:
+                    parent = pathlib.Path.cwd().name == 'benchmark-base'
+                    if parent:
+                        startup = args.pop(0)
+                        assert startup == '--output_base=' + str(pathlib.Path.home() / 'benchmark-base-output')
+                        assert {'--config=clang', '--config=release', '--features=-thin_lto'} <= set(args)
+                    if parent or args[0] == 'cquery' or '//tools:process_resources_native' in args:
                         assert '--repository_cache=' + str(pathlib.Path.home() / '.cache/bazel-repo') in args
                         assert '--disk_cache=' + str(pathlib.Path.home() / '.cache/bazel-disk') in args
                     config = 'production' if '--config=clang_release' in args else 'native'
+                    if parent:
+                        config = 'parent'
                     output = pathlib.Path('configured-output') / config
                     def artifact(label):
                         return output / label.removeprefix('//').replace(':', '/')
@@ -491,6 +498,14 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 self.assertEqual((root / 'release-profile').read_text().strip(), profile)
                 if workflow == 'benchmarks.yml':
                     self.assertEqual((root / 'benchmark-base-bin').read_text(), 'parent')
+                    parent = root / 'benchmark-base'
+                    parent.mkdir()
+                    subprocess.run(['bash', '-e', '-o', 'pipefail', '-c',
+                                    step('Build baseline read helper (optimized, no LTO)')],
+                                   cwd=parent, env=environment, check=True, capture_output=True, text=True)
+                    for role, config in [('head', 'native'), ('base', 'parent')]:
+                        self.assertEqual((root / f'benchmark-{role}-reads').read_text(),
+                                         config + ' //xff/engine:read_benchmark')
                 frozen = root / 'benchmark-head'
                 self.assertTrue(os.access(frozen, os.X_OK))
                 self.assertEqual(frozen.read_text(), 'production //xff/cli:xff')
