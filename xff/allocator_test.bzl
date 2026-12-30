@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright (c) M. Boerger, the MBO Works authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Exercise sanitizer overrides on the actual CLI malloc dependency."""
+"""Exercise sanitizer overrides on the CLI allocator and its malloc dependency."""
 
 load("@bazel_skylib//lib:unittest.bzl", "analysistest", "asserts")
 
@@ -18,8 +18,24 @@ ubsan_allocator_test = analysistest.make(
     },
 )
 
-lsan_allocator_test = analysistest.make(
+ubsan_tcmalloc_allocator_test = analysistest.make(
     _sanitized_allocator_impl,
+    config_settings = {
+        "//command_line_option:features": ["ubsan"],
+        str(Label("//xff:xff_allocator")): "tcmalloc",
+    },
+)
+
+def _lsan_allocator_impl(ctx):
+    # Check the LSan decision before resolving a C++ dependency. The Linux
+    # catalogue provides leak checks via ASan, with no standalone LSan package.
+    env = analysistest.begin(ctx)
+    selection = analysistest.target_under_test(env)[config_common.FeatureFlagInfo]
+    asserts.equals(env, "system", selection.value)
+    return analysistest.end(env)
+
+lsan_allocator_test = analysistest.make(
+    _lsan_allocator_impl,
     config_settings = {
         "//command_line_option:features": ["lsan"],
         str(Label("//xff:xff_allocator")): "tcmalloc",

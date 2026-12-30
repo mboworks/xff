@@ -292,14 +292,14 @@ test_release_binaries_use_shared_configuration_and_staging() {
       fi
     done
     if [[ "$(count_lines_with "common:${config} --config=clang_release" "${HERE}/../.bazelrc")" -ne 1 ]]; then
-      fail "${config} must use the ThinLTO release configuration"
+      fail "${config} must use the production LTO configuration"
     fi
   done
   # shellcheck disable=SC2016  # literal release builder variables
   for required in '//xff/cli:xff //xff/cli:xff_full' 'bazel cquery' 'executable xff)' 'executable xff_full)' \
     '--fdo_instrument=' '--copt=-fprofile-update=atomic' '@llvm_toolchain_llvm//:llvm-profdata' \
     '${tools}/release_pgo.py' '--fdo_optimize=' '--linkopt=-Wl,--lto-O3' '--linkopt=-fsplit-machine-functions' \
-    '--linkopt=-Wl,-z,keep-text-section-prefix' '@-ftemporal-profile' \
+    '.text.unlikely' '__llvm_prf_cnts' '@-ftemporal-profile' \
     '--inject_repository=xff_training=' '--//xff/cli:startup_profile=@xff_training//:profile' \
     '${tools}/stage_release_artifacts.sh' '${tools}/release_smoke.py' 'macos-arm64'; do
     if [[ "$(count_lines_with "${required}" "${builder}")" -ne 1 ]]; then
@@ -343,12 +343,18 @@ test_release_elf_link_optimizations_are_scoped() {
     fail "release config: only the glibc link should pack relative relocations"
   fi
   # shellcheck disable=SC2016  # literal Bazel location expansion
-  for option in '-Wl,-O2' '-Wl,--icf=safe' '-Wl,-z,pack-relative-relocs' \
+  for option in '-Wl,-O2' '-Wl,--icf=safe' 'fat_lto_link' 'preserve_text_sections' '-Wl,-z,pack-relative-relocs' \
     '-Wl,--irpgo-profile=$(location :startup_profile)' '-Wl,--bp-startup-sort=function'; do
     if [ "$(count_lines_with "${option}" "${cli_build}")" -ne 1 ]; then
       fail "release config: ${option} must be declared exactly once"
     fi
   done
+  local release_features
+  release_features="$(sed -n '/^RELEASE_FEATURES = select(/,/^})/p' "${cli_build}" | tr -d '[:space:]')"
+  if [ "$(count_lines_with 'features = RELEASE_FEATURES' "${cli_build}")" -ne 2 ] \
+    || [[ "${release_features}" != *'":linux_production":["fat_lto_link","preserve_text_sections"'* ]]; then
+    fail "release config: both primary links must enable full LTO and preserve text sections"
+  fi
   if [ "$(count_lines_with 'linkopts = RELEASE_ELF_LINKOPTS' "${cli_build}")" -ne 2 ]; then
     fail "release config: lean and full binaries must share the optimized ELF linkopts"
   fi

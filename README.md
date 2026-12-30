@@ -68,12 +68,12 @@ For building from source, see [Building & Dependencies](#building--dependencies)
 - **`find`-Compatible Core:** The standard primaries (`-name`, `-type`, `-size`, `-mtime`, `-regex`, `-exec`, `-prune`, ...), operators, and exit-status conventions provide a portable union of GNU, BSD, and POSIX `find` behavior. Invoking the binary as `find` selects the find expression vocabulary and compatibility-oriented defaults while retaining explicit xff global controls.
 - **Content & Metadata Matching:** `-grep` / `-content` search inside files, `-lang 'C*'` and `-mime 'image/*'` match by inferred language or media type, `-text` / `-binary` / `-eofnl` classify content, and native `-hash` primitives emit optimized checksum manifests.
 - **Native File Filters with Rg Output:** `xff src -type f -name '*.cc' -size +1k --rg TODO -n -C2` combines XFF's file-selection expressions with rg-style patterns, matching lines, and context in one command. Native content predicates can select whole files independently of the lines printed. See [rg compatibility](docs/design-rg.md).
-- **Overrideable MIME Vocabulary:** The lean binary carries common media types; the removable
+- **Overridable MIME Vocabulary:** The lean binary carries common media types; the removable
   `mime-db` extra expands that to thousands of registered types. Repeatable
   `--mime-vocabulary=FILE` JSON overlays can replace extension mappings and attach descriptions,
   sources, charsets, aliases, and compressibility, with explicit conflict policy and matching
   `{mime-*}` fields for output and aggregation.
-- **Overrideable Language Vocabulary:** Common languages remain built in; the removable,
+- **Overridable Language Vocabulary:** Common languages remain built in; the removable,
   Brotli-compressed GitHub Linguist extra expands classification to hundreds of canonical records.
   Repeatable `--lang-db=FILE` layers override suffixes, exact filenames, aliases, colours,
   groups, and provenance with an explicit ambiguity policy; `{lang-*}` fields expose the selected
@@ -116,8 +116,8 @@ interchangeable, but that `xff` composes these operations in one expression and 
 | **Ranked fuzzy path matching**          |        |      |      |   ●   |        |      |        |            |               | **● `-fuzzy`, `--sort=score`**           |
 | **Regex content search with context**   |        |      |  ●   |       |        |      |        |            |               | **● `-grep`, `-rxc`, `--context`**       |
 | **Language and MIME filtering**         |        |      |  ◐   |       |        |      |        |            |               | **● `-lang`, `-mime`**                   |
-| **Overrideable MIME metadata**          |        |      |      |       |        |      |        |            |               | **● JSON layers + `mime-db` extra**      |
-| **Overrideable language metadata**      |        |      |      |       |        |      |        |            |               | **● JSON layers + Linguist extra**       |
+| **Overridable MIME metadata**           |        |      |      |       |        |      |        |            |               | **● JSON layers + `mime-db` extra**      |
+| **Overridable language metadata**       |        |      |      |       |        |      |        |            |               | **● JSON layers + Linguist extra**       |
 | **Text, binary, and EOL tests**         |        |      |  ◐   |       |        |      |        |            |               | **● `-text`, `-binary`, `-eof*`**        |
 | **Structured JSON/CSV/table output**    |        |      |  ●   |       |   ◐    |      |        |            |       ◐       | **● Eight output formats**               |
 | **Tree rendering**                      |        |      |      |       |   ●    |      |        |            |       ◐       | **● `--format=tree`**                    |
@@ -235,22 +235,20 @@ bazel build --config=xff_full //xff/cli:xff_full
 
 The `//xff` target alias follows your active workspace configuration automatically: it resolves to the lean binary by default, and switches to the full binary under `--config=xff_full`. The underlying targets remain explicit and configuration-stable: `//xff/cli:xff` is always lean, and `//xff/cli:xff_full` is always full.
 
-Optimized tests and development tools use `--config=clang_opt` (`-O2`, native links).
-All four [release profiles](CONTRIBUTING.md#release-artifact-smoke-checks) use
-`--config=clang_release`, which adds linker-managed ThinLTO. For the optimized
-Linux x86-64 pair, `tools/build_release.sh optimized 0.0.0` also trains and applies a
-fresh [profile](docs/benchmarks/linux-release-pgo-20261227.md) for the current checkout.
-The final ThinLTO backend runs at `-O3` and places infrequent code in separate sections.
-LLD uses the recorded order of first calls to group functions used during startup.
-Run release and test builds separately so tests and helpers avoid LTO links.
-Linux uses bundled LLD and fat objects containing native code and ThinLTO IR.
-Builds with matching compile flags can share those objects and select native code or IR
-at link time. Profile generation and use each need a separate compilation.
-LLVM does not support fat LTO objects for Mach-O, so macOS compiles separate native and ThinLTO objects and uses Apple's linker.
-The explicit `--config=clang --config=lto -c opt` configuration still selects ordinary ThinLTO
-(including Bazel's separate Linux backend actions) when deliberately requested. Other Linux builds
-use mold. Releases provide eight stripped executables directly. Each has a matching
-level-19 Zstandard-compressed `.tar.zst` archive.
+Use `--config=clang_opt` for optimized tests and development tools. On Linux, Clang
+puts native code and LLVM bitcode in the same object files. Tests link the native
+code with mold. The two CLI targets use LLD for full LTO under `--config=clang_release`.
+Builds with matching compile flags share those objects. On macOS, release builds
+compile separate ThinLTO objects and use Apple's linker.
+
+For the optimized Linux x86-64 pair, `tools/build_release.sh optimized 0.0.0` trains
+and applies a fresh [profile](docs/benchmarks/linux-release-pgo-20261227.md).
+Both passes use `-O3` and preserve hot and cold code sections. The final link uses
+the recorded first calls to group startup code. Each pass needs its own compilation.
+To request ordinary ThinLTO explicitly, use `--config=clang --config=lto -c opt`.
+
+The four [release profiles](CONTRIBUTING.md#release-artifact-smoke-checks) provide
+eight stripped executables. Each has a matching level-19 Zstandard-compressed `.tar.zst` archive.
 Each archive contains its own executable and matching symbol file under `debug/`; no `.tar.gz`
 duplicate is published. See the [latest release](https://github.com/mboworks/xff/releases/latest)
 for downloads and installation instructions. PR builds stage and smoke-test the optimized

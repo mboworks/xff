@@ -21,6 +21,12 @@ PATTERN = r'(ERROR|WARN) service=api_[0-9]+ status=5[0-9]{2}'
 TASKS = ('files-exact', 'name-native', 'metadata-time', 'content-regex', 'archive-tar')
 
 
+def production_lto(arguments):
+    """Return the single LTO mode for a release action, rejecting conflicting flags."""
+    flags = [arg for arg in arguments if arg.startswith(('-flto', '-fno-lto'))]
+    return flags[0] if flags in (['-flto=thin'], ['-flto=full']) else None
+
+
 @dataclass(frozen=True)
 class Case:
     name: str

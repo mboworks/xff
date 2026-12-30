@@ -30,8 +30,9 @@ the matching `xff_full` for extended workloads.
   (Armv8-A, mimalloc, `-O2`).
 - **macOS** continues the native ARM64 history (libSystem, `-O2`).
 
-All four use ThinLTO. The reports identify the release target and executable
-SHA-256. PR benchmark jobs build the optimized Linux and native macOS pairs
+Linux uses full LTO with LLD. macOS uses ThinLTO with Apple's linker.
+The reports identify the release target and executable SHA-256.
+PR benchmark jobs build the optimized Linux and native macOS pairs
 alongside the test matrix. They copy the benchmark helpers before switching
 Bazel configurations and use the smoke-tested CLI from each pair for previews.
 Measurements wait for both the builds and the test matrix to pass.
@@ -41,8 +42,8 @@ as the reference, and measures the macOS full build on Apple Silicon.
 The build job retains the pair, its manifest and link evidence for 30 days.
 A subsequent run looks up the exact first parent's main-push artifact for that
 profile. It verifies the archive digest, source tree, executable hashes and
-ThinLTO link record before reuse. Trained pairs also record the instrumented
-binary digests, workload counts, training script and profile digests, the
+LTO link record before reuse, including earlier ThinLTO builds. Trained pairs
+also record the instrumented binary digests, workload counts, training script and profile digests, the
 LLVM tool version and the profile-use compile action. Verification checks the
 requested link options against the actual link action, including the profile
 filename and startup ordering when requested. A missing or expired

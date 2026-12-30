@@ -122,6 +122,18 @@ class ReleasePairTest(unittest.TestCase):
             link = dict(actions[-1], arguments=[arg for arg in actions[-1]['arguments'] if arg != removed])
             with self.subTest(removed=removed), self.assertRaisesRegex(ValueError, 'link'):
                 pair.records.production_link(saved, [*actions[:-1], link])
+        full = [dict(action, arguments=[{'-flto=thin': '-flto=full', '-Wl,--fat-lto-objects': '-ffat-lto-objects'}
+                                        .get(arg, arg) for arg in action['arguments']]) for action in actions]
+        with self.assertRaisesRegex(ValueError, 'link options'):
+            pair.records.production_link(saved, full)
+        full[-1]['arguments'].append('-Wl,-z,keep-text-section-prefix')
+        self.assertIn('-flto=full', pair.records.production_link(saved, full))
+        with self.assertRaisesRegex(ValueError, 'profile-use compilation'):
+            pair.records.production_link(saved, [*actions[:-1], full[-1]])
+        for conflict in ('-flto=thin', '-fno-lto'):
+            link = dict(full[-1], arguments=[*full[-1]['arguments'], conflict])
+            with self.subTest(conflict=conflict), self.assertRaisesRegex(ValueError, 'link evidence'):
+                pair.records.production_link(saved, [*full[:-1], link])
         original = actions[-1]['arguments']
         without = [arg for arg in original if arg not in (profile, order)]
         for flags in ([profile + '.other', order], [profile, order, order], [profile, profile, order]):

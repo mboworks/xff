@@ -22,12 +22,10 @@ change should cross its boundaries. It is not a feature roadmap.
   full under `--config=xff_full`.
 - `--config=xff_docs` enables every composable extra. Generated `XFF.md`, HTML,
   NOTICE.md content, and their drift tests use that complete surface.
-- `--config=clang_release` composes hermetic Clang with the production `-O2`,
-  `--config=lto`, debug-information, and platform-appropriate linker settings.
-  `--config=lto` enables `--features=thin_lto`; the toolchain uses Apple linker-managed
-  ThinLTO on macOS and selects bundled LLD for Bazel's separate Linux LTO backends. Artifact
-  staging strips the executables and splits their symbols; it does not rebuild
-  them under another compilation configuration.
+- `--config=clang_opt` links tests natively. On Linux, `--config=clang_release`
+  selects full LTO for the two executables using the bitcode in the same fat
+  objects when compile flags match. macOS release builds use ThinLTO with
+  Apple's linker. `--config=lto` remains available for explicit ThinLTO builds.
 
 ## Repository boundaries
 
@@ -116,8 +114,8 @@ change:
 
 Linux CI explicitly requires working FUSE integration where applicable. The
 minimal job removes the extras tree and proves the lean core still builds. The
-default Linux and macOS jobs test the production ThinLTO configuration and stage
-and execute the same stripped artifacts that the release workflow publishes.
+default Linux and macOS jobs run optimized tests. Release checks stage and
+smoke-test both stripped executables for each release profile.
 
 ## Release boundary
 

@@ -13,157 +13,39 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-"""LLVM 23 by default; LLVM 22 with its matching instrumented libc++ for MSan."""
+"""Prefer hermetic LLVM with matching target runtimes."""
 
 bazel_dep(name = "toolchains_llvm", version = "1.15.0")
-
-# The MemorySanitizer-instrumented libc++ (`--config=msan`, Linux only). MSan reports a
-# false positive for every read of memory written by code it did not instrument, and the
-# C++ standard library ships PREBUILT (uninstrumented) inside the LLVM distribution - so
-# it is the one dependency `-fsanitize=memory` cannot reach on its own.
-#
-# toolchains_llvm >= 1.8.0 solves this natively: `libcxx_url` overlays an instrumented
-# libc++ into `libcxx-msan/` next to the regular toolchain, and the `msan` cc_feature
-# (`--features=msan`) swaps the whole standard library over to it - headers, archives and
-# link flags together, with the ordinary stdlib flags gated OFF. That last part is what
-# makes it work at all: our own earlier attempt bolted the instrumented tree on as extra
-# include paths, which left TWO libc++ trees on the search path and broke `#include_next`.
-# There is no need to build the runtimes ourselves any more.
-#
-# LLVM publishes no instrumented libc++, so the overlay comes from the same third-party build that
-# `toolchains_llvm`'s own end-to-end MSan test uses. If that host ever goes away, the fallback is to
-# build the runtimes once per LLVM release (cmake on `llvm-project/runtimes` with
-# `-DLLVM_USE_SANITIZER=MemoryWithOrigins`, per the MemorySanitizerLibcxxHowTo) and publish the
-# resulting `include/` + `lib/` tree as a release asset of our own: the overlay is 3.9 MB and the
-# attribute takes any URL.
-#
-# Keep the MSan compiler and instrumented standard library on the same release.
-# The ordinary compiler can advance independently through the feature override below.
-MSAN_LIBCXX_URL = "https://github.com/RealtimeRoboticsGroup/toolchains/releases/download/{v}/libcxx-msan-{v}-x86_64-linux-gnu-ubuntu-22.04.tar.zst"
-
-# Follow stable LLVM 23 releases from the pinned toolchains_llvm catalogue.
-# Major compiler and clang-tidy upgrades require an explicit policy change.
-LLVM_VERSION = "latest:major==23"
-
-LLVM_VERSION_MSAN = "22.1.8"
-
-# One directory input per portable target. The SDK contains musl 1.2.6,
-# Linux UAPI headers and LLVM 23.1.3 libc++, libc++abi and libunwind.
-sysroot = use_repo_rule("@toolchains_llvm//toolchain:sysroot.bzl", "sysroot")
-sysroot(
-    name = "xff_musl",
-    integrity = "sha512-6OyIwP9vXoMG/JbOVrvCliv30SYcp8cxzzfNrnz3JgC2DueYDkaHhWwxJ8+iHFMl35KnY1qkTjrfJqhX7EWTNw==",
-    strip_components = 1,
-    url = "https://registry.npmjs.org/musl-sysroot-x86_64-linux-musl/-/musl-sysroot-x86_64-linux-musl-0.1.2.tgz",
-)
-sysroot(
-    name = "xff_musl_arm64",
-    integrity = "sha512-PbQkGjhaFreuWe/dn9kkr5FA4cqzEn3Ng/ZCDky6Po/t0AbxdYx3NcRrZjTUmAhdiHC/fqmv1aIqAagpPRGV8Q==",
-    strip_components = 1,
-    url = "https://registry.npmjs.org/musl-sysroot-aarch64-linux-musl/-/musl-sysroot-aarch64-linux-musl-0.1.2.tgz",
+git_override(
+    module_name = "toolchains_llvm",
+    commit = "0c59c58c71ffd11de6ea36eac005fa5519401599",
+    remote = "https://github.com/bazel-contrib/toolchains_llvm.git",
 )
 
 llvm = use_extension("@toolchains_llvm//toolchain/extensions:llvm.bzl", "llvm", dev_dependency = True)
 llvm.toolchain(
     name = "llvm_toolchain_llvm",
-    extra_known_features = [
-        "//bazelmod:release_objects",
-        "//bazelmod:production_lto",
-    ],
+    extra_known_features = ["//bazelmod:production_lto"],
+    glibc_version = "2.39",
     linker = {
         "darwin-aarch64": "auto",
         "darwin-x86_64": "auto",
-        "linux-aarch64": "mold",
-        "linux-x86_64": "mold",
     },
-    linker_versions = {
-        "linux-aarch64": "latest",
-        "linux-x86_64": "latest",
-    },
-    llvm_version = LLVM_VERSION,
+    llvm_source = "prefer-hermetic",
+    llvm_version = "getenv(LLVM_VERSION,latest:major==23)",
+    test_mold_version = "latest",
 )
 
-# Mold's archive has no matching LLVMgold plugin. Bundled LLD implements Bazel's
-# separate indexing/backend protocol without an external plugin. Other builds keep mold.
+# The override applies only to the two Linux targets. Both use the same flags.
 llvm.feature_override(
     name = "llvm_toolchain_llvm",
-    features = [
-        "thin_lto",
-        "-msan",
-    ],
-    linker = {
-        "linux-aarch64": "",
-        "linux-x86_64": "",
-    },
-    targets = [
-        "linux-aarch64",
-        "linux-x86_64",
-    ],
-)
-
-# Both optimized configurations use the same Linux toolchain and fat-object flags.
-# Only xff_production_lto adds IR-consuming link flags. Do not enable Bazel's
-# thin_lto feature here: its split backend protocol would discard native-object sharing.
-llvm.feature_override(
-    name = "llvm_toolchain_llvm",
-    features = [
-        "xff_release_objects",
-        "-thin_lto",
-        "-msan",
-        "-xff_musl",
-    ],
-    linker = {
-        "linux-aarch64": "",
-        "linux-x86_64": "",
-    },
-    targets = [
-        "linux-aarch64",
-        "linux-x86_64",
-    ],
-)
-
-# Use the same compiler and LLD as the glibc release. Select musl headers
-# for compilation and keep the driver's native compiler-rt builtins at link
-# time. Search the sysroot first for all of the static C and C++ libraries.
-MUSL_CXX_FLAGS = ["-nostdinc++", "-isystem", "=/usr/include/c++/v1"]
-MUSL_LINK_FLAGS = [
-    "-static",
-    "-rtlib=compiler-rt",
-    "-L=/usr/lib",
-    "-lc++",
-    "-lc++abi",
-    "-lunwind",
-    "-Wl,-z,stack-size=8388608",
-]
-llvm.feature_override(
-    name = "llvm_toolchain_llvm",
-    compile_flags = {
-        "linux-aarch64": ["--target=aarch64-linux-musl", "-DXFF_STATIC_MUSL"],
-        "linux-x86_64": ["--target=x86_64-linux-musl", "-DXFF_STATIC_MUSL"],
-    },
-    cxx_flags = {"linux-aarch64": MUSL_CXX_FLAGS, "linux-x86_64": MUSL_CXX_FLAGS},
-    features = ["xff_musl", "-msan", "-thin_lto"],
-    link_flags = {"linux-aarch64": MUSL_LINK_FLAGS, "linux-x86_64": MUSL_LINK_FLAGS},
-    linker = {"linux-aarch64": "", "linux-x86_64": ""},
-    stdlib = {"linux-aarch64": "libc", "linux-x86_64": "libc"},
-    sysroot = {
-        "linux-aarch64": "@@+sysroot+xff_musl_arm64//sysroot:sysroot",
-        "linux-x86_64": "@@+sysroot+xff_musl//sysroot:sysroot",
-    },
+    compile_flags = {"": ["-DXFF_STATIC_MUSL"]},
+    features = ["xff_musl", "-thin_lto"],
+    link_flags = {"": ["-static", "-Wl,-z,stack-size=8388608"]},
+    musl_version = "1.2.6",
     targets = ["linux-aarch64", "linux-x86_64"],
 )
 
-# MSan selects a complete compiler/runtime pair independently of flag order. Keep this
-# condition disjoint from the LLVM 23 LTO override; LLD also supports MSan plus ThinLTO.
-llvm.feature_override(
-    name = "llvm_toolchain_llvm",
-    features = ["msan"],
-    libcxx_sha256 = "fd1ac49eeda4edc6deeda2037998e558718a63a5054fff4fdace7751b270217a",
-    libcxx_url = MSAN_LIBCXX_URL.format(v = LLVM_VERSION_MSAN),
-    linker = {"linux-x86_64": ""},
-    llvm_version = LLVM_VERSION_MSAN,
-    targets = ["linux-x86_64"],
-)
 use_repo(llvm, "llvm_toolchain_llvm")
 
 # NOTE: We deliberately do NOT `register_toolchains(...)` here. Bazel 9 always

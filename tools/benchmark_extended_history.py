@@ -212,8 +212,8 @@ def main():
         actions = json.loads((directory / 'link-actions.json').read_text())
         links = [action['arguments'] for action in actions['actions']
                  if identity['artifact'] in action.get('arguments', [])]
-        if len(links) != 1 or '-flto=thin' not in links[0]:
-            raise ValueError('production ThinLTO link evidence is missing: ' + revision['sha'])
+        if len(links) != 1 or not suite.production_lto(links[0]):
+            raise ValueError('production LTO link evidence is missing: ' + revision['sha'])
         revision.update(binary=str(binary), binary_sha256=identity['sha256'], build_sha256=digest(directory / 'build.json'),
                         link_actions_sha256=digest(directory / 'link-actions.json'))
     anchor = revisions[-1]

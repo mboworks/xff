@@ -77,19 +77,19 @@ No tests contact GitHub or recursively invoke Bazel; the separate site integrati
 the current `rules_cc` Unix configuration on Linux. The root module no longer needs
 to patch `rules_cc` to restore Darwin support.
 
-`--config=clang` selects the newest stable LLVM 23 release available for the host from the pinned
-`toolchains_llvm` catalogue (`latest:major==23`). Updating that module can adopt LLVM 23 fixes
-without a separate compiler-version edit; LLVM 24 requires an explicit selector change. The
-`msan` feature selects LLVM 22.1.8 and its matching
-instrumented libc++ on Linux x86-64, independently of config flag order. ASan, TSan, coverage,
-fuzzing, releases, build tools, and clang-tidy use LLVM 23. The existing `--config=lto` selection
-continues to use native Apple ld on macOS and bundled LLD on Linux.
+Linux tests link native code with mold. Optimized builds put native code and full LTO
+bitcode in the same objects. Only the production links of `xff` and `xff_full` ask
+LLD to optimize the bitcode. Mach-O uses a separate ThinLTO build for releases.
 
-The official LLVM 22.1.8 LLD executable requires `libxml2.so.2`. The MSan CI job uses
-Ubuntu 24.04 and explicitly installs `libxml2`; Ubuntu 26.04 only packages `libxml2.so.16`,
-which cannot satisfy that dependency. Ordinary LLVM 23 builds and the other sanitizer jobs
-continue on `ubuntu-latest`. Moving MSan to that host requires a compatible compiler/runtime
-distribution; keep its compiler and instrumented libc++ versions matched.
+The Git override in `bazelmod/llvm.MODULE.bazel` pins `toolchains_llvm`.
+On Linux x86-64 and AArch64, `--config=clang` downloads hermetic-LLVM
+23, a glibc 2.39 sysroot and a prebuilt C++ runtime. Each sanitizer selects a matching
+LLVM 23 runtime, including instrumented libc++ and libc++abi for MSan.
+The ASan package also provides libFuzzer for `--config=fuzz`. Portable releases
+use musl and a separate C sysroot. The toolchain selects a compatible compiler and runtime pair.
+
+macOS uses SDK libc++ and falls back to official LLVM if no Darwin runtime matches. The existing `--config=lto`
+selection uses native Apple ld on macOS and bundled LLD on Linux.
 
 The hosted MSan job overrides full `-g` with `-gline-tables-only`: a cold build can otherwise
 fill the runner disk with executable and disk-cache copies of debug information. Sanitizer
@@ -299,19 +299,19 @@ Use `portable` or `optimized` on Linux x86-64, `arm64` on Linux ARM64 and `macos
 - `--config=linux_portable` selects x86-64-v2, static musl, mimalloc and an 8 MiB
   thread stack request. The LLVM feature override pins the
   [musl SDK](https://github.com/holepunchto/musl-sysroot/tree/v0.1.2) by digest.
-  Clang compiles against its Linux headers and libc++ and links its static runtime
-  libraries with compiler-rt. The static binary cannot load libfuse3. Archive access
+  Clang uses the SDK for C and Linux headers and the separate musl 1.2.6
+  runtime for libc++ and compiler-rt. The static binary cannot load libfuse3. Archive access
   and extraction remain available with `xff_full`.
 - `--config=linux_optimized` targets x86-64-v3 with the system allocator. Release and PR
   builds use Ubuntu 24.04. The smoke check rejects glibc requirements above 2.39
   and unexpected dynamic dependencies.
-- Both x86-64 profiles use `-O3` and ThinLTO. Clang compiles a separate AVX-512
+- Both x86-64 profiles use `-O3` and full LTO. Clang compiles a separate AVX-512
   loop for counting newlines, a literal search filter and, on static musl, a streamed
   line splitter. Baseline code checks CPU support at runtime, including on static musl
   where ELF indirect functions are unavailable. See the
   [dispatch measurements](docs/benchmarks/avx512-dispatch-20261219.md).
 - `--config=linux_arm64_portable` uses the pinned AArch64 musl SDK, an Armv8-A baseline,
-  `-O2`, mimalloc, ThinLTO and the same 8 MiB stack and static linking constraints as
+  `-O2`, mimalloc, full LTO and the same 8 MiB stack and static linking constraints as
   portable x86-64. The [ARM64 measurements](docs/benchmarks/linux-arm64-20261219.md)
   cover both CLI flavors and the allocator's memory cost.
 - macOS uses native arm64 `--config=clang_release` with libSystem, `-O2` and ThinLTO.
@@ -331,14 +331,14 @@ Only the optimized Linux x86-64 release script adds
 [profile-guided optimization](docs/benchmarks/linux-release-pgo-20261227.md).
 Run it on a native v3-capable machine with Python 3, a writable temporary directory
 and permission to set CPU affinity within the current CPU set. Both passes use
-ThinLTO. The first builds instrumented versions of both tools. The training driver
+full LTO. The first builds instrumented versions of both tools. The training driver
 creates disposable inputs, checks every command's output and combines execution
 counts and first-call order with the pinned LLVM toolchain's `llvm-profdata`.
 The second pass builds both release executables with that profile. A temporary
 Bazel repository exposes the same file to both CLI links through the
 `//xff/cli:startup_profile` label. LLD uses `--bp-startup-sort=function` to
-group functions used together during startup. The link sets `--lto-O3` for the
-ThinLTO backend and uses `-fsplit-machine-functions` with LLD's
+group functions used together during startup. Each pass sets `--lto-O3` for the
+full LTO backend and uses `-fsplit-machine-functions` with LLD's
 `-z keep-text-section-prefix`.
 The smoke check requires the hot, unlikely and split code sections and rejects
 leftover profiling counters. LLD's own `-O2` setting stays unchanged.

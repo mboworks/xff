@@ -14,7 +14,7 @@ tools/generate_mime_db.py path/to/mime-db/db.json extra_modules/mime_db/data/mim
 Where multiple media types claim one extension, generation uses the precedence published by
 `mime-types`: IANA beats unspecified, Apache, then nginx; `application/*` wins a same-source tie;
 `application/octet-stream` never displaces a more specific type. The resulting JSON is an ordinary
-xff vocabulary layer and remains inspectable and overrideable at runtime.
+xff vocabulary layer and remains inspectable and overridable at runtime.
 
 Bazel runs `compile_mime_db.py` on that normalized JSON when the extra is linked.
 It emits a static string pool, type metadata and sorted extension claims. A type-only

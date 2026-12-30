@@ -30,14 +30,11 @@
 #
 # TSan note: this harness is aarch64 on Apple silicon, where TSan needs reduced ASLR entropy or it
 # aborts with "unexpected memory mapping" before running anything - hence --privileged and the
-# sysctl. The repo's own --config=tsan is not used because it pulls the hermetic x86_64 clang
-# toolchain, which has no aarch64 build; the sanitizer is driven through the container's gcc.
+# sysctl. This mode runs TSan with the container's gcc.
 #
-# MSan note: msan runs the REPO's own --config=msan, because MSan is the one sanitizer whose result
-# depends on the instrumented libc++ overlay - and that overlay ships x86_64-linux only (see
-# MSAN_LIBCXX_URL in bazelmod/llvm.MODULE.bazel). So this mode forces an x86_64 container, which on
-# Apple silicon means qemu emulation: correct but SLOW, and the first run pays for the hermetic
-# LLVM too. It gets its own cache volume because the toolchain is a different architecture.
+# The MSan mode follows the Linux x86-64 CI job, including the toolchain's
+# instrumented libc++. Apple silicon uses emulation for this container.
+# Keep a separate cache for its build outputs.
 # It earns the wait: every mounting test must SKIP under MSan (the dlopened system libfuse3 is
 # uninstrumented, so its bytes read back as uninitialized), and forgetting one of those skips is a
 # mistake only this cell catches.
@@ -64,8 +61,6 @@ SETUP_EOF
 
 if [[ "${MODE}" == "msan" ]]; then
   script="${SETUP}
-# The LLVM 22.1.8 linker needs SONAME 2, available in this Ubuntu 24.04 image.
-apt-get install -y -qq libxml2 >/dev/null
 bazel --output_user_root=/bzcache test --config=xff_full @xff_fuse//... //xff/cli:full_extras_test \\
   --config=clang --config=msan --config=xff_fuse_tests_required \\
   --nocache_test_results --test_output=errors"

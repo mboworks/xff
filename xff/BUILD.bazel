@@ -31,7 +31,7 @@
 load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@bazel_skylib//rules:common_settings.bzl", "bool_flag", "string_flag")
 load("//xff:allocator.bzl", "selected_allocator")
-load("//xff:allocator_test.bzl", "direct_sanitizer_allocator_test", "fuzz_allocator_test", "lsan_allocator_test", "ubsan_allocator_test")
+load("//xff:allocator_test.bzl", "direct_sanitizer_allocator_test", "fuzz_allocator_test", "lsan_allocator_test", "ubsan_allocator_test", "ubsan_tcmalloc_allocator_test")
 load("//xff:cc.bzl", "cc_test")
 
 package(default_visibility = ["//visibility:private"])
@@ -104,9 +104,14 @@ ubsan_allocator_test(
     target_under_test = ":cli_allocator",
 )
 
+ubsan_tcmalloc_allocator_test(
+    name = "ubsan_tcmalloc_allocator_test",
+    target_under_test = ":cli_allocator",
+)
+
 lsan_allocator_test(
     name = "lsan_allocator_test",
-    target_under_test = ":cli_allocator",
+    target_under_test = ":selected_allocator",
 )
 
 direct_sanitizer_allocator_test(
