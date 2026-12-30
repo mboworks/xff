@@ -1394,13 +1394,17 @@ py_test(
 py_binary(
     name = "benchmark_extended_build",
     srcs = ["benchmark_extended_build.py"],
+    deps = [":benchmark_release_pair_lib"],
 )
 
 py_test(
     name = "benchmark_extended_build_test",
     size = "small",
     srcs = ["benchmark_extended_build_test.py"],
-    deps = [":benchmark_extended_build_lib"],
+    deps = [
+        ":benchmark_extended_build_lib",
+        ":benchmark_release_pair_lib",
+    ],
 )
 
 py_library(
@@ -1466,6 +1470,7 @@ py_library(
         ":benchmark_extended_build_lib",
         ":benchmark_extended_ci_lib",
         ":benchmark_extended_records_lib",
+        ":benchmark_recovery_platforms_lib",
     ],
 )
 

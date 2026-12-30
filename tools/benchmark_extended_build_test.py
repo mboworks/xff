@@ -11,6 +11,7 @@ import unittest
 from unittest import mock
 
 import benchmark_extended_build as build
+import benchmark_release_pair as pair
 
 
 class BenchmarkExtendedBuildTest(unittest.TestCase):
@@ -98,6 +99,47 @@ class BenchmarkExtendedBuildTest(unittest.TestCase):
             self.assertEqual(events, ['build', 'configured query', 'copy', 'aquery'])
             self.assertEqual(saved['sha256'], build.digest(directory / 'xff_full'))
             self.assertNotEqual(saved['sha256'], build.digest(built))
+
+    def test_standalone_full_history_selects_per_revision_and_verifies_reuse(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            revisions = [dict(pr=1184, sha='a' * 40, date='2026-12-18T00:00:00Z'),
+                         dict(pr=1229, sha='b' * 40, date='2026-12-29T00:00:00Z')]
+            build.write(root / 'revisions.json', revisions)
+            args = ['build', '--root', temporary, '--disk-cache', temporary, '--jobs=3',
+                    '--revisions', str(root / 'revisions.json')]
+
+            def save(directory, source, **extras):
+                (directory / 'xff_full').write_bytes(b'full')
+                result = dict(source=source, sha256=build.digest(directory / 'xff_full'), **extras)
+                build.write(directory / 'build.json', result)
+                return result
+
+            def stage(checkout, directory, source, profile, *, bazel, options):
+                self.assertEqual(source['revision'], revisions[1]['sha'])
+                self.assertEqual(profile, 'optimized')
+                self.assertEqual(bazel[1:], ['--nosystem_rc', '--nohome_rc'])
+                self.assertIn('--jobs=3', options)
+                save(directory, source, profile=profile)
+
+            def legacy(checkout, directory, sha, *args):
+                self.assertEqual(sha, revisions[0]['sha'])
+                return save(directory, dict(revision=sha))
+
+            with (mock.patch.object(build.sys, 'argv', args), mock.patch.object(build.sys, 'platform', 'linux'),
+                  mock.patch.object(build.platform, 'machine', return_value='x86_64'),
+                  mock.patch.object(build.shutil, 'which', return_value='/usr/bin/bazel'),
+                  mock.patch.object(build.subprocess, 'run'),
+                  mock.patch.object(build, 'clean_source', side_effect=lambda _, sha: dict(revision=sha)),
+                  mock.patch.object(build, 'freeze_build', side_effect=legacy) as old,
+                  mock.patch.object(pair, 'freeze', side_effect=stage) as staged,
+                  mock.patch.object(pair, 'verify', side_effect=lambda path, *_: json.loads(
+                      (path / 'build.json').read_text())) as verified):
+                build.main()
+                build.main()
+                old.assert_called_once()
+                staged.assert_called_once()
+                self.assertEqual(verified.call_count, 2)
 
     def test_build_progress_is_visible_retained_and_failure_propagates(self):
         for status in (0, 1):

@@ -211,7 +211,7 @@ def main():
             raise ValueError('binary/source identity mismatch')
         actions = json.loads((directory / 'link-actions.json').read_text())
         links = [action['arguments'] for action in actions['actions']
-                 if identity['artifact'] in action.get('arguments', [])]
+                 if action.get('mnemonic') == 'CppLink' and identity['artifact'] in action.get('arguments', [])]
         if len(links) != 1 or not suite.production_lto(links[0]):
             raise ValueError('production LTO link evidence is missing: ' + revision['sha'])
         revision.update(binary=str(binary), binary_sha256=identity['sha256'], build_sha256=digest(directory / 'build.json'),

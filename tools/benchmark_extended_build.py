@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import platform
 import shutil
 import subprocess
 import sys
@@ -106,6 +107,10 @@ def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_pat
 
 
 def main():
+    # The pair driver uses the low-level build functions above. Only standalone
+    # local campaigns need the profile selector here.
+    import benchmark_release_pair as pair
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--revisions', type=Path, required=True)
@@ -115,8 +120,11 @@ def main():
     args = parser.parse_args()
     root, checkout = args.root.resolve(), args.root.resolve() / 'checkout'
     revisions = json.loads(args.revisions.read_text())
+    profiles = pair.local_profiles('macos' if sys.platform == 'darwin' else sys.platform,
+                                   platform.machine(), revisions)
     policy = {'revisions': revisions, 'target': '//xff/cli:xff_full',
-              'configs': ['clang_release', 'xff_full'], 'driver_sha256': digest(Path(__file__)),
+              'profiles': profiles, 'driver_sha256': digest(Path(__file__)),
+              'pair_driver_sha256': digest(Path(pair.__file__)),
               'startup_flags': ['--nosystem_rc', '--nohome_rc'], 'jobs': args.jobs,
               'disk_cache': str(args.disk_cache.resolve())}
     if args.build_library_path:
@@ -133,13 +141,18 @@ def main():
     order = list(reversed(revisions))
     for index, revision in enumerate(order, 1):
         sha = revision['sha']
+        profile = profiles.get(sha)
         directory = root / 'binaries' / sha
         directory.mkdir(parents=True, exist_ok=True)
         identity, executable = directory / 'build.json', directory / 'xff_full'
         if identity.exists():
             saved = json.loads(identity.read_text())
+            if saved.get('profile') != profile:
+                raise ValueError('retained release profile mismatch: ' + sha)
             if saved['source']['revision'] != sha or saved['sha256'] != digest(executable):
                 raise ValueError('retained executable mismatch: ' + sha)
+            if profile:
+                pair.verify(directory, saved['source'], profile)
             status[sha] = {'status': 'built', 'sha256': saved['sha256']}
             write(status_path, status)
             continue
@@ -149,10 +162,23 @@ def main():
         write(status_path, status)
         try:
             subprocess.run(['git', '-C', str(checkout), 'checkout', '--detach', sha], check=True)
-            saved = freeze_build(checkout, directory, sha, args.disk_cache, args.jobs, args.build_library_path)
+            if profile:
+                source = clean_source(checkout, sha)
+                options = ['--disk_cache=' + policy['disk_cache'], '--jobs=' + str(args.jobs)]
+                if args.build_library_path:
+                    options.append('--action_env=LD_LIBRARY_PATH=' + policy['build_library_path'])
+                bazel = shutil.which('bazel')
+                if not bazel:
+                    raise ValueError('Bazel is required to build historical revisions')
+                pair.freeze(checkout, directory, source, profile,
+                            bazel=[str(Path(bazel).resolve()), *policy['startup_flags']], options=options)
+                saved = pair.verify(directory, source, profile)
+            else:
+                saved = freeze_build(checkout, directory, sha, args.disk_cache, args.jobs, args.build_library_path)
             binary_hash = saved['sha256']
-            status[sha] = {'status': 'built', 'sha256': binary_hash, 'seconds': saved['elapsed_seconds']}
-            print(f'BUILT {index}/{len(order)} {sha[:10]} {binary_hash} {saved["elapsed_seconds"]:.1f}s', flush=True)
+            elapsed = time.monotonic() - started
+            status[sha] = {'status': 'built', 'sha256': binary_hash, 'seconds': elapsed}
+            print(f'BUILT {index}/{len(order)} {sha[:10]} {binary_hash} {elapsed:.1f}s', flush=True)
         except (subprocess.CalledProcessError, ValueError, OSError) as error:
             status[sha] = {'status': 'build-failed', 'error': str(error),
                            'seconds': time.monotonic() - started}

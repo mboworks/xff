@@ -7,7 +7,9 @@ import argparse
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import tarfile
@@ -17,9 +19,28 @@ import zipfile
 import benchmark_extended_build as build
 import benchmark_extended_ci as ci
 import benchmark_extended_records as records
+import benchmark_recovery_platforms as series
 
 PROFILES = {platform: name for name, (platform, _, _) in records.RELEASES.items() if name != 'legacy'}
 FILES = ('xff', 'xff_full', 'build.json', 'link-actions.json')
+
+
+def local_profile(system, machine, date):
+    """Use the native release available at this revision, including the ARM64 transition."""
+    platform = {
+        ('linux', 'x86_64'): 'linux',
+        ('linux', 'aarch64'): 'linux_arm64',
+        ('linux', 'arm64'): 'linux_arm64',
+        ('macos', 'arm64'): 'macos',
+    }.get((system, machine.lower()))
+    if platform and series.has_release_pair(date) and series.available(platform, date):
+        return PROFILES[platform]
+    return None
+
+
+def local_profiles(system, machine, revisions):
+    return {rev['sha']: profile for rev in revisions
+            if (profile := local_profile(system, machine, rev['date']))}
 
 
 def api(repository, endpoint):
@@ -90,12 +111,25 @@ def release_builder(repo, profile):
     return Path(__file__).resolve().with_name('build_release.sh')
 
 
-def freeze(repo, directory, source, profile):
-    script = release_builder(repo, profile)
+def freeze(repo, directory, source, profile, *, bazel=None, options=()):
+    # Local batches run the exact revision's script, including through Bazel
+    # runfiles where this driver's directory has no release scripts.
+    script = repo.resolve() / 'tools/build_release.sh' if bazel else release_builder(repo, profile)
     with tempfile.TemporaryDirectory(dir=directory) as tmp, (directory / 'build.log').open('w') as log:
-        build.build_logged([str(script), profile, '0.0.0', tmp], repo, log)
         evidence = Path(tmp)
+        run = [str(script), profile, '0.0.0', tmp]
+        if bazel:
+            # Historical builders invoke bare bazel for both PGO passes and all
+            # queries. Preserve the batch's RC isolation and cache on every call.
+            launcher = evidence / 'bazel'
+            launcher.write_text(f'#!/bin/sh\nexec {shlex.join(bazel)} "$@" {shlex.join(options)}\n')
+            launcher.chmod(0o755)
+            run = ['env', f'PATH={tmp}{os.pathsep}{os.environ["PATH"]}', *run]
+        build.build_logged(run, repo, log)
         target, artifact, *command = (evidence / 'build.args').read_text().splitlines()
+        if bazel:
+            records.require(command[:2] == ['bazel', 'build'], 'unexpected release build command')
+            command = [*bazel, *command[1:], *options]
         for name in ('xff', 'xff_full'):
             shutil.copy2(evidence / 'dist' / f'{name}-{target}', directory / name)
         shutil.copy2(evidence / 'link-actions.json', directory / 'link-actions.json')

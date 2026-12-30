@@ -27,6 +27,18 @@ class ReleasePairTest(unittest.TestCase):
         self.run = dict(id=123, head_sha=self.sha, event='push', head_branch='main',
                         path='.github/workflows/benchmarks.yml', repository=dict(full_name=self.repo))
 
+    def test_native_release_selection_includes_the_first_eligible_commit(self):
+        before = '2026-12-19T14:23:29Z'
+        first = '2026-12-19T14:23:30Z'
+        arm = '2026-12-19T23:42:08Z'
+        self.assertIsNone(pair.local_profile('linux', 'x86_64', before))
+        self.assertEqual(pair.local_profile('linux', 'x86_64', first), 'optimized')
+        self.assertEqual(pair.local_profile('macos', 'arm64', first), 'macos')
+        self.assertIsNone(pair.local_profile('macos', 'x86_64', arm))
+        for machine in ('aarch64', 'arm64'):
+            self.assertIsNone(pair.local_profile('linux', machine, first))
+            self.assertEqual(pair.local_profile('linux', machine, arm), 'arm64')
+
     def test_optimized_rebuild_uses_each_revisions_builder(self):
         for rev in ('base', 'head'):
             checkout = self.root / rev

@@ -146,7 +146,8 @@ def environment(resource_launcher=None):
 def driver_identity():
     result = {Path(module.__file__).name: compare.digest(module.__file__)
             for module in (sys.modules[__name__], compare, benchmark_fixture, benchmark_layouts,
-                           benchmark_matrix, benchmark_shards, benchmark_provenance, process_resources, offline)}
+                           benchmark_matrix, benchmark_shards, benchmark_provenance, process_resources, offline,
+                           series, pair, pair.build, pair.records)}
     source = Path(process_resources.__file__).with_name('process_resources_native.cc')
     result[source.name] = compare.digest(source)
     return result
@@ -215,6 +216,15 @@ def make_contract(args, *, campaign=None, collection=None):
     }
     if getattr(args, 'layouts', None):
         contract['layouts'] = list(args.layouts)
+    if args.purpose == 'local-addition':
+        # A single batch can span both sides of the release migration. Freeze
+        # the choice up front so resuming it cannot silently change binaries.
+        profiles = pair.local_profiles(system, contract['environment']['machine'], selected)
+        if len(profiles) == len(selected) and len(set(profiles.values())) == 1:
+            profile = next(iter(profiles.values()))
+            contract['build'].update(profile=profile, config=pair.records.RELEASES[profile][1])
+        elif profiles:
+            contract['build']['profiles'] = profiles
     if campaign is not None:
         contract.update(campaign=campaign, collection=collection)
         if platform_name and series.has_release_pair(selected[0]['date']):
@@ -253,14 +263,26 @@ def verify_binary(binary, saved, sha):
         raise ValueError('saved benchmark binary changed: ' + sha)
 
 
+def release_profile(contract, sha):
+    settings = contract.get('build', {})
+    return settings.get('profiles', {}).get(sha, settings.get('profile'))
+
+
+def expected_profile(contract, revision):
+    if contract.get('purpose') == 'local-addition':
+        return pair.local_profile(contract['platform'], contract['environment']['machine'], revision['date'])
+    return pair.PROFILES[contract['platform']]
+
+
 def checkout_identity(checkout, sha):
     """Reject a wrong revision, changed sources or an unrecorded workspace RC."""
     if git(checkout, 'rev-parse', 'HEAD') != sha:
         raise ValueError('benchmark checkout does not match revision: ' + sha)
     if git(checkout, 'status', '--porcelain', '--untracked-files=normal'):
         raise ValueError('benchmark checkout has changed sources: ' + sha)
-    if (checkout / '.bazelrc.user').exists():
-        raise ValueError('benchmark checkout has an unrecorded .bazelrc.user: ' + sha)
+    for name in ('.bazelrc.user', '.bazelrc.user.end'):
+        if (checkout / name).exists():
+            raise ValueError(f'benchmark checkout has an unrecorded {name}: {sha}')
     return {'revision': sha, 'tree': git(checkout, 'rev-parse', 'HEAD^{tree}'), 'clean': True}
 
 
@@ -285,25 +307,40 @@ def build(repo, output, revision, contract, disk_cache):
     folder = output / 'binaries' / revision['sha']
     folder.mkdir(parents=True, exist_ok=True)
     binary, identity = folder / 'xff', folder / 'build.json'
+    profile = release_profile(contract, revision['sha'])
+    if profile and profile != expected_profile(contract, revision):
+        raise ValueError('incorrect historical release profile')
     if identity.exists():
         saved = json.loads(identity.read_text())
+        if saved.get('profile') != profile:
+            raise ValueError('saved benchmark release profile changed: ' + revision['sha'])
         verify_binary(binary, saved, revision['sha'])
+        if profile:
+            manifest = pair.verify(folder / 'release', saved['source'], profile)
+            if saved['sha256'] != manifest['lean_sha256']:
+                raise ValueError('saved binary does not match the staged release')
         return binary, saved
     checkout = output / 'checkout'
     if not checkout.exists():
         subprocess.run(['git', 'clone', '--shared', '--no-checkout', str(repo), str(checkout)], check=True)
     subprocess.run(['git', '-C', str(checkout), 'checkout', '--detach', revision['sha']], check=True)
     source = checkout_identity(checkout, revision['sha'])
-    if 'profile' in contract['build']:
+    options = []
+    if disk_cache:
+        options.append('--disk_cache=' + str(disk_cache.resolve()))
+    if contract['build'].get('library_path'):
+        options.append('--action_env=LD_LIBRARY_PATH=' + contract['build']['library_path'])
+    if profile:
         # Use exactly the stripped lean executable staged by continuous CI.
-        # Its sibling's full binary and ThinLTO proof remain independently verified.
-        profile = contract['build']['profile']
-        if profile != pair.PROFILES[contract['platform']]:
-            raise ValueError('incorrect historical release profile')
+        # Its sibling's full binary and LTO proof remain independently verified.
         release = folder / 'release'
         release.mkdir(exist_ok=True)
         try:
-            pair.freeze(checkout, release, source, profile)
+            if contract.get('purpose') == 'local-addition':
+                bazel = [contract['build']['bazel'], *contract['build']['startup_flags']]
+                pair.freeze(checkout, release, source, profile, bazel=bazel, options=options)
+            else:
+                pair.freeze(checkout, release, source, profile)
         finally:
             if (release / 'build.log').exists():
                 (release / 'build.log').replace(folder / 'build.log')
@@ -319,11 +356,7 @@ def build(repo, output, revision, contract, disk_cache):
         write_json(identity, saved)
         return binary, saved
     bazel = [contract['build']['bazel'], *contract['build'].get('startup_flags', [])]
-    options = ['--config=clang_release']
-    if disk_cache:
-        options.append('--disk_cache=' + str(disk_cache.resolve()))
-    if contract['build'].get('library_path'):
-        options.append('--action_env=LD_LIBRARY_PATH=' + contract['build']['library_path'])
+    options.insert(0, '--config=clang_release')
     command = [*bazel, 'build', *options, '//xff/cli:xff']
     with (folder / 'build.log').open('w') as log:
         build_logged(command, checkout, log)

@@ -284,7 +284,11 @@ test_release_binaries_use_shared_configuration_and_staging() {
     fail "missing ARM64 musl release configuration"
   fi
   for config in linux_portable linux_optimized; do
-    isa="$(sed -n "s/^common:${config} .*--copt=-march=x86-64-\\(v[23]\\) .*/\\1/p" "${HERE}/../.bazelrc")"
+    cpu="${config}"
+    if [[ "${config}" == linux_optimized ]]; then
+      cpu=linux_optimized_cpu
+    fi
+    isa="$(sed -n "s/^common:${cpu} .*--copt=-march=x86-64-\\(v[23]\\) .*/\\1/p" "${HERE}/../.bazelrc")"
     target="linux-x86_64-${isa}-${config#linux_}"
     for file in "${builder}" "${release_workflow}" "${HERE}/release_prep.sh"; do
       if [[ -z "${isa}" || "$(count_lines_with "${target}" "${file}")" -eq 0 ]]; then

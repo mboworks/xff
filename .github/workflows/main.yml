@@ -743,6 +743,7 @@ jobs:
           # Keep the optimized candidate within the glibc 2.39 baseline.
           - os: ubuntu-24.04
             platform: linux
+            cpu_config: linux_optimized_cpu
             profile: optimized
             target: linux-x86_64-v3-optimized
             cache: default-ubuntu24
@@ -770,15 +771,21 @@ jobs:
           namespace: ${{ matrix.cache }}
       # Copy every native helper before switching the Bazel configuration.
       - name: Build benchmark helpers (optimized, no LTO)
+        env:
+          BENCHMARK_CPU: ${{ matrix.cpu_config }}
         run: |
           # Share the release script's repository cache for all LLVM lookups.
-          cache=(--disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
-          bazel build //tools:process_resources_native //xff/engine:expression_benchmark //xff/engine:expression_run_benchmark --config=clang_opt "${cache[@]}"
-          launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt "${cache[@]}" \
+          flags=(--disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
+          if [[ -n "${BENCHMARK_CPU}" ]]; then
+            flags+=("--config=${BENCHMARK_CPU}")
+          fi
+          echo "${BENCHMARK_CPU:-default}" >"${RUNNER_TEMP}/expression-cpu"
+          bazel build //tools:process_resources_native //xff/engine:expression_benchmark //xff/engine:expression_run_benchmark --config=clang_opt "${flags[@]}"
+          launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt "${flags[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"
           for target in expression_benchmark expression_run_benchmark; do
-            executable="$(bazel cquery "config(//xff/engine:${target}, target)" --config=clang_opt "${cache[@]}" \
+            executable="$(bazel cquery "config(//xff/engine:${target}, target)" --config=clang_opt "${flags[@]}" \
               --output=starlark --starlark:expr='target.files_to_run.executable.path')"
             cp "${executable}" "${RUNNER_TEMP}/${target}"
           done
@@ -801,7 +808,7 @@ jobs:
           retention-days: 7
           if-no-files-found: error
       - name: Package frozen binaries for all measurement candidates
-        run: tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head release-profile benchmark-resource-launcher expression_benchmark expression_run_benchmark
+        run: tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head release-profile benchmark-resource-launcher expression_benchmark expression_run_benchmark expression-cpu
       - name: Plan three measured rounds per shard
         run: |
           scales=()
@@ -911,7 +918,7 @@ jobs:
             --benchmark_out="${GITHUB_WORKSPACE}/expression-baseline-${{ matrix.platform }}.json" \
             --benchmark_out_format=json --benchmark_display_aggregates_only=true \
             --benchmark_enable_random_interleaving=true \
-            --benchmark_context="revision=$(git rev-parse HEAD),sampling=random-interleaved-9-fastest-7,build_config=clang_opt,lto=false"
+            --benchmark_context="revision=$(git rev-parse HEAD),sampling=random-interleaved-9-fastest-7,build_config=clang_opt,cpu_config=$(cat "${RUNNER_TEMP}/expression-cpu"),lto=false,pgo=false"
           python3 - <<'PY_CHECK'
           import json
           import os
@@ -927,7 +934,7 @@ jobs:
             --benchmark_out="${GITHUB_WORKSPACE}/expression-engine-${{ matrix.platform }}.json" \
             --benchmark_out_format=json --benchmark_display_aggregates_only=true \
             --benchmark_enable_random_interleaving=true \
-            --benchmark_context="revision=$(git rev-parse HEAD),sampling=random-interleaved-9-fastest-7,build_config=clang_opt,lto=false"
+            --benchmark_context="revision=$(git rev-parse HEAD),sampling=random-interleaved-9-fastest-7,build_config=clang_opt,cpu_config=$(cat "${RUNNER_TEMP}/expression-cpu"),lto=false,pgo=false"
           python3 - <<'PY_CHECK'
           import json
           import os

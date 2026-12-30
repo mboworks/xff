@@ -333,11 +333,15 @@ process trees are outside this accounting contract.
 
 Use the stripped `xff` from the [staged release pair](benchmark-history.md#what-is-compared).
 The Linux PR baseline uses the optimized x86-64 glibc profile. The portable musl
-builds for x86-64 and ARM64 each have a separate post-merge series. Neither
-supplies the optimized baseline. Build accounting helpers and
-dedicated C++ microbenchmarks with `--config=clang_opt` so they use optimized native links; their
-results describe those experiments rather than production whole-program optimization. The driver
-is also available as `//tools:benchmark_compare`.
+builds for x86-64 and ARM64 each have a separate post-merge series.
+
+The standalone expression benchmarks and accounting helpers use native links with
+`--config=clang_opt`. For the same compilation settings as CI, add
+`--config=linux_optimized_cpu` on Linux x86-64 (`-O3`, v3) or
+`--config=linux_arm64_cpu` on Linux ARM64 (`-O2`, Armv8-A). Apple Silicon uses
+`-O2` directly. The expression JSON records the CPU configuration and marks LTO
+and PGO as disabled. Only the staged CLI measurements include the release link
+and any training. The driver is also available as `//tools:benchmark_compare`.
 
 ```sh
 python3 tools/benchmark_compare.py --binary=/path/to/optimized/xff --report=report.json \

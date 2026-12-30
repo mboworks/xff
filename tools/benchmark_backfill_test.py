@@ -144,8 +144,10 @@ class BenchmarkBackfillTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             args = self.args(root)
-            with mock.patch.object(backfill, 'revisions', return_value=self.batch()['contract']['revisions']), \
-                    mock.patch.object(backfill, 'environment', return_value={'host': 'one'}) as environment, \
+            revisions = [dict(item, date='2026-12-20T00:00:00Z') for item in self.batch()['contract']['revisions']]
+            with mock.patch.object(backfill, 'revisions', return_value=revisions), \
+                    mock.patch.object(backfill, 'host_platform', return_value='linux'), \
+                    mock.patch.object(backfill, 'environment', return_value={'host': 'one', 'machine': 'x86_64'}) as environment, \
                     mock.patch.object(backfill, 'driver_identity', return_value={'driver': 'same'}), \
                     mock.patch.object(backfill, 'allocation_policy', return_value=self.batch()['contract']['allocation']), \
                     mock.patch.object(backfill.compare, 'fixture_storage', return_value={'parent': '/tmp'}), \
@@ -155,14 +157,22 @@ class BenchmarkBackfillTest(unittest.TestCase):
                 self.assertEqual(first['contract']['purpose'], 'local-addition')
                 self.assertIsNone(first['contract']['replacement_target'])
                 self.assertEqual(first['contract']['cpus'], [1, 3, 10])
+                self.assertEqual(first['contract']['build']['config'], 'linux_optimized')
+                self.assertEqual(first['contract']['build']['profile'], 'optimized')
                 self.assertEqual(first, backfill.prepare(args))
-                environment.return_value = {'host': 'two'}
+                environment.return_value['host'] = 'two'
                 with self.assertRaisesRegex(ValueError, r'environment.host'):
                     backfill.prepare(args)
-                environment.return_value = {'host': 'one'}
+                environment.return_value['host'] = 'one'
                 args.cpus = [1, 8]
                 with self.assertRaisesRegex(ValueError, 'cpus'):
                     backfill.prepare(args)
+
+                # A single offline campaign can include both sides of the transition.
+                revisions[0]['date'] = '2026-12-18T00:00:00Z'
+                mixed = backfill.make_contract(args)
+                self.assertIsNone(backfill.release_profile(mixed, revisions[0]['sha']))
+                self.assertEqual(backfill.release_profile(mixed, revisions[1]['sha']), 'optimized')
 
     def test_invalid_plan_never_builds_or_measures(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -500,6 +510,58 @@ class BenchmarkBackfillTest(unittest.TestCase):
             self.assertEqual(saved['sha256'], backfill.compare.digest(binary))
             self.assertNotEqual(saved['sha256'], saved['full_sha256'])
             self.assertNotIn('unstripped_sha256', saved)
+
+    def test_local_pair_runs_the_checked_out_builder_with_isolated_bazel_and_measures_staged_bytes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            checkout = root / 'checkout'
+            (checkout / 'tools').mkdir(parents=True)
+            revision = dict(sha='a' * 40, date='2026-12-20T01:00:00Z')
+            source = dict(clean=True, revision=revision['sha'], tree='d' * 40)
+            bazel = root / "batch's bazel"
+            bazel.write_text('#!/bin/sh\nprintf "%s\\n" "$@" >> calls\n')
+            bazel.chmod(0o755)
+            script = checkout / 'tools/build_release.sh'
+            script.write_text("""#!/bin/sh
+set -eu
+test "$1" = optimized
+test "$2" = 0.0.0
+mkdir "$3/dist"
+bazel build //xff/cli:xff
+bazel cquery //xff/cli:xff
+bazel aquery //xff/cli:xff_full
+printf raw > raw
+printf lean > "$3/dist/xff-linux-x86_64-v3-optimized"
+printf full > "$3/dist/xff_full-linux-x86_64-v3-optimized"
+printf '%s\\n' linux-x86_64-v3-optimized raw bazel build --config=linux_optimized --config=xff_full \\
+  //xff/cli:xff //xff/cli:xff_full > "$3/build.args"
+echo '{"actions":[{"mnemonic":"CppLink","arguments":["-flto=thin","-o","raw"]}]}' > "$3/link-actions.json"
+""")
+            script.chmod(0o755)
+            startup = ['--nosystem_rc', '--nohome_rc']
+            contract = dict(platform='linux', purpose='local-addition', environment=dict(machine='x86_64'),
+                            build=dict(bazel=str(bazel), startup_flags=startup, library_path='/libs here',
+                                       config='linux_optimized', profile='optimized'))
+            cache = root / 'disk cache'
+            with (mock.patch.object(backfill.subprocess, 'run'),
+                  mock.patch.object(backfill, 'checkout_identity', return_value=source),
+                  mock.patch.object(backfill.pair.build, 'clean_source', return_value=source)):
+                binary, saved = backfill.build(root, root, revision, contract, cache)
+            self.assertEqual(binary.read_bytes(), b'lean')
+            self.assertEqual(saved['target'], 'linux-x86_64-v3-optimized')
+            self.assertEqual((binary.parent / 'release/xff_full').read_bytes(), b'full')
+            options = ['--disk_cache=' + str(cache.resolve()), '--action_env=LD_LIBRARY_PATH=/libs here']
+            calls = (checkout / 'calls').read_text().splitlines()
+            for index, verb in enumerate(('build', 'cquery', 'aquery')):
+                self.assertEqual(calls[index * 6:index * 6 + 3], [*startup, verb])
+                self.assertEqual(calls[index * 6 + 4:index * 6 + 6], options)
+            self.assertEqual(saved['command'][:4], [str(bazel), *startup, 'build'])
+            self.assertEqual(saved['command'][-2:], options)
+            self.assertEqual(backfill.build(root, root, revision, contract, cache), (binary, saved))
+            saved.pop('profile')
+            (binary.parent / 'build.json').write_text(json.dumps(saved))
+            with self.assertRaisesRegex(ValueError, 'release profile'):
+                backfill.build(root, root, revision, contract, cache)
 
     def test_native_build_output_is_visible_and_logged_on_failure(self):
         output, log = io.StringIO(), io.StringIO()

@@ -104,6 +104,7 @@ jobs:
         include:
           - os: ubuntu-24.04
             platform: linux
+            cpu_config: linux_optimized_cpu
             cpus: 3
             timeout: 90
           - os: ubuntu-latest
@@ -112,6 +113,7 @@ jobs:
             timeout: 90
           - os: ubuntu-24.04-arm
             platform: linux_arm64
+            cpu_config: linux_arm64_cpu
             cpus: 3
             timeout: 90
           - os: macos-latest
@@ -152,24 +154,35 @@ jobs:
             echo "BENCHMARK_BASE=${base_sha}"
           } >>"${GITHUB_ENV}"
       - name: Build benchmark helpers (optimized, no LTO)
+        env:
+          BENCHMARK_CPU: ${{ matrix.cpu_config }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
           # Python runfiles may build a transitioned helper, not the target copied below.
           # Share the release script's repository cache for all LLVM lookups.
-          cache=(--disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
-          bazel build //xff/engine:read_benchmark //tools:benchmark_resources //tools:process_resources_native //xff/engine:expression_benchmark //xff/engine:expression_run_benchmark --config=clang_opt "${cache[@]}"
-          read_helper="$(bazel cquery 'config(//xff/engine:read_benchmark, target)' --config=clang_opt "${cache[@]}" \
+          flags=(--disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
+          if [[ -n "${BENCHMARK_CPU}" ]]; then
+            flags+=("--config=${BENCHMARK_CPU}")
+          fi
+          echo "${BENCHMARK_CPU:-default}" >"${RUNNER_TEMP}/expression-cpu"
+          expressions=(//xff/engine:expression_benchmark //xff/engine:expression_run_benchmark)
+          if [[ "${PLATFORM}" == linux_portable ]]; then
+            expressions=()
+          fi
+          bazel build //xff/engine:read_benchmark //tools:benchmark_resources //tools:process_resources_native "${expressions[@]}" --config=clang_opt "${flags[@]}"
+          read_helper="$(bazel cquery 'config(//xff/engine:read_benchmark, target)' --config=clang_opt "${flags[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${read_helper}" "${RUNNER_TEMP}/benchmark-head-reads"
-          launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt "${cache[@]}" \
+          launcher="$(bazel cquery 'config(//tools:process_resources_native, target)' --config=clang_opt "${flags[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"
-          driver="$(pwd)/$(bazel cquery //tools:benchmark_resources --config=clang_opt "${cache[@]}" \
+          driver="$(pwd)/$(bazel cquery //tools:benchmark_resources --config=clang_opt "${flags[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           echo "BENCHMARK_DRIVER=${driver}" >>"${GITHUB_ENV}"
-          for target in expression_benchmark expression_run_benchmark; do
-            executable="$(bazel cquery "config(//xff/engine:${target}, target)" --config=clang_opt "${cache[@]}" \
+          for target in "${expressions[@]}"; do
+            executable="$(bazel cquery "config(${target}, target)" --config=clang_opt "${flags[@]}" \
               --output=starlark --starlark:expr='target.files_to_run.executable.path')"
-            cp "${executable}" "${RUNNER_TEMP}/${target}"
+            cp "${executable}" "${RUNNER_TEMP}/${target##*:}"
           done
       - name: Freeze staged release pairs
         env:
@@ -226,6 +239,8 @@ jobs:
             --profile-file="${RUNNER_TEMP}/release-profile" > "${RUNNER_TEMP}/head-build-identity"
           echo "$(bazel --version); module-lock=$(shasum -a 256 MODULE.bazel.lock); base-module-lock=$(shasum -a 256 "${RUNNER_TEMP}/benchmark-base/MODULE.bazel.lock")" > "${RUNNER_TEMP}/benchmark-tools"
       - name: Plan equal sample shards and stage shared binaries
+        env:
+          PLATFORM: ${{ matrix.platform }}
         run: |
           scales=()
           for count in 10 20 50 100 200 500 1000 2000 5000 10000 20000 50000 100000; do
@@ -234,7 +249,11 @@ jobs:
           python3 tools/benchmark_shards.py --plan --adaptive --count=5 "${scales[@]}" \
             --partition=samples --repetitions=15 --keep=15 \
             --cpus=1 --cpus=${{ matrix.cpus }} --output=benchmark-plan.json
-          tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head release-profile base-profile benchmark-resource-launcher expression_benchmark expression_run_benchmark benchmark-head-reads benchmark-base-reads benchmark-base-bin base-build-identity head-build-identity benchmark-tools
+          expressions=(expression_benchmark expression_run_benchmark expression-cpu)
+          if [[ "${PLATFORM}" == linux_portable ]]; then
+            expressions=()
+          fi
+          tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" benchmark-head release-profile base-profile benchmark-resource-launcher "${expressions[@]}" benchmark-head-reads benchmark-base-reads benchmark-base-bin base-build-identity head-build-identity benchmark-tools
       - uses: actions/upload-artifact@v7
         with:
           name: benchmark-build-${{ matrix.platform }}
@@ -282,7 +301,7 @@ jobs:
             --benchmark_out="${GITHUB_WORKSPACE}/expression-baseline-${{ matrix.platform }}.json" \
             --benchmark_out_format=json --benchmark_display_aggregates_only=true \
             --benchmark_enable_random_interleaving=true \
-            --benchmark_context="revision=$(git rev-parse HEAD),sampling=random-interleaved-9-fastest-7,build_config=clang_opt,lto=false"
+            --benchmark_context="revision=$(git rev-parse HEAD),sampling=random-interleaved-9-fastest-7,build_config=clang_opt,cpu_config=$(cat "${RUNNER_TEMP}/expression-cpu"),lto=false,pgo=false"
           python3 - <<'PY_CHECK'
           import json
           import os
@@ -299,7 +318,7 @@ jobs:
             --benchmark_out="${GITHUB_WORKSPACE}/expression-engine-${{ matrix.platform }}.json" \
             --benchmark_out_format=json --benchmark_display_aggregates_only=true \
             --benchmark_enable_random_interleaving=true \
-            --benchmark_context="revision=$(git rev-parse HEAD),sampling=random-interleaved-9-fastest-7,build_config=clang_opt,lto=false"
+            --benchmark_context="revision=$(git rev-parse HEAD),sampling=random-interleaved-9-fastest-7,build_config=clang_opt,cpu_config=$(cat "${RUNNER_TEMP}/expression-cpu"),lto=false,pgo=false"
           python3 - <<'PY_CHECK'
           import json
           import os
