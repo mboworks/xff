@@ -574,6 +574,24 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 query = source.split('launcher="$(bazel cquery ', 1)[1].split('cp "${launcher}"', 1)[0]
                 self.assertIn("'config(//tools:process_resources_native, target)' --config=clang_opt", query)
 
+    def test_backfill_checkouts_filter_source_blobs_and_keep_the_history_selection(self):
+        for workflow in ('benchmark_backfill.yml', 'benchmark_extended_backfill.yml'):
+            with self.subTest(workflow=workflow):
+                source = repository_file('.github/workflows/' + workflow).read_text()
+                driver = 'ref: ${{ github.sha }}\n          fetch-depth: 0\n          filter: blob:none'
+                plan, worker = source.split('\n  backfill:', 1)
+                self.assertIn(driver, plan)
+                self.assertIn(driver, worker)
+                self.assertIn('/benchmarks/database-manifest.json', plan)
+                if workflow == 'benchmark_backfill.yml':
+                    for path in ('/benchmarks/runs/', '/benchmarks/data/'):
+                        self.assertIn("inputs.revisions == '' && '" + path + "' || ''", plan)
+                    self.assertIn("if: inputs.revisions == ''\n        run: python3 tools/benchmark_database_storage.py expand",
+                                  plan)
+                else:
+                    self.assertIn('/benchmarks/data/', plan)
+                    self.assertIn('--extended-only --active-main=active-main.json', plan)
+
     def test_ci_backfill_builds_native_launcher_before_freezing_and_measuring(self):
         source = repository_file('.github/workflows/benchmark_backfill.yml').read_text()
         build = source.index('bazel build //tools:process_resources_native --config=clang_opt')

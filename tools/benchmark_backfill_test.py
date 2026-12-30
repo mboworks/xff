@@ -139,6 +139,33 @@ class BenchmarkBackfillTest(unittest.TestCase):
             self.assertEqual(contract['replacement_target'], args.series)
             self.assertEqual(contract['build']['profile'], 'arm64')
             self.assertEqual(contract['build']['config'], 'linux_arm64_portable')
+            self.assertEqual(contract['build']['startup_flags'], ['--nosystem_rc', '--nohome_rc'])
+
+    def test_hosted_checkout_fetches_historical_files_missing_from_filtered_driver(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source, driver, checkout = root / 'source', root / 'driver', root / 'checkout'
+            source.mkdir()
+            backfill.git(source, 'init', '-b', 'main')
+            for key, value in (('user.name', 'Test'), ('user.email', 'test@example.invalid'),
+                               ('commit.gpgsign', 'false'), ('core.hooksPath', '/dev/null'),
+                               ('core.excludesFile', '/dev/null'), ('uploadpack.allowFilter', 'true'),
+                               ('uploadpack.allowAnySHA1InWant', 'true')):
+                backfill.git(source, 'config', key, value)
+            for version in ('historical', 'driver'):
+                (source / 'source.txt').write_text(version)
+                backfill.git(source, 'add', 'source.txt')
+                backfill.git(source, 'commit', '-m', version)
+            backfill.git(root, 'clone', '--filter=blob:none', source.as_uri(), str(driver))
+            revision = backfill.git(driver, 'rev-parse', 'HEAD^')
+            blob = backfill.git(source, 'rev-parse', revision + ':source.txt')
+            missing = backfill.git(driver, 'rev-list', '--objects', '--missing=print', 'HEAD')
+            self.assertIn('?' + blob, missing.splitlines())
+            backfill.checkout_revision(driver, checkout, revision, hosted=True)
+            self.assertEqual(backfill.checkout_identity(checkout, revision)['tree'],
+                             backfill.git(source, 'rev-parse', revision + '^{tree}'))
+            self.assertEqual((checkout / 'source.txt').read_text(), 'historical')
+            self.assertEqual((driver / 'source.txt').read_text(), 'driver')
 
     def test_plan_is_immutable_and_changed_host_or_grid_refuses_resume(self):
         with tempfile.TemporaryDirectory() as directory:

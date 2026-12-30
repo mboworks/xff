@@ -76,6 +76,14 @@ refreshes retained checkpoints and selects its own newest gaps when it starts.
 A successful job in a partially failed run can satisfy a single platform.
 A queued or running main benchmark is deferred. Publication can lag collection.
 
+The hosted jobs fetch the commit history and download file contents on demand.
+Detached Git worktrees let a historical build fetch source files that have
+changed since the driver revision. The standalone local collector still uses
+its own shared clone. A core request with explicit revisions records the
+retained history commit and skips downloading and expanding the measurement
+databases. Omitting the revisions selects from the full retained history.
+Extended campaigns always check their retained results before scheduling jobs.
+
 Select `--platform linux_portable` to include only portable x86-64, `macos` for
 hosted macOS, or `all` for all four series. The GitHub ARM64 series begins at
 #1188 and portable x86-64 at #1185. Use `--history-root=PATH` for a read-only
