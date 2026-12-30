@@ -1,5 +1,11 @@
 [
   {
+    "number": 1234,
+    "state": "open",
+    "merged_at": null,
+    "merge_commit_sha": "0711f0ba022efa512d8ce301bba52d092437d325"
+  },
+  {
     "number": 1233,
     "state": "closed",
     "merged_at": "2026-12-30T02:49:54Z",
