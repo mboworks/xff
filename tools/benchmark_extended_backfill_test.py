@@ -19,6 +19,9 @@ class BenchmarkExtendedBackfillTest(unittest.TestCase):
         self.fixture = ExtendedFixture()
         self.addCleanup(self.fixture.close)
         self.root = self.fixture.root
+        which = mock.patch.object(backfill.shutil, 'which', return_value=str(self.root / 'bazel'))
+        which.start()
+        self.addCleanup(which.stop)
         (self.root / 'catalog.json').write_text('[]')
         self.revisions = [dict(item, parent=self.fixture.revisions[-1]['sha']) for item in self.fixture.revisions]
         with mock.patch.object(campaign, 'mainline', return_value=self.revisions):
@@ -98,15 +101,22 @@ class BenchmarkExtendedBackfillTest(unittest.TestCase):
         with mock.patch.object(campaign, 'mainline', return_value=self.revisions), \
                 mock.patch.object(backfill.build, 'git', return_value=self.plan['source_head']), \
                 mock.patch.object(backfill.platform, 'machine', return_value='aarch64'), \
-                mock.patch.object(backfill.subprocess, 'run'), \
-                mock.patch.object(backfill.subprocess, 'check_output', return_value=str(helper)), \
+                mock.patch.object(backfill.subprocess, 'run') as run, \
+                mock.patch.object(backfill.subprocess, 'check_output', return_value=str(helper)) as query, \
                 mock.patch.object(backfill.ci, 'build_endpoint') as legacy, \
                 mock.patch.object(backfill.pair, 'prepare') as prepare:
             plan = campaign.make_plan(self.root, self.root, 'owner/repo', oldest=self.revisions[0]['sha'],
                                       platforms=['linux_arm64'])
             backfill.freeze(self.root, self.root / 'build', plan, plan['jobs'][0]['id'], self.root / 'cache')
+            bazel = [str((self.root / 'bazel').resolve()), '--nosystem_rc', '--nohome_rc']
             prepare.assert_called_once_with(self.root / 'historical-head', self.root / 'historical-base',
-                                            self.root / 'build', 'linux_arm64', repository=None)
+                                            self.root / 'build', 'linux_arm64', repository=None, bazel=bazel)
+            self.assertEqual(run.call_args_list[0].args[0][:4], [*bazel, 'build'])
+            self.assertEqual(query.call_args.args[0][:4], [*bazel, 'cquery'])
+            shutdowns = [call for call in run.call_args_list if call.args[0][-1] == 'shutdown']
+            self.assertEqual([call.kwargs['cwd'] for call in shutdowns],
+                             [self.root, self.root / 'historical-head', self.root / 'historical-base'])
+            self.assertEqual([call.args[0] for call in shutdowns], [[*bazel, 'shutdown']] * 3)
             legacy.assert_not_called()
 
     def test_build_failure_preserves_checkout_and_stops_servers(self):

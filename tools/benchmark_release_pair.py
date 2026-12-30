@@ -49,6 +49,15 @@ def native_profiles(revisions):
     return local_profiles(system, platform.machine(), revisions)
 
 
+def isolated_bazel():
+    # The release script calls bare bazel. Resolve it before adding our launcher
+    # to PATH, and ignore setup-bazel's shared output base in the runner's home rc.
+    bazel = shutil.which('bazel')
+    if not bazel:
+        raise ValueError('Bazel is required to build historical revisions')
+    return [str(Path(bazel).resolve()), *build.STARTUP_FLAGS]
+
+
 def freeze_local_full(checkout, directory, sha, profile, disk_cache, jobs, library_path=None):
     """Use one build procedure for standalone campaigns and local parent comparisons."""
     if not profile:
@@ -56,14 +65,11 @@ def freeze_local_full(checkout, directory, sha, profile, disk_cache, jobs, libra
     source = build.clean_source(checkout, sha)
     if not (directory / 'build.json').exists():
         directory.mkdir(parents=True, exist_ok=True)
-        bazel = shutil.which('bazel')
-        if not bazel:
-            raise ValueError('Bazel is required to build historical revisions')
         options = ['--disk_cache=' + str(disk_cache.resolve()), '--jobs=' + str(jobs)]
         if library_path:
             options.append('--action_env=LD_LIBRARY_PATH=' + str(library_path.resolve()))
-        freeze(checkout, directory, source, profile,
-               bazel=[str(Path(bazel).resolve()), *build.STARTUP_FLAGS], options=options)
+        freeze(checkout, directory, source, profile, bazel=isolated_bazel(), options=options,
+               script=checkout.resolve() / 'tools/build_release.sh')
     return verify(directory, source, profile)
 
 
@@ -135,10 +141,10 @@ def release_builder(repo, profile):
     return Path(__file__).resolve().with_name('build_release.sh')
 
 
-def freeze(repo, directory, source, profile, *, bazel=None, options=()):
+def freeze(repo, directory, source, profile, *, bazel=None, options=(), script=None):
     # Local batches run the exact revision's script, including through Bazel
     # runfiles where this driver's directory has no release scripts.
-    script = repo.resolve() / 'tools/build_release.sh' if bazel else release_builder(repo, profile)
+    script = script or release_builder(repo, profile)
     with tempfile.TemporaryDirectory(dir=directory) as tmp, (directory / 'build.log').open('w') as log:
         evidence = Path(tmp)
         run = [str(script), profile, '0.0.0', tmp]
@@ -174,7 +180,7 @@ def freeze(repo, directory, source, profile, *, bazel=None, options=()):
         build.write(directory / 'build.json', manifest)
 
 
-def prepare(repo, parent, root, platform, repository):
+def prepare(repo, parent, root, platform, repository, *, bazel=None):
     head, base = build.revision(repo), build.revision(parent)
     records.require(build.git(repo, 'rev-parse', 'HEAD^1') == base['sha'], 'expected the first parent')
     profiles = {}
@@ -195,7 +201,7 @@ def prepare(repo, parent, root, platform, repository):
             except subprocess.CalledProcessError:
                 print('Parent download unavailable. Rebuilding from the clean checkout.', flush=True)
         if raw is None:
-            freeze(checkout, directory, source, profile)
+            freeze(checkout, directory, source, profile, bazel=bazel)
         else:
             restore(raw, directory, sha)
         manifest = verify(directory, source, profile)
