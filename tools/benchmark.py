@@ -146,6 +146,12 @@ def report_status(directory, value, revision, requested):
         return 'incompatible grid/sampling'
     sha = revision['sha']
     arch = contract['environment']['machine'].lower()
+    # A completed generic Linux build cannot cover the v3/PGO or musl release.
+    # Existing Apple Silicon observations already used the native release flags.
+    if contract['platform'] == 'linux':
+        profile = batch.expected_profile(contract, revision)
+        if profile and batch.release_profile(contract, sha) != profile:
+            return 'needs ' + batch.pair.records.RELEASES[profile][2]
     local = directory / 'reports' / sha / f"benchmark-report-{contract['platform']}-{arch}.json"
     published = directory / sha / 'report.json'
     report_path = local if records.exists(local) else published

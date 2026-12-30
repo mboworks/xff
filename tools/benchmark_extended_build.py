@@ -8,10 +8,13 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 import time
+
+STARTUP_FLAGS = ('--nosystem_rc', '--nohome_rc')
 
 
 def digest(path):
@@ -26,6 +29,14 @@ def write(path, value):
 
 def git(checkout, *args):
     return subprocess.check_output(['git', '-C', str(checkout), *args], text=True).strip()
+
+
+def revision(repo):
+    sha = git(repo, 'rev-parse', 'HEAD')
+    subject = git(repo, 'show', '-s', '--format=%s', sha)
+    numbers = re.findall(r'\(#([0-9]+)\)', subject)
+    return {'sha': sha, 'date': git(repo, 'show', '-s', '--format=%cI', sha),
+            'subject': subject, 'pr': int(numbers[-1]) if numbers else 0}
 
 
 def clean_source(checkout, sha):
@@ -61,7 +72,7 @@ def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_pat
         return saved
     started = time.monotonic()
     source = clean_source(checkout, sha)
-    bazel = ['bazel', '--nosystem_rc', '--nohome_rc']
+    bazel = ['bazel', *STARTUP_FLAGS]
     options = ['--config=clang_release', '--config=xff_full',
                '--disk_cache=' + str(disk_cache.resolve()), '--jobs=' + str(jobs)]
     if allocator is not None:
@@ -106,6 +117,10 @@ def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_pat
 
 
 def main():
+    # The pair driver uses the low-level build functions above. Only standalone
+    # local campaigns need the profile selector here.
+    import benchmark_release_pair as pair
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     parser.add_argument('--revisions', type=Path, required=True)
@@ -115,9 +130,11 @@ def main():
     args = parser.parse_args()
     root, checkout = args.root.resolve(), args.root.resolve() / 'checkout'
     revisions = json.loads(args.revisions.read_text())
+    profiles = pair.native_profiles(revisions)
     policy = {'revisions': revisions, 'target': '//xff/cli:xff_full',
-              'configs': ['clang_release', 'xff_full'], 'driver_sha256': digest(Path(__file__)),
-              'startup_flags': ['--nosystem_rc', '--nohome_rc'], 'jobs': args.jobs,
+              'profiles': profiles, 'driver_sha256': digest(Path(__file__)),
+              'pair_driver_sha256': digest(Path(pair.__file__)),
+              'startup_flags': list(STARTUP_FLAGS), 'jobs': args.jobs,
               'disk_cache': str(args.disk_cache.resolve())}
     if args.build_library_path:
         library_path = args.build_library_path.resolve(strict=True)
@@ -133,13 +150,18 @@ def main():
     order = list(reversed(revisions))
     for index, revision in enumerate(order, 1):
         sha = revision['sha']
+        profile = profiles.get(sha)
         directory = root / 'binaries' / sha
         directory.mkdir(parents=True, exist_ok=True)
         identity, executable = directory / 'build.json', directory / 'xff_full'
         if identity.exists():
             saved = json.loads(identity.read_text())
+            if saved.get('profile') != profile:
+                raise ValueError('retained release profile mismatch: ' + sha)
             if saved['source']['revision'] != sha or saved['sha256'] != digest(executable):
                 raise ValueError('retained executable mismatch: ' + sha)
+            if profile:
+                pair.verify(directory, saved['source'], profile)
             status[sha] = {'status': 'built', 'sha256': saved['sha256']}
             write(status_path, status)
             continue
@@ -149,10 +171,12 @@ def main():
         write(status_path, status)
         try:
             subprocess.run(['git', '-C', str(checkout), 'checkout', '--detach', sha], check=True)
-            saved = freeze_build(checkout, directory, sha, args.disk_cache, args.jobs, args.build_library_path)
+            saved = pair.freeze_local_full(checkout, directory, sha, profile, args.disk_cache,
+                                           args.jobs, args.build_library_path)
             binary_hash = saved['sha256']
-            status[sha] = {'status': 'built', 'sha256': binary_hash, 'seconds': saved['elapsed_seconds']}
-            print(f'BUILT {index}/{len(order)} {sha[:10]} {binary_hash} {saved["elapsed_seconds"]:.1f}s', flush=True)
+            elapsed = time.monotonic() - started
+            status[sha] = {'status': 'built', 'sha256': binary_hash, 'seconds': elapsed}
+            print(f'BUILT {index}/{len(order)} {sha[:10]} {binary_hash} {elapsed:.1f}s', flush=True)
         except (subprocess.CalledProcessError, ValueError, OSError) as error:
             status[sha] = {'status': 'build-failed', 'error': str(error),
                            'seconds': time.monotonic() - started}

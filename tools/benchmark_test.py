@@ -161,6 +161,38 @@ class BenchmarkTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'identity changed'):
                 cli.load_batches(root, None)
 
+    def test_generic_linux_observation_does_not_cover_a_release_revision(self):
+        value, record = fixture()
+        contract = value['contract']
+        contract.update(platform='linux', series='linux-zen5', build=dict(config='clang_release'))
+        contract['environment'].update(machine='x86_64', platform='Linux')
+        contract['storage'].update(filesystem='tmpfs', memory_required=True)
+        contract['allocation'].update(kind='physical-cores', cpu_ids=[1], required=True)
+        record.update(platform='linux', series='linux-zen5')
+        report = record['tool_comparisons']['contract']
+        report.update(machine='x86_64', platform='Linux', runner_class='linux-zen5', affinity_by_cpu_count={'1': [1]})
+        revision = contract['revisions'][0]
+        revision['date'] = '2026-12-29T01:00:00Z'
+        record['batch'] = report['batch'] = value['identity'] = campaign.identity(contract)
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            old = save(root / 'generic', value, record, published=True)
+            options = self.options(root)
+            self.assertEqual(cli.report_status(old, value, revision, options), 'needs linux-x86_64-v3-optimized')
+            staged = copy.deepcopy(value)
+            staged['contract']['build'].update(profile='optimized', config='linux_optimized')
+            record['batch'] = report['batch'] = staged['identity'] = campaign.identity(staged['contract'])
+            report['release_profile'] = 'linux-x86_64-v3-optimized'
+            record['build'].update(profile='optimized', target=report['release_profile'],
+                                   lean_sha256=record['build']['sha256'], source=dict(revision=revision['sha'], clean=True),
+                                   command=['--config=linux_optimized', '--config=xff_full', '//xff/cli:xff', '//xff/cli:xff_full'])
+            new = save(root / 'staged', staged, record, published=True)
+            rows = cli.inventory([revision], [(old, value), (new, staged)], 'linux-zen5', options)
+            self.assertEqual(rows[0]['state'], 'complete', rows[0]['detail'])
+            record['build']['command'][0] = '--config=clang_release'
+            wrong = save(root / 'wrong', staged, record, published=True)
+            self.assertIn('incorrect historical release profile', cli.report_status(wrong, staged, revision, options))
+
     def test_selected_v1_observations_do_not_spill_into_v2_inventory(self):
         value, record = fixture()
         selection = dict(same_machine=True, dataset=dict(

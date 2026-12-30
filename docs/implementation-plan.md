@@ -22,9 +22,9 @@ change should cross its boundaries. It is not a feature roadmap.
   full under `--config=xff_full`.
 - `--config=xff_docs` enables every composable extra. Generated `XFF.md`, HTML,
   NOTICE.md content, and their drift tests use that complete surface.
-- `--config=clang_opt` links tests natively. On Linux, `--config=clang_release`
-  selects full LTO for the two executables using the bitcode in the same fat
-  objects when compile flags match. macOS release builds use ThinLTO with
+- `--config=clang_opt` compiles and links native tests. On Linux, `--config=clang_release`
+  adds fat objects and selects full LTO for the two executables.
+  macOS release builds use ThinLTO with
   Apple's linker. `--config=lto` remains available for explicit ThinLTO builds.
 
 ## Repository boundaries

@@ -31,6 +31,39 @@ class BenchmarkExtendedCiTest(unittest.TestCase):
         self.fail_at = None
         self.mutate_at = None
 
+    def test_manual_pair_uses_each_endpoints_release_and_rejects_stale_generic_builds(self):
+        head, base = 'a' * 40, 'b' * 40
+        cache = self.root / 'cache'
+
+        def git(repo, *args):
+            if args == ('rev-parse', 'HEAD'):
+                return repo.name
+            if args == ('rev-parse', 'HEAD^1'):
+                return base if repo.name == head else 'c' * 40
+            if args == ('show', '-s', '--format=%s', repo.name):
+                return 'A change (#1185)' if repo.name == head else 'Older change (#1184)'
+            self.assertEqual(args, ('show', '-s', '--format=%cI', repo.name))
+            return '2026-12-19T14:23:30+00:00' if repo.name == head else '2026-12-18T12:00:00+00:00'
+
+        def freeze(repo, directory, sha, profile, disk_cache, jobs):
+            self.assertEqual((repo.name, disk_cache, jobs), (sha, cache, 3))
+            self.assertEqual(profile, 'optimized' if sha == head else None)
+            directory.mkdir(parents=True, exist_ok=True)
+            ci.build.write(directory / 'build.json', {'profile': profile} if profile else {})
+
+        with (mock.patch.object(ci.sys, 'platform', 'linux'),
+              mock.patch.object(ci.platform, 'machine', return_value='x86_64'),
+              mock.patch.object(ci.build, 'git', side_effect=git),
+              mock.patch.object(ci.pair, 'freeze_local_full', side_effect=freeze)):
+            ci.build_endpoint(Path(head), self.root, 'head', cache, 3)
+            ci.build_endpoint(Path(base), self.root, 'base', cache, 3)
+            contract = ci.records.read(self.root / 'build-contract.json')
+            self.assertEqual(contract['profiles'], {head: 'optimized'})
+            self.assertEqual([rev['pr'] for rev in contract['revisions']], [1185, 1184])
+            ci.build.write(self.root / 'binaries' / head / 'build.json', {})
+            with self.assertRaisesRegex(ValueError, 'retained release profile mismatch'):
+                ci.build_endpoint(Path(base), self.root, 'base', cache, 3)
+
     @contextmanager
     def memory(self, root, existing=None):
         root.mkdir(parents=True, exist_ok=True)

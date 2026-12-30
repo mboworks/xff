@@ -100,7 +100,9 @@ variability, not independent-machine reproducibility.
 
 The tools have Bazel owners and support direct Python 3.13 invocation. Building requires an
 isolated checkout at `BUILD_ROOT/checkout` and a JSON revision list containing `sha`, `pr`, `date`
-and `subject`. Retain this manifest.
+and `subject`. Retain this manifest. New campaigns use the
+[native release for each revision](benchmark-backfill.md#release-builds-in-local-history).
+Use a fresh build root when changing the build contract.
 
 ```sh
 python3.13 tools/benchmark_extended_build.py \
@@ -357,6 +359,10 @@ python3.13 tools/benchmark_extended_site.py import \
 
 python3.13 tools/benchmark_extended_site.py publish --root=SITE/benchmarks
 ```
+
+For a native Linux ARM64 campaign, use `--platform=linux_arm64 --machine=aarch64`.
+A local series can compare an earlier generic build with a portable anchor. Each
+revision from #1188 onward requires the ARM64 release build evidence.
 
 Publication runs after the ordinary core renderer and before site compaction. Existing core
 observations remain immutable; the CI catalog points at the combined presentation. Earlier

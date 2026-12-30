@@ -161,6 +161,30 @@ Missing files, incomplete samples, failed runs and incompatible settings remain 
 reason shown per revision. Driver or reference-tool updates do not erase valid historical
 observations; their recorded identities remain available for comparison eligibility and normalization.
 
+### Release builds in local history
+
+For each revision with a native release pair, the collector runs that checkout's
+`tools/build_release.sh`. It smoke-tests both stripped executables and measures the
+staged `xff`. The [extended collector](benchmark-extended-history-campaign.md) and
+manual parent comparisons with `benchmark_extended_ci.py build` take `xff_full`
+from the same build procedure. The plan selects the profile per revision, so
+one batch can span the introduction of releases.
+
+- Linux x86-64 uses the optimized glibc build from #1185 onward (`-O3`, x86-64-v3).
+  It trains the pair when the revision calls for PGO, starting with #1228.
+- Linux ARM64 uses the portable musl pair from #1188 onward (`-O2`, Armv8-A).
+- Apple Silicon uses the native pair from #1185 onward (`-O2`, ThinLTO).
+- Earlier revisions and hosts without a published architecture use the revision's
+  generic `clang_release` build. A failed release build stays failed.
+
+Use a host that can run the [selected release and its staging tools](../CONTRIBUTING.md#release-artifact-smoke-checks).
+Keep the existing storage root and series when upgrading the automatic collector.
+`list` identifies Linux revisions that still need a release binary. `backfill`
+places their replacements in a new batch and preserves the original observations.
+Existing native Apple Silicon results already used the same optimization and LTO
+settings and continue to count. For an explicit standalone batch, choose a fresh
+`--output` when changing the build contract.
+
 Automatic collection visits missing main revisions newest first, including gaps
 inside a partially completed batch. Use `--limit=4` to bound a session to four
 missing revisions. Each revision finishes building and measuring before the
@@ -274,7 +298,7 @@ The revision progress lines distinguish a new build from reuse and show the log 
 executable path and SHA-256. The measurement announcement repeats that executable identity.
 
 The explicit standalone batch driver builds all binaries before measurement begins. An isolated shared Git clone under the
-output directory checks out each exact revision and uses its own `clang_release` configuration,
+output directory checks out each exact revision and uses its own release procedure,
 Bazel version and dependency pins. Binaries and build logs are retained outside the checkout.
 Compilation does not overlap measurements. Historical build changes remain visible in each
 record; they are not silently replaced with today's compiler configuration.

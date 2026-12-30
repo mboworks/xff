@@ -400,7 +400,7 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 self.assertIn('cp "${launcher}" "${RUNNER_TEMP}/benchmark-resource-launcher"', source)
                 self.assertIn('tar -cf benchmark-build.tar -C "${RUNNER_TEMP}" '
                               'benchmark-head release-profile', source)
-                self.assertIn('benchmark-resource-launcher expression_benchmark', source)
+                self.assertIn('expression_benchmark expression_run_benchmark expression-cpu', source)
                 # A Python driver's data dependency can use a transitioned configuration.
                 # Build the exact target configuration queried and copied below.
                 head_build = source.split('bazel build ', 1)[1].split('\n', 1)[0].split()
@@ -416,14 +416,28 @@ class BenchmarkHistoryTest(unittest.TestCase):
         self.assertNotIn('bazel build', action)
         self.assertNotIn('bazel run', action)
 
+    def test_native_benchmarks_share_release_codegen_without_production_lto(self):
+        rc = repository_file('.bazelrc').read_text()
+        self.assertNotRegex(rc, r'(?m)^common:clang_opt .*fat_lto_objects')
+        self.assertRegex(rc, r'(?m)^common:clang_release .*--features=fat_lto_objects')
+        for release, cpu, flags in (
+                ('linux_optimized', 'linux_optimized_cpu', '--copt=-O3 --copt=-march=x86-64-v3 --copt=-mtune=generic'),
+                ('linux_arm64_portable', 'linux_arm64_cpu', '--copt=-march=armv8-a')):
+            self.assertRegex(rc, rf'(?m)^common:{release} .*--config={cpu}$')
+            self.assertIn(f'common:{cpu} {flags}\n', rc)
+
     def test_benchmark_binaries_are_frozen_from_matching_configurations(self):
-        for workflow in ('main.yml', 'benchmarks.yml'):
-            with self.subTest(workflow=workflow), tempfile.TemporaryDirectory() as directory:
+        cases = [('main.yml', 'linux', 'linux_optimized_cpu'), ('main.yml', 'macos', ''),
+                 ('benchmarks.yml', 'linux', 'linux_optimized_cpu'), ('benchmarks.yml', 'macos', ''),
+                 ('benchmarks.yml', 'linux_arm64', 'linux_arm64_cpu'), ('benchmarks.yml', 'linux_portable', '')]
+        for workflow, platform, cpu in cases:
+            with self.subTest(workflow=workflow, platform=platform), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 tools = root / 'tools'
                 tools.mkdir()
                 bazel = tools / 'bazel'
                 bazel.write_text('#!' + sys.executable + '\n' + textwrap.dedent("""\
+                    import os
                     import pathlib
                     import re
                     import sys
@@ -436,6 +450,12 @@ class BenchmarkHistoryTest(unittest.TestCase):
                     if parent or args[0] == 'cquery' or '//tools:process_resources_native' in args:
                         assert '--repository_cache=' + str(pathlib.Path.home() / '.cache/bazel-repo') in args
                         assert '--disk_cache=' + str(pathlib.Path.home() / '.cache/bazel-disk') in args
+                        if not parent:
+                            cpu = os.environ['BENCHMARK_CPU']
+                            expected = ['--config=clang_opt'] + (['--config=' + cpu] if cpu else [])
+                            assert [a for a in args if a.startswith('--config=')] == expected, args
+                            if os.environ['PLATFORM'] == 'linux_portable':
+                                assert not any(':expression' in a for a in args), args
                     config = 'production' if '--config=clang_release' in args else 'native'
                     if parent:
                         config = 'parent'
@@ -463,6 +483,12 @@ class BenchmarkHistoryTest(unittest.TestCase):
                     """))
                 bazel.chmod(0o755)
                 source = repository_file('.github/workflows/' + workflow).read_text()
+                job = 'benchmark-build' if workflow == 'main.yml' else 'build'
+                entry = source.split('\n  ' + job + ':', 1)[1].split('    runs-on:', 1)[0]
+                entry = entry.split('platform: ' + platform + '\n', 1)[1].split('- os:', 1)[0]
+                self.assertEqual(re.findall(r'cpu_config: (\w+)', entry), [cpu] if cpu else [])
+                self.assertIn('BENCHMARK_CPU: ${{ matrix.cpu_config }}', source)
+                self.assertEqual(source.count('cpu_config=$(cat "${RUNNER_TEMP}/expression-cpu"),lto=false,pgo=false'), 2)
                 def step(name):
                     block = source.split('      - name: ' + name + '\n', 1)[1].split('\n      - ', 1)[0]
                     return textwrap.dedent(block.split('        run: |\n', 1)[1])
@@ -470,6 +496,7 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 production_name = 'Freeze staged benchmark CLI'
                 self.assertLess(source.index(helper_name), source.index(production_name))
                 environment = dict(os.environ, PATH=str(tools) + os.pathsep + os.environ['PATH'],
+                                   BENCHMARK_CPU=cpu, PLATFORM=platform,
                                    HOME=str(root), RUNNER_TEMP=str(root), GITHUB_ENV=str(root / 'github-env'))
                 subprocess.run(['bash', '-e', '-o', 'pipefail', '-c', step(helper_name)], cwd=root,
                                env=environment, check=True, capture_output=True, text=True)
@@ -478,6 +505,11 @@ class BenchmarkHistoryTest(unittest.TestCase):
                 # A later configuration switch can change bazel-bin or overwrite original artifacts.
                 (root / 'configured-output/native/tools/process_resources_native').write_text('overwritten')
                 helpers = ('expression_benchmark', 'expression_run_benchmark')
+                if platform == 'linux_portable':
+                    self.assertFalse(any((root / target).exists() for target in helpers))
+                    helpers = ()
+                else:
+                    self.assertEqual((root / 'expression-cpu').read_text().strip(), cpu or 'default')
                 for target in helpers:
                     (root / 'configured-output/native/xff/engine' / target).write_text('overwritten')
                 profile = 'linux-x86_64-v3-optimized'

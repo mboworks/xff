@@ -1394,13 +1394,17 @@ py_test(
 py_binary(
     name = "benchmark_extended_build",
     srcs = ["benchmark_extended_build.py"],
+    deps = [":benchmark_release_pair_lib"],
 )
 
 py_test(
     name = "benchmark_extended_build_test",
     size = "small",
     srcs = ["benchmark_extended_build_test.py"],
-    deps = [":benchmark_extended_build_lib"],
+    deps = [
+        ":benchmark_extended_build_lib",
+        ":benchmark_release_pair_lib",
+    ],
 )
 
 py_library(
@@ -1464,8 +1468,8 @@ py_library(
     srcs = ["benchmark_release_pair.py"],
     deps = [
         ":benchmark_extended_build_lib",
-        ":benchmark_extended_ci_lib",
         ":benchmark_extended_records_lib",
+        ":benchmark_recovery_platforms_lib",
     ],
 )
 
@@ -1604,6 +1608,7 @@ py_library(
         ":benchmark_extended_report_lib",
         ":benchmark_offline_store_lib",
         ":benchmark_provenance_lib",
+        ":benchmark_recovery_platforms_lib",
     ],
 )
 
@@ -1624,6 +1629,7 @@ py_library(
         ":benchmark_extended_records_lib",
         ":benchmark_extended_storage_lib",
         ":benchmark_offline_store_lib",
+        ":benchmark_release_pair_lib",
         ":process_resources_lib",
     ],
 )
@@ -1638,6 +1644,7 @@ py_binary(
         ":benchmark_extended_records_lib",
         ":benchmark_extended_storage_lib",
         ":benchmark_offline_store_lib",
+        ":benchmark_release_pair_lib",
         ":process_resources_lib",
     ],
 )

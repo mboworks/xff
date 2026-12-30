@@ -235,11 +235,12 @@ bazel build --config=xff_full //xff/cli:xff_full
 
 The `//xff` target alias follows your active workspace configuration automatically: it resolves to the lean binary by default, and switches to the full binary under `--config=xff_full`. The underlying targets remain explicit and configuration-stable: `//xff/cli:xff` is always lean, and `//xff/cli:xff_full` is always full.
 
-Use `--config=clang_opt` for optimized tests and development tools. On Linux, Clang
-puts native code and LLVM bitcode in the same object files. Tests link the native
-code with mold. The two CLI targets use LLD for full LTO under `--config=clang_release`.
-Builds with matching compile flags share those objects. On macOS, release builds
-compile separate ThinLTO objects and use Apple's linker.
+Use `--config=clang_opt` for optimized tests and development tools. They compile
+native code and Linux tests link with mold. Linux release builds add LLVM bitcode
+to the native objects under `--config=clang_release`. Only the two CLI targets
+consume it for full LTO with LLD. macOS releases use ThinLTO with Apple's linker.
+For CLI performance comparisons, use the [staged release pair](docs/benchmark-history.md#what-is-compared)
+for the platform.
 
 For the optimized Linux x86-64 pair, `tools/build_release.sh optimized 0.0.0` trains
 and applies a fresh [profile](docs/benchmarks/linux-release-pgo-20261227.md).

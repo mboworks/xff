@@ -135,16 +135,8 @@ def validate_report(record, batch, job, plan):
                        ('files', 'cpus', 'depth', 'repetitions', 'retained', 'driver')}}.items():
         require(contract[key] == value, 'batch contract mismatch: ' + key)
     require(contract['environment']['machine'].lower() == job['arch'], 'campaign architecture changed')
-    if job['platform'] not in series.ORIGINAL or 'profile' in contract.get('build', {}):
-        profile = pair.PROFILES[job['platform']]
-        _, config, target = pair.records.RELEASES[profile]
-        manifest = record['build']
-        require(contract.get('build', {}).get('profile') == manifest.get('profile') == profile
-                and contract['build']['config'] == config and manifest['target'] == target
-                and '//xff/cli:xff' in manifest['command'] and pair.records.production_command(manifest)
-                and manifest['source']['revision'] == job['revision']['sha'] and manifest['source']['clean'] is True
-                and manifest['sha256'] == manifest['lean_sha256']
-                and record['tool_comparisons']['contract']['release_profile'] == target,
+    if job['platform'] not in series.ORIGINAL:
+        require(contract.get('build', {}).get('profile') == pair.PROFILES[job['platform']],
                 'incorrect historical release profile')
     validate_measurements(record, batch, job['revision'], expected['tasks'])
 
@@ -164,6 +156,19 @@ def validate_measurements(record, batch, revision, tasks):
             and record['build']['revision'] == sha and record['batch'] == batch['identity'],
             'report revision or batch mismatch')
     report = record['tool_comparisons']
+    profile = backfill.release_profile(contract, sha)
+    manifest = record['build']
+    require(manifest.get('profile') == profile, 'incorrect historical release profile')
+    if profile:
+        require(profile == backfill.expected_profile(contract, revision), 'incorrect historical release profile')
+        _, config, target = pair.records.RELEASES[profile]
+        require(('profiles' in contract['build'] or contract['build']['config'] == config)
+                and manifest['target'] == target and '//xff/cli:xff' in manifest['command']
+                and pair.records.production_command(manifest)
+                and manifest['source']['revision'] == sha and manifest['source']['clean'] is True
+                and manifest['sha256'] == manifest['lean_sha256']
+                and report['contract']['release_profile'] == target,
+                'incorrect historical release profile')
     require(record['build']['sha256'] == report['tools']['xff']['sha256'], 'report binary hash mismatch')
     require(re.fullmatch('[0-9a-f]{64}', record['build']['sha256']), 'invalid binary hash')
     actual = report['contract']

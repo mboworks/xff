@@ -9,7 +9,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import re
 import shutil
 import subprocess
 import sys
@@ -20,6 +19,7 @@ import benchmark_extended_build as build
 import benchmark_extended_history as history
 import benchmark_extended_records as records
 import benchmark_extended_storage as storage
+import benchmark_release_pair as pair
 import process_resources
 
 
@@ -32,25 +32,25 @@ def cpu_allocation(count, ci):
     return history.cpu_allocation(count)
 
 
-def revision(repo):
-    sha = build.git(repo, 'rev-parse', 'HEAD')
-    subject = build.git(repo, 'show', '-s', '--format=%s', sha)
-    numbers = re.findall(r'\(#([0-9]+)\)', subject)
-    return {'sha': sha, 'date': build.git(repo, 'show', '-s', '--format=%cI', sha),
-            'subject': subject, 'pr': int(numbers[-1]) if numbers else 0}
-
-
 def build_endpoint(repo, root, role, disk_cache, jobs):
-    selected = revision(repo)
-    build.freeze_build(repo, root / 'binaries' / selected['sha'], selected['sha'], disk_cache, jobs)
+    selected = build.revision(repo)
+    sha = selected['sha']
+    profile = pair.native_profiles([selected]).get(sha)
+    pair.freeze_local_full(repo, root / 'binaries' / sha, sha, profile, disk_cache, jobs)
     history.freeze(root / (role + '.json'), dict(revision=selected, parent=build.git(repo, 'rev-parse', 'HEAD^1')))
     if all(offline.exists(root / (side + '.json')) for side in ('head', 'base')):
         head, base = (records.read(root / (side + '.json')) for side in ('head', 'base'))
         records.require(head['parent'] == base['revision']['sha'], 'baseline must be the first parent')
-        history.freeze(root / 'revisions.json', [head['revision'], base['revision']])
+        revisions = [head['revision'], base['revision']]
+        profiles = pair.native_profiles(revisions)
+        for item in revisions:
+            saved = records.read(root / 'binaries' / item['sha'] / 'build.json')
+            records.require(saved.get('profile') == profiles.get(item['sha']), 'retained release profile mismatch')
+        history.freeze(root / 'revisions.json', revisions)
         history.freeze(root / 'build-contract.json', {'target': '//xff/cli:xff_full',
-                       'configs': ['clang_release', 'xff_full'], 'revisions': [head['revision'], base['revision']],
-                       'drivers': {Path(module).name: build.digest(Path(module)) for module in (__file__, build.__file__)}})
+                       'profiles': profiles, 'revisions': revisions,
+                       'drivers': {Path(module).name: build.digest(Path(module)) for module in
+                                   (__file__, build.__file__, pair.__file__)}})
 
 
 def collect(build_root, root, launcher_path, collection=None, series=None, existing_fixture=None):
