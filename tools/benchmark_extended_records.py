@@ -17,6 +17,7 @@ import benchmark_extended as suite
 import benchmark_extended_campaign as campaign
 import benchmark_extended_report as report
 import benchmark_provenance
+import benchmark_recovery_platforms as releases
 
 
 def require(condition, message):
@@ -232,8 +233,11 @@ def validate(record, source=None):
             require(RELEASES[manifest['profile']][0] == record['platform']
                     or (entry != revision and manifest['profile'] == 'legacy' and record['platform'] == 'linux_portable'),
                     'release profile does not match extended series')
-        else:
-            require(record['platform'] not in ('linux_portable', 'linux_arm64'), 'portable build evidence missing')
+        elif record['platform'] in ('linux_portable', 'linux_arm64'):
+            # A local ARM64 series may compare an older generic build with
+            # a newer native anchor. CI publishes only actual portable pairs.
+            require(record['origin'] == 'local' and record['platform'] == 'linux_arm64'
+                    and not releases.available('linux_arm64', entry['date']), 'portable build evidence missing')
     if record['origin'] == 'ci':
         require(bool(record.get('controls')) or
                 isinstance(record.get('control_error'), str) and bool(record['control_error']),

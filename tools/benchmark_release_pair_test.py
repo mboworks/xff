@@ -236,7 +236,7 @@ class ReleasePairTest(unittest.TestCase):
         head = 'd' * 40
         for rebuild in (False, True):
             with (self.subTest(rebuild=rebuild),
-                  mock.patch.object(pair.ci, 'revision', side_effect=[dict(sha=head), dict(sha=self.sha)]),
+                  mock.patch.object(pair.build, 'revision', side_effect=[dict(sha=head), dict(sha=self.sha)]),
                   mock.patch.object(pair.build, 'git', return_value=self.sha),
                   mock.patch.object(pair.build, 'clean_source', side_effect=[dict(revision=head), self.source]),
                   mock.patch.object(pair, 'retained', return_value=None if rebuild else raw) as retained,

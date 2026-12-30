@@ -68,6 +68,27 @@ class BenchmarkExtendedRecordsTest(unittest.TestCase):
         self.assertEqual(wrapper['platform'], 'linux_arm64')
         self.assertEqual(wrapper['tool_comparisons']['contract']['release_profile'], 'linux-arm64-portable')
 
+    def test_local_arm64_can_compare_pre_release_revision_with_a_portable_anchor(self):
+        earlier, anchor = self.fixture.revisions
+        self.fixture.contract['platform'] = 'Linux-test-aarch64'
+        anchor['date'] = '2026-12-20T00:00:00Z'
+        manifest = self.fixture.builds[anchor['sha']]['manifest']
+        manifest.update(profile='arm64', target='linux-arm64-portable')
+        manifest['command'].remove('--config=clang_release')
+        manifest['command'].append('--config=linux_arm64_portable')
+
+        def make(origin='local'):
+            return records.make_record(self.fixture.contract, earlier, self.fixture.rows(), self.fixture.builds,
+                                       'linux_arm64', 'aarch64', 'local-arm', 'fixed-anchor', origin=origin)
+
+        wrapper = records.view_report(make(), 'traditional')
+        self.assertNotIn('release_profile', wrapper['tool_comparisons']['contract'])
+        with self.assertRaisesRegex(ValueError, 'portable build evidence missing'):
+            make('ci')
+        earlier['date'] = '2026-12-19T23:42:08Z'
+        with self.assertRaisesRegex(ValueError, 'portable build evidence missing'):
+            make()
+
     def test_real_retained_bytes_bind_both_views_without_claiming_ci(self):
         value = self.fixture.record()
         records.validate(value)

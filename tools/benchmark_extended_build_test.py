@@ -127,7 +127,7 @@ class BenchmarkExtendedBuildTest(unittest.TestCase):
                 return save(directory, dict(revision=sha))
 
             with (mock.patch.object(build.sys, 'argv', args), mock.patch.object(build.sys, 'platform', 'linux'),
-                  mock.patch.object(build.platform, 'machine', return_value='x86_64'),
+                  mock.patch.object(pair.platform, 'machine', return_value='x86_64'),
                   mock.patch.object(build.shutil, 'which', return_value='/usr/bin/bazel'),
                   mock.patch.object(build.subprocess, 'run'),
                   mock.patch.object(build, 'clean_source', side_effect=lambda _, sha: dict(revision=sha)),

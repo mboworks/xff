@@ -9,15 +9,16 @@ import io
 import json
 import os
 from pathlib import Path
+import platform
 import shlex
 import shutil
 import subprocess
+import sys
 import tarfile
 import tempfile
 import zipfile
 
 import benchmark_extended_build as build
-import benchmark_extended_ci as ci
 import benchmark_extended_records as records
 import benchmark_recovery_platforms as series
 
@@ -41,6 +42,29 @@ def local_profile(system, machine, date):
 def local_profiles(system, machine, revisions):
     return {rev['sha']: profile for rev in revisions
             if (profile := local_profile(system, machine, rev['date']))}
+
+
+def native_profiles(revisions):
+    system = 'macos' if sys.platform == 'darwin' else sys.platform
+    return local_profiles(system, platform.machine(), revisions)
+
+
+def freeze_local_full(checkout, directory, sha, profile, disk_cache, jobs, library_path=None):
+    """Use one build procedure for standalone campaigns and local parent comparisons."""
+    if not profile:
+        return build.freeze_build(checkout, directory, sha, disk_cache, jobs, library_path)
+    source = build.clean_source(checkout, sha)
+    if not (directory / 'build.json').exists():
+        directory.mkdir(parents=True, exist_ok=True)
+        bazel = shutil.which('bazel')
+        if not bazel:
+            raise ValueError('Bazel is required to build historical revisions')
+        options = ['--disk_cache=' + str(disk_cache.resolve()), '--jobs=' + str(jobs)]
+        if library_path:
+            options.append('--action_env=LD_LIBRARY_PATH=' + str(library_path.resolve()))
+        freeze(checkout, directory, source, profile,
+               bazel=[str(Path(bazel).resolve()), *build.STARTUP_FLAGS], options=options)
+    return verify(directory, source, profile)
 
 
 def api(repository, endpoint):
@@ -151,7 +175,7 @@ def freeze(repo, directory, source, profile, *, bazel=None, options=()):
 
 
 def prepare(repo, parent, root, platform, repository):
-    head, base = ci.revision(repo), ci.revision(parent)
+    head, base = build.revision(repo), build.revision(parent)
     records.require(build.git(repo, 'rev-parse', 'HEAD^1') == base['sha'], 'expected the first parent')
     profiles = {}
     for checkout, selected, role in ((repo, head, 'head'), (parent, base, 'base')):

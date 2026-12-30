@@ -165,9 +165,10 @@ observations; their recorded identities remain available for comparison eligibil
 
 For each revision with a native release pair, the collector runs that checkout's
 `tools/build_release.sh`. It smoke-tests both stripped executables and measures the
-staged `xff`. The [extended collector](benchmark-extended-history-campaign.md) takes
-`xff_full` from the same build procedure. The plan selects the profile per revision,
-so one batch can span the introduction of releases.
+staged `xff`. The [extended collector](benchmark-extended-history-campaign.md) and
+manual parent comparisons with `benchmark_extended_ci.py build` take `xff_full`
+from the same build procedure. The plan selects the profile per revision, so
+one batch can span the introduction of releases.
 
 - Linux x86-64 uses the optimized glibc build from #1185 onward (`-O3`, x86-64-v3).
   It trains the pair when the revision calls for PGO, starting with #1228.

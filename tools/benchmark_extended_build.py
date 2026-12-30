@@ -8,11 +8,13 @@ from datetime import datetime, timezone
 import hashlib
 import json
 from pathlib import Path
-import platform
+import re
 import shutil
 import subprocess
 import sys
 import time
+
+STARTUP_FLAGS = ('--nosystem_rc', '--nohome_rc')
 
 
 def digest(path):
@@ -27,6 +29,14 @@ def write(path, value):
 
 def git(checkout, *args):
     return subprocess.check_output(['git', '-C', str(checkout), *args], text=True).strip()
+
+
+def revision(repo):
+    sha = git(repo, 'rev-parse', 'HEAD')
+    subject = git(repo, 'show', '-s', '--format=%s', sha)
+    numbers = re.findall(r'\(#([0-9]+)\)', subject)
+    return {'sha': sha, 'date': git(repo, 'show', '-s', '--format=%cI', sha),
+            'subject': subject, 'pr': int(numbers[-1]) if numbers else 0}
 
 
 def clean_source(checkout, sha):
@@ -62,7 +72,7 @@ def freeze_build(checkout, directory, sha, disk_cache, jobs=6, build_library_pat
         return saved
     started = time.monotonic()
     source = clean_source(checkout, sha)
-    bazel = ['bazel', '--nosystem_rc', '--nohome_rc']
+    bazel = ['bazel', *STARTUP_FLAGS]
     options = ['--config=clang_release', '--config=xff_full',
                '--disk_cache=' + str(disk_cache.resolve()), '--jobs=' + str(jobs)]
     if allocator is not None:
@@ -120,12 +130,11 @@ def main():
     args = parser.parse_args()
     root, checkout = args.root.resolve(), args.root.resolve() / 'checkout'
     revisions = json.loads(args.revisions.read_text())
-    profiles = pair.local_profiles('macos' if sys.platform == 'darwin' else sys.platform,
-                                   platform.machine(), revisions)
+    profiles = pair.native_profiles(revisions)
     policy = {'revisions': revisions, 'target': '//xff/cli:xff_full',
               'profiles': profiles, 'driver_sha256': digest(Path(__file__)),
               'pair_driver_sha256': digest(Path(pair.__file__)),
-              'startup_flags': ['--nosystem_rc', '--nohome_rc'], 'jobs': args.jobs,
+              'startup_flags': list(STARTUP_FLAGS), 'jobs': args.jobs,
               'disk_cache': str(args.disk_cache.resolve())}
     if args.build_library_path:
         library_path = args.build_library_path.resolve(strict=True)
@@ -162,19 +171,8 @@ def main():
         write(status_path, status)
         try:
             subprocess.run(['git', '-C', str(checkout), 'checkout', '--detach', sha], check=True)
-            if profile:
-                source = clean_source(checkout, sha)
-                options = ['--disk_cache=' + policy['disk_cache'], '--jobs=' + str(args.jobs)]
-                if args.build_library_path:
-                    options.append('--action_env=LD_LIBRARY_PATH=' + policy['build_library_path'])
-                bazel = shutil.which('bazel')
-                if not bazel:
-                    raise ValueError('Bazel is required to build historical revisions')
-                pair.freeze(checkout, directory, source, profile,
-                            bazel=[str(Path(bazel).resolve()), *policy['startup_flags']], options=options)
-                saved = pair.verify(directory, source, profile)
-            else:
-                saved = freeze_build(checkout, directory, sha, args.disk_cache, args.jobs, args.build_library_path)
+            saved = pair.freeze_local_full(checkout, directory, sha, profile, args.disk_cache,
+                                           args.jobs, args.build_library_path)
             binary_hash = saved['sha256']
             elapsed = time.monotonic() - started
             status[sha] = {'status': 'built', 'sha256': binary_hash, 'seconds': elapsed}
