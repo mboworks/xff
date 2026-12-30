@@ -244,9 +244,12 @@ class ReleasePairTest(unittest.TestCase):
                   mock.patch.object(pair, 'verify', return_value=dict(target='linux-x86_64-v2-portable',
                                                                     sha256='full', lean_sha256='lean'))):
                 root = self.root / str(rebuild)
-                pair.prepare(repo, parent, root, 'linux_portable', self.repo)
+                bazel = ['/opt/bazel', '--nosystem_rc', '--nohome_rc'] if rebuild else None
+                pair.prepare(repo, parent, root, 'linux_portable', self.repo, bazel=bazel)
                 retained.assert_called_once_with(self.repo, self.sha, 'linux_portable')
                 self.assertEqual([call.args[0] for call in freeze.call_args_list], [repo, parent] if rebuild else [repo])
+                for call in freeze.call_args_list:
+                    self.assertEqual(call.kwargs['bazel'], bazel)
                 self.assertEqual((root / 'head-profile').read_text().strip(), 'linux-x86_64-v2-portable')
 
 

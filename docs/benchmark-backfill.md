@@ -362,6 +362,13 @@ task/participant set and full sampling grid in `campaign.json`. It creates one j
 and historical revision, with at most eight jobs running concurrently. A revision is never split
 across hosts. This avoids putting the entire history into a single six-hour hosted job.
 
+The core and extended backfills ignore system and home Bazel RC files for
+historical builds. Each checkout uses its own workspace RC and output base.
+This keeps the runner's default shared output base from carrying discovered
+LLVM headers across revisions. The release scripts still use the disk and
+repository caches. Extended jobs stop each workspace's Bazel server before
+timing the historical head and its first parent.
+
 Each job installs reference tools once, builds its revision with that revision's release settings,
 then measures the complete matrix on the same machine: one/three workers on macOS, one/three pinned logical CPUs
 on Linux. Linux fixtures use verified tmpfs, matching the ordinary hosted measurement policy. Using three

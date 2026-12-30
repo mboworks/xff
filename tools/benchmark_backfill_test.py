@@ -491,9 +491,13 @@ class BenchmarkBackfillTest(unittest.TestCase):
             root = Path(directory)
             revision = {'sha': 'a' * 40}
             source = dict(clean=True, revision=revision['sha'], tree='d' * 40)
-            contract = dict(platform='linux_arm64', build=dict(profile='arm64'))
-            def stage(checkout, folder, identity, profile):
+            contract = dict(platform='linux_arm64', purpose='ci-replacement',
+                            build=dict(profile='arm64', bazel='/bazel', startup_flags=['--nosystem_rc', '--nohome_rc']))
+            def stage(checkout, folder, identity, profile, *, bazel, options, script):
                 self.assertEqual((identity, profile), (source, 'arm64'))
+                self.assertEqual(bazel, ['/bazel', '--nosystem_rc', '--nohome_rc'])
+                self.assertEqual(options, ())
+                self.assertIsNone(script)
                 (folder / 'xff').write_bytes(b'lean')
                 (folder / 'xff_full').write_bytes(b'full release pair sibling')
             def verify(folder, identity, profile):
@@ -512,6 +516,12 @@ class BenchmarkBackfillTest(unittest.TestCase):
             self.assertNotIn('unstripped_sha256', saved)
 
     def test_local_pair_runs_the_checked_out_builder_with_isolated_bazel_and_measures_staged_bytes(self):
+        self.check_isolated_release_build('local-addition')
+
+    def test_ci_pair_applies_the_frozen_startup_flags_to_build_and_queries(self):
+        self.check_isolated_release_build('ci-replacement')
+
+    def check_isolated_release_build(self, purpose):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             checkout = root / 'checkout'
@@ -539,7 +549,7 @@ echo '{"actions":[{"mnemonic":"CppLink","arguments":["-flto=thin","-o","raw"]}]}
 """)
             script.chmod(0o755)
             startup = ['--nosystem_rc', '--nohome_rc']
-            contract = dict(platform='linux', purpose='local-addition', environment=dict(machine='x86_64'),
+            contract = dict(platform='linux', purpose=purpose, environment=dict(machine='x86_64'),
                             build=dict(bazel=str(bazel), startup_flags=startup, library_path='/libs here',
                                        config='linux_optimized', profile='optimized'))
             cache = root / 'disk cache'
@@ -550,13 +560,14 @@ echo '{"actions":[{"mnemonic":"CppLink","arguments":["-flto=thin","-o","raw"]}]}
             self.assertEqual(binary.read_bytes(), b'lean')
             self.assertEqual(saved['target'], 'linux-x86_64-v3-optimized')
             self.assertEqual((binary.parent / 'release/xff_full').read_bytes(), b'full')
-            options = ['--disk_cache=' + str(cache.resolve()), '--action_env=LD_LIBRARY_PATH=/libs here']
+            options = (['--disk_cache=' + str(cache.resolve()), '--action_env=LD_LIBRARY_PATH=/libs here']
+                       if purpose == 'local-addition' else [])
             calls = (checkout / 'calls').read_text().splitlines()
-            for index, verb in enumerate(('build', 'cquery', 'aquery')):
-                self.assertEqual(calls[index * 6:index * 6 + 3], [*startup, verb])
-                self.assertEqual(calls[index * 6 + 4:index * 6 + 6], options)
+            self.assertEqual(calls, [*startup, 'build', '//xff/cli:xff', *options,
+                                     *startup, 'cquery', '//xff/cli:xff', *options,
+                                     *startup, 'aquery', '//xff/cli:xff_full', *options])
             self.assertEqual(saved['command'][:4], [str(bazel), *startup, 'build'])
-            self.assertEqual(saved['command'][-2:], options)
+            self.assertEqual(saved['command'][saved['command'].index('//xff/cli:xff_full') + 1:], options)
             self.assertEqual(backfill.build(root, root, revision, contract, cache), (binary, saved))
             saved.pop('profile')
             (binary.parent / 'build.json').write_text(json.dumps(saved))

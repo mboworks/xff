@@ -115,9 +115,10 @@ class BenchmarkExtendedBuildTest(unittest.TestCase):
                 build.write(directory / 'build.json', result)
                 return result
 
-            def stage(checkout, directory, source, profile, *, bazel, options):
+            def stage(checkout, directory, source, profile, *, bazel, options, script):
                 self.assertEqual(source['revision'], revisions[1]['sha'])
                 self.assertEqual(profile, 'optimized')
+                self.assertEqual(script, checkout.resolve() / 'tools/build_release.sh')
                 self.assertEqual(bazel[1:], ['--nosystem_rc', '--nohome_rc'])
                 self.assertIn('--jobs=3', options)
                 save(directory, source, profile=profile)

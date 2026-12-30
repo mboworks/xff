@@ -27,7 +27,7 @@ def freeze(repo, root, plan, job_id, disk_cache, jobs=3):
     root.mkdir(parents=True, exist_ok=False)
     # Freeze this configuration before either production build changes Bazel's links.
     options = ['--config=clang_opt', '--disk_cache=' + str(disk_cache), '--jobs=' + str(jobs)]
-    bazel = ['bazel', '--nosystem_rc', '--nohome_rc']
+    bazel = pair.isolated_bazel()
     subprocess.run([*bazel, 'build', '//tools:process_resources_native', *options], cwd=repo, check=True)
     executable = subprocess.check_output([*bazel, 'cquery', 'config(//tools:process_resources_native, target)',
                                          *options, '--output=starlark',
@@ -44,9 +44,9 @@ def freeze(repo, root, plan, job_id, disk_cache, jobs=3):
             if not staged:
                 ci.build_endpoint(checkout, root, role, disk_cache, jobs)
         if staged:
-            # Use the continuous release builder for both endpoints. Backfills
-            # build from the frozen checkouts without requesting remote artifacts.
-            pair.prepare(*checkouts, root, job['platform'], repository=None)
+            # The helper, head and parent can each have a different LLVM runtime.
+            # Use workspace-specific output bases for every build and shutdown.
+            pair.prepare(*checkouts, root, job['platform'], repository=None, bazel=bazel)
         (root / 'campaign.json').write_text(json.dumps(plan, indent=2) + '\n')
     finally:
         # No compiler server competes with the timed collection. Leave checkouts

@@ -330,17 +330,18 @@ def build(repo, output, revision, contract, disk_cache):
         options.append('--disk_cache=' + str(disk_cache.resolve()))
     if contract['build'].get('library_path'):
         options.append('--action_env=LD_LIBRARY_PATH=' + contract['build']['library_path'])
+    bazel = [contract['build']['bazel'], *contract['build'].get('startup_flags', [])]
     if profile:
         # Use exactly the stripped lean executable staged by continuous CI.
         # Its sibling's full binary and LTO proof remain independently verified.
         release = folder / 'release'
         release.mkdir(exist_ok=True)
         try:
-            if contract.get('purpose') == 'local-addition':
-                bazel = [contract['build']['bazel'], *contract['build']['startup_flags']]
-                pair.freeze(checkout, release, source, profile, bazel=bazel, options=options)
-            else:
-                pair.freeze(checkout, release, source, profile)
+            # Both collectors must honor the frozen startup flags. CI's release
+            # builder supplies its own cache options and handles legacy profiles.
+            local = contract.get('purpose') == 'local-addition'
+            pair.freeze(checkout, release, source, profile, bazel=bazel, options=options if local else (),
+                        script=checkout.resolve() / 'tools/build_release.sh' if local else None)
         finally:
             if (release / 'build.log').exists():
                 (release / 'build.log').replace(folder / 'build.log')
@@ -355,7 +356,6 @@ def build(repo, output, revision, contract, disk_cache):
         verify_binary(binary, saved, revision['sha'])
         write_json(identity, saved)
         return binary, saved
-    bazel = [contract['build']['bazel'], *contract['build'].get('startup_flags', [])]
     options.insert(0, '--config=clang_release')
     command = [*bazel, 'build', *options, '//xff/cli:xff']
     with (folder / 'build.log').open('w') as log:
