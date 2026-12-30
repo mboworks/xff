@@ -208,10 +208,14 @@ jobs:
       - name: Build baseline read helper (optimized, no LTO)
         working-directory: ${{ runner.temp }}/benchmark-base
         run: |
-          # Parent revisions may predate clang_opt; disable their global ThinLTO feature explicitly.
-          cache=(--disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
-          bazel build //xff/engine:read_benchmark --config=clang --config=release --features=-thin_lto "${cache[@]}"
-          read_helper="$(bazel cquery 'config(//xff/engine:read_benchmark, target)' --config=clang --config=release --features=-thin_lto "${cache[@]}" \
+          # setup-bazel gives both worktrees one output base. Keep HEAD's discovered
+          # headers out of the parent's action cache when the LLVM distribution changes.
+          parent_bazel=(bazel --output_base="${RUNNER_TEMP}/benchmark-base-output")
+          # Parent revisions may predate clang_opt. Disable their global ThinLTO explicitly.
+          flags=(--config=clang --config=release --features=-thin_lto
+            --disk_cache="${HOME}/.cache/bazel-disk" --repository_cache="${HOME}/.cache/bazel-repo")
+          "${parent_bazel[@]}" build //xff/engine:read_benchmark "${flags[@]}"
+          read_helper="$("${parent_bazel[@]}" cquery 'config(//xff/engine:read_benchmark, target)' "${flags[@]}" \
             --output=starlark --starlark:expr='target.files_to_run.executable.path')"
           cp "${read_helper}" "${RUNNER_TEMP}/benchmark-base-reads"
       - name: Preserve build identities
