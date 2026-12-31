@@ -68,7 +68,8 @@ def _candidates(records, merged=None):
             continue
         series = (benchmark_records.platform_key(record), report['contract'].get('machine'),
                   record['series'] if local else 'CI')
-        rank = ((record['completed_at'], identity) if local else benchmark_records.preference(record))
+        rank = (benchmark_records.local_preference(record['completed_at'], identity) if local
+                else benchmark_records.preference(record))
         contract = None
         for task in report['tasks']:
             if 'xff' not in task['participants']:

@@ -140,6 +140,7 @@ class Builder:
         self.source_revisions = []
         self.doc_count = 0
         self.raw_index = defaultdict(list)
+        self.local_ranks = {}
         self.owners = {}
         self.legacy = dict(self.previous.get("legacy_paths", {}))
         self.orders = dict(self.previous.get("task_orders", {}))
@@ -423,7 +424,16 @@ class Builder:
                 )
                 if k in item
             }
-            self.navigation[entry["platform"], entry.get("source", "merged"), entry["commit"]] = nav
+            version = (entry["platform"], entry.get("source", "merged"), entry["commit"])
+            # Archive every batch, but select the same measurement as normalization
+            # and task ordering. Catalog traversal follows batch hashes, not time.
+            if entry.get("local"):
+                rank = records.local_preference(entry["measured"], entry["report"])
+                if version not in self.local_ranks or rank > self.local_ranks[version]:
+                    self.local_ranks[version] = rank
+                    self.navigation[version] = nav
+            else:
+                self.navigation[version] = nav
             self.legacy[entry["report"]] = key
             if not entry.get("local") and entry.get("source", "merged") == "merged":
                 for link in entry.get("links", []):
@@ -591,6 +601,10 @@ class Builder:
                     db.execute('DELETE FROM metadata WHERE key IN (?,?)',
                                ('model-inputs:' + report_id, 'view-inputs:' + report_id))
                     self.changed.add(series)
+            # A previously hidden measurement can now win. Remove its old
+            # redirect before publishing the reverse link to the active report.
+            if db.execute("DELETE FROM aliases WHERE id IN (SELECT report_hash FROM report)").rowcount:
+                self.changed.add(series)
             db.commit()
             old = series_meta.get(series)
             if old and series not in self.changed and old["file"].endswith(".sqlite.zst"):
@@ -656,7 +670,8 @@ class Builder:
         for series in series_meta.values():
             for generation in [series, *series.get("generations", [])]:
                 storage.retain_transport(self.output, generation)
-        aliases = dict(self.previous.get("aliases", {}))
+        active_ids = {item["record_id"] for item in self.navigation.values()}
+        aliases = {key: value for key, value in self.previous.get("aliases", {}).items() if key not in active_ids}
         for series in series_meta:
             with closing(sqlite3.connect(self.state / (series + ".sqlite"))) as db:
                 aliases.update(db.execute("SELECT id,target FROM aliases").fetchall())

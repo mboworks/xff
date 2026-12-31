@@ -193,7 +193,7 @@ def history_task_orders(records):
         if not commit:
             continue
         key = series_order_key(record)
-        rank = ((record['completed_at'], identity) if benchmark_records.is_local(record)
+        rank = (benchmark_records.local_preference(record['completed_at'], identity) if benchmark_records.is_local(record)
                 else benchmark_records.preference(record))
         selected = groups.setdefault(key, {})
         if commit not in selected or rank > selected[commit][0]:
@@ -515,7 +515,8 @@ def publish_history(root, catalog):
         if benchmark_records.exists(record_path):
             item['binary'] = binary_evidence(record_path, benchmark_records.read(record_path))
         key = (item.get('source', 'merged'), item['platform'], item['commit'])
-        rank = (item.get('backfill', False), item.get('measured', ''), item.get('run', 0), item.get('attempt', 0))
+        rank = (benchmark_records.local_preference(item['measured'], item['report']) if item.get('local') else
+                (item.get('backfill', False), item.get('measured', ''), item.get('run', 0), item.get('attempt', 0)))
         if key not in selected or rank > selected[key][0]:
             selected[key] = (rank, item)
     entries = sorted((item for _, item in selected.values()),

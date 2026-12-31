@@ -81,6 +81,12 @@ The retained branch keeps the current archive and one verified rollback generati
 series. Current archives include historical evidence even when a newer report supersedes an
 old selection. Git history remains intact. A deployment reads only the current generation.
 
+When two local batches cover the same revision, dataset and source, the latest completed
+measurement supplies the chart, normalization and task order. Completion times include their
+UTC offsets. The report path breaks exact ties. Both original reports remain recoverable,
+and links to a superseded report open the selected measurement. Different layout versions
+remain separate datasets.
+
 Large retained databases use immutable 48 MiB transport parts, below the
 [100 MiB Git file limit](https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github).
 The publisher streams newly changed archives through zstd level 17 with two compression

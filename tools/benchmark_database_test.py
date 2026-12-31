@@ -593,6 +593,45 @@ class BenchmarkDatabaseTest(unittest.TestCase):
             [s["sha256"] for s in second["series"]],
         )
 
+    def test_local_remeasurement_wins_even_when_its_batch_sorts_first(self):
+        root = self.fixture.root / "repeated-local"
+        root.mkdir()
+        wrapper = records.view_report(self.fixture.record(), "traditional")
+        catalog, originals = [], []
+        # The earlier measurement sorts last by both path and wall clock.
+        for batch, measured in (("a", "2026-10-01T12:00:00Z"), ("f", "2026-10-01T13:00:00+02:00")):
+            folder = root / "local" / wrapper["series"] / (batch * 64) / wrapper["head"]
+            folder.mkdir(parents=True)
+            path = folder.relative_to(root).as_posix() + "/"
+            raw = json.dumps(dict(wrapper, completed_at=measured)).encode()
+            (folder / "report.json").write_bytes(raw)
+            originals.append(raw)
+            catalog.append(dict(platform="Local / host", source="merged", local=True, commit=wrapper["head"],
+                                date=wrapper["revision"]["date"], measured=measured, label="Local",
+                                report=path, figures=path + "landscape.json"))
+        (root / "catalog.json").write_text(json.dumps(catalog))
+        # Restore an archive whose publisher pointed the newer URL at the older report.
+        with mock.patch.object(database.records, "local_preference", side_effect=lambda stamp, path: path):
+            stale = database.publish(root, self.renderer)
+        older = stale["catalog"][0]["record_id"]
+        newer, = stale["aliases"]
+        self.assertEqual(stale["aliases"], {newer: older})
+        for entries in (catalog, list(reversed(catalog))):
+            storage.expand(root)
+            (root / "catalog.json").write_text(json.dumps(entries))
+            latest = database.publish(root, self.renderer)
+            self.assertEqual([row["record_id"] for row in latest["catalog"]], [newer])
+            self.assertEqual(latest["aliases"], {older: newer})
+            destination = self.fixture.root / "local.sqlite"
+            storage.unpack(root, latest["series"][0], destination)
+            with closing(sqlite3.connect(destination)) as db:
+                self.assertEqual(db.execute("SELECT id,target FROM aliases").fetchall(), [(older, newer)])
+                self.assertEqual(db.execute("SELECT document FROM report_document WHERE position=0").fetchall(),
+                                 [(database.digest(originals[0]),)])
+                reader = evidence.Reader(db, storage.decompress)
+                for raw in originals:
+                    self.assertEqual(reader.read(database.digest(raw)), raw)
+
     def test_later_extended_results_preserve_core_measurements_and_old_report_link(self):
         root = self.fixture.root / "partial-ci"
         root.mkdir()
