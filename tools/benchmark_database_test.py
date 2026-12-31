@@ -348,6 +348,64 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'transport checksum'):
             storage.unpack(self.root, invalid, self.fixture.root / 'should-not-open.sqlite')
 
+    def test_large_retained_series_survives_update_rollback_and_viewer_projection(self):
+        # Scale the in-memory limit down to just below the actual fixture size.
+        initial = database.publish(self.root, self.renderer)['series'][0]
+        limit = initial['expanded_bytes'] - 1
+        self.assertLess(initial['compressed_bytes'], limit)
+        with mock.patch.object(storage, 'MAX_DATABASE', limit):
+            storage.expand(self.root)
+            self.original.with_name('extra-proof.json').write_text('{"additional":"evidence"}')
+            current = database.publish(self.root, self.renderer)['series'][0]
+            self.assertGreater(current['expanded_bytes'], limit)
+            self.assertEqual(current['generations'][0]['sha256'], initial['sha256'])
+            rollback = self.fixture.root / 'previous.sqlite'
+            storage.unpack(self.root, current['generations'][0], rollback)
+            self.assertEqual(storage.checksum(rollback), initial['sha256'])
+            self.assertLess(self.stage(self.root)['series'][0]['expanded_bytes'], limit)
+
+    def test_only_retained_evidence_gets_the_larger_expanded_limit(self):
+        source = self.fixture.root / 'large.sqlite'
+        source.write_bytes(b'x' * 4096)
+        packed = self.root / 'test.zst'
+        target = self.fixture.root / 'working-copy.sqlite'
+        target.write_bytes(b'preserve this')
+        with (mock.patch.object(storage, 'MAX_DATABASE', 1024),
+              mock.patch.object(storage, 'MAX_RETAINED_DATABASE', 4096)):
+            with self.assertRaisesRegex(ValueError, 'expanded size'):
+                storage.pack(source, packed)
+            with self.assertRaisesRegex(ValueError, 'expanded size'):
+                storage.write_viewer(self.root, source, {})
+            storage.pack(source, packed, archive=True)
+            with self.assertRaisesRegex(ValueError, 'expanded size'):
+                storage.decompress(packed.read_bytes(), limit=storage.MAX_DATABASE)
+            series = dict(id='f' * 20, file=packed.name, sha256=storage.checksum(source),
+                          compressed_bytes=packed.stat().st_size, expanded_bytes=4096)
+            manifest = dict(schema=storage.ARCHIVE_SCHEMA, format='sqlite-zstd', series=[series])
+            path = self.root / storage.MANIFEST
+            path.write_text(json.dumps(manifest))
+            self.assertEqual(storage.read_manifest(self.root), manifest)
+            for invalid in (dict(manifest, offline_import={}), dict(manifest, schema=1),
+                            dict(manifest, schema=viewer.SCHEMA),
+                            dict(manifest, series=[dict(series, compressed_bytes=1025)]),
+                            dict(manifest, series=[dict(series, expanded_bytes=4097)])):
+                path.write_text(json.dumps(invalid))
+                with self.assertRaisesRegex(ValueError, 'invalid'):
+                    storage.read_manifest(self.root, allow_viewer=True)
+            source.write_bytes(b'x' * 4097)
+            with self.assertRaisesRegex(ValueError, 'expanded size'):
+                storage.pack(source, packed, archive=True)
+            with self.assertRaisesRegex(ValueError, 'expanded size'):
+                storage.unpack(self.root, dict(series, expanded_bytes=4097), target)
+            self.assertEqual(target.read_bytes(), b'preserve this')
+
+    def test_archive_packing_still_limits_compressed_bytes(self):
+        source = self.fixture.root / 'incompressible.sqlite'
+        source.write_bytes(bytes(range(256)))
+        with mock.patch.object(storage, 'MAX_DATABASE', 64):
+            with self.assertRaisesRegex(ValueError, 'compressed size'):
+                storage.pack(source, self.root / 'test.zst', archive=True)
+
     def test_corrupt_stream_cannot_replace_an_existing_working_copy(self):
         original = b'measurement' * 200
         packed = storage.compress(original)

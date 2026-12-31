@@ -86,8 +86,10 @@ Large retained databases use immutable 48 MiB transport parts, below the
 The publisher streams newly changed archives through zstd level 17 with two compression
 threads. Public databases and offline imports use level 9 to keep staging quick. The reader
 checks the compressed files and expected expanded size before decompressing to a temporary
-file. It verifies the expanded hash before replacing a working copy. The limit remains 2 GiB
-per expanded series. The browser fetches one compact `.sqlite.zst` file per selected series.
+file. It verifies the expanded hash before replacing a working copy. A retained series can
+expand to 8 GiB on disk to accommodate the original samples for both sides of each comparison.
+Compressed transfers, offline packages, legacy databases, in-memory reads and viewer databases
+keep the 2 GiB limit. The browser fetches one compact `.sqlite.zst` file per selected series.
 
 ## Publishing and reading
 
@@ -275,8 +277,8 @@ The sizes below are compressed bytes for the current generation on disposable co
 | Total                          | 910,691,126 | 683,814,832 |    23,335,506 |
 
 The compressed archives shrank by 24.9%. The expanded SQLite files grew from
-2,492,293,120 to 3,254,583,296 bytes. The largest series occupied 1,263,239,168 bytes
-of the 2 GiB limit. Publisher scratch space also includes the restored inputs, verified
+2,492,293,120 to 3,254,583,296 bytes. The largest series at that point occupied 1,263,239,168
+bytes. Publisher scratch space also includes the restored inputs, verified
 backup, working databases and staged transports. These files stay off Pages.
 
 A separate pass parsed each source and matched the coordinate, participant, role,
