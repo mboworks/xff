@@ -83,6 +83,11 @@ def preference(record):
     return (is_backfill(record), source['created_at'], int(source['id']), int(source['run_attempt']))
 
 
+def local_preference(completed_at, identity):
+    """Compare actual measurement times. Use the report path only to break ties."""
+    return datetime.fromisoformat(completed_at), identity
+
+
 def replacements(root):
     benchmark_database_storage.expand(root, ('backfills/',))
     selected = {}

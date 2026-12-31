@@ -19,6 +19,9 @@ import benchmark_viewer as viewer
 MANIFEST = "database-manifest.json"
 ARCHIVE_SCHEMA = evidence.SCHEMA
 MAX_DATABASE = 2 * 1024 * 1024 * 1024
+# Only retained evidence is streamed to disk at this size. The browser,
+# offline uploads, compressed transfers and in-memory reads stay smaller.
+MAX_RETAINED_DATABASE = 8 * 1024 * 1024 * 1024
 PART_BYTES = 48 * 1024 * 1024
 VIEWER_ASSETS = frozenset((
     "three-landscape.js", "database-app.js", "database-worker.js", "database.css",
@@ -70,13 +73,15 @@ def read_manifest(root, *, allow_viewer=False):
     schemas = (1, evidence.SCHEMA, viewer.SCHEMA) if allow_viewer else (1, evidence.SCHEMA)
     if value.get("schema") not in schemas or value.get("format") != "sqlite-zstd":
         raise ValueError("unsupported benchmark database manifest")
+    retained = value["schema"] == ARCHIVE_SCHEMA and "offline_import" not in value
+    expanded_limit = MAX_RETAINED_DATABASE if retained else MAX_DATABASE
     seen = set()
     for series in value["series"]:
         relative(series["file"])
         if (
             not re.fullmatch("[0-9a-f]{20}", series["id"])
             or series["id"] in seen
-            or not 0 < series["expanded_bytes"] <= MAX_DATABASE
+            or not 0 < series["expanded_bytes"] <= expanded_limit
         ):
             raise ValueError("invalid or duplicate benchmark database series")
         if (
@@ -106,19 +111,26 @@ def pack(source, destination, *, archive=False):
     """Stream a series without holding the whole SQLite file in memory."""
     import zstandard
 
-    if source.stat().st_size > MAX_DATABASE:
-        raise ValueError('benchmark database expanded size exceeds its bound')
+    size = source.stat().st_size
+    limit = MAX_RETAINED_DATABASE if archive else MAX_DATABASE
+    if size > limit:
+        raise ValueError(f'benchmark database expanded size exceeds its bound: {size} > {limit} bytes')
     with source.open('rb') as data, destination.open('wb') as packed:
         # Favor size on the permanent branch. Local uploads and the disposable
         # viewer use level 9 to keep preview and transfer preparation short.
         compressor = zstandard.ZstdCompressor(level=17 if archive else 9, threads=2 if archive else 0,
                                                write_checksum=True)
-        compressor.copy_stream(data, packed, size=source.stat().st_size)
+        compressor.copy_stream(data, packed, size=size)
+        if packed.tell() > MAX_DATABASE:
+            raise ValueError('benchmark database compressed size exceeds its bound')
 
 
 def unpack(root, series, destination):
+    """Stream a validated descriptor to disk. Manifests impose the tighter viewer and upload limits."""
     import zstandard
 
+    if not 0 < series['compressed_bytes'] <= MAX_DATABASE:
+        raise ValueError('benchmark database compressed size exceeds its bound')
     # Verify the transfer before opening or replacing any working copy. Feed
     # the validated parts into one zstd frame without joining them in memory.
     parts = series.get('chunks')
@@ -145,7 +157,7 @@ def unpack(root, series, destination):
     if size != series['compressed_bytes']:
         raise ValueError('benchmark transport size differs from manifest')
     expected = series['expanded_bytes']
-    if not 0 < expected <= MAX_DATABASE or zstandard.frame_content_size(header) != expected:
+    if not 0 < expected <= MAX_RETAINED_DATABASE or zstandard.frame_content_size(header) != expected:
         raise ValueError('benchmark database expanded size exceeds its bound')
     with tempfile.TemporaryDirectory(dir=destination.parent) as temporary:
         copy = Path(temporary) / 'data'
@@ -153,7 +165,9 @@ def unpack(root, series, destination):
             frame = zstandard.ZstdDecompressor().decompressobj()
             for part in parts:
                 with root.joinpath(*relative(part['file']).parts).open('rb') as stream:
-                    while data := stream.read(64 * 1024):
+                    # decompressobj returns the entire decoded slice. With
+                    # zero-filled pages, even 128 input bytes can yield 4 MiB.
+                    while data := stream.read(128):
                         if frame.eof:
                             raise ValueError('unexpected data after benchmark database')
                         output.write(frame.decompress(data))
@@ -330,10 +344,14 @@ def project_series(root, series, catalog):
 
 
 def write_viewer(root, public, series, *, folder='data'):
+    if public.stat().st_size > MAX_DATABASE:
+        raise ValueError('benchmark database expanded size exceeds its bound')
     raw = public.read_bytes()
     sha = digest(raw)
     filename = f"{folder}/{series['id']}-{sha[:16]}.sqlite.zst"
     packed = compress(raw)
+    if len(packed) > MAX_DATABASE:
+        raise ValueError('benchmark database compressed size exceeds its bound')
     (root / filename).write_bytes(packed)
     return dict(id=series['id'], label=series['label'], reports=series['reports'], file=filename,
                 expanded_bytes=len(raw), compressed_bytes=len(packed), sha256=sha, compressed_sha256=digest(packed))

@@ -621,7 +621,10 @@ class BenchmarkLandscapeTest(unittest.TestCase):
             root = Path(temporary)
             (root / 'index.html').write_text('<h1>History</h1>')
             originals = {}
-            for batch, measured in [('earlier', '2026-10-01T00:00:00Z'),
+            # The last path has a later clock reading but finished an hour earlier.
+            # Two batches tie in UTC, so the report path resolves the tie.
+            for batch, measured in [('stale', '2026-10-02T01:00:00+02:00'),
+                                    ('equal', '2026-10-02T02:00:00+02:00'),
                                     ('later', '2026-10-02T00:00:00Z')]:
                 folder = root / 'local' / 'zen5' / batch / ('a' * 40)
                 folder.mkdir(parents=True)
@@ -634,7 +637,7 @@ class BenchmarkLandscapeTest(unittest.TestCase):
                 path.write_text(json.dumps(data))
                 originals[path] = path.read_bytes()
                 (folder / 'index.html').write_text('<h1>Report</h1>')
-            self.assertEqual(landscape.publish(root, '/* renderer */'), 2)
+            self.assertEqual(landscape.publish(root, '/* renderer */'), 3)
             prefix = 'window.XffBenchmarkHistory(document.getElementById("benchmark-explorer"),'
             page = (root / 'index.html').read_text()
             browser_catalog = json.loads(page.split(prefix)[1].split(');</script>')[0])
