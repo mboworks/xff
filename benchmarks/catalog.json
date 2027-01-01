@@ -26797,6 +26797,38 @@
   },
   {
     "platform": "Local / macos-m5-pro / arm64 / broad/v1 + deep/v1",
+    "commit": "36cd43deb6b068838950e69896d34084f265fb9a",
+    "label": "Local / 36cd43deb6",
+    "cpu_capped": false,
+    "platform_name": "macos-m5-pro / arm64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1237",
+        "href": "https://github.com/mboworks/xff/pull/1237"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "0e9d1821a6536cb019a789780c0462d81bd290e1b379edb558b8493b27ad15be",
+      "reason": "SHA-256 checked against binaries/36cd43deb6b068838950e69896d34084f265fb9a/xff at 2027-01-01T11:56:48.659002+00:00.",
+      "retention_reference": "binaries/36cd43deb6b068838950e69896d34084f265fb9a/xff",
+      "verified_at": "2027-01-01T11:56:48.659002+00:00"
+    },
+    "date": "2026-12-31T11:50:54Z",
+    "measurement_date": "2027-01-01T11:56:48.605323+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T11:56:48.605323+00:00",
+    "local": true,
+    "report": "local/macos-m5-pro/4e9de3e8aba5391db117ca66470957e1c4d536bab927f0f6d738a5c283216e13/36cd43deb6b068838950e69896d34084f265fb9a/",
+    "figures": "local/macos-m5-pro/4e9de3e8aba5391db117ca66470957e1c4d536bab927f0f6d738a5c283216e13/36cd43deb6b068838950e69896d34084f265fb9a/landscape.json",
+    "identity": "xff benchmarks - macOS-27.3-arm64-arm-64bit-Mach-O / macos-arm64",
+    "platform_details": "macOS 27.3 / arm64"
+  },
+  {
+    "platform": "Local / macos-m5-pro / arm64 / broad/v1 + deep/v1",
     "commit": "8bc4074945c6b4924d521d31ba3ea21724a3d86b",
     "label": "Local / 8bc4074945",
     "cpu_capped": false,
