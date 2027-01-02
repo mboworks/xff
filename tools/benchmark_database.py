@@ -169,9 +169,18 @@ class Builder:
             db = sqlite3.connect(path)
             self.connections[series] = db
             db.execute('PRAGMA trusted_schema=OFF')
-            if old and self.previous['schema'] == evidence.SCHEMA:
-                if db.execute('PRAGMA user_version').fetchone() != (evidence.SCHEMA,):
+            if old and self.previous['schema'] in evidence.TYPED_SCHEMAS:
+                if db.execute('PRAGMA user_version').fetchone() != (self.previous['schema'],):
                     raise ValueError('benchmark archive version differs from manifest')
+                if self.previous['schema'] == evidence.PREVIOUS_SCHEMA:
+                    print('Compacting verified observations for ' + label, flush=True)
+                    with db:
+                        db.execute('BEGIN IMMEDIATE')
+                        evidence.upgrade(db)
+                    # Release the old tables' pages before opening the next
+                    # working copy and expanding inputs for the refresh.
+                    db.execute('VACUUM')
+                    self.changed.add(series)
                 self.models[series] = viewer.Series(db, existing=True)
             else:
                 self.models[series] = create_archive(db)
@@ -611,6 +620,7 @@ class Builder:
                 db.close()
                 continue
             self.models[series].finish()
+            evidence.compact(db)
             db.commit()
             document_count, original = db.execute(
                 "SELECT count(*),coalesce(sum(original_bytes),0) FROM documents"

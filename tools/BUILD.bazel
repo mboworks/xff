@@ -2158,9 +2158,17 @@ exports_files([
 ])
 
 py_library(
+    name = "benchmark_evidence_columns_lib",
+    srcs = ["benchmark_evidence_columns.py"],
+    imports = ["."],
+    deps = ["@benchmark_pypi//zstandard"],
+)
+
+py_library(
     name = "benchmark_evidence_lib",
     srcs = ["benchmark_evidence.py"],
     imports = ["."],
+    deps = [":benchmark_evidence_columns_lib"],
 )
 
 py_test(
@@ -2169,7 +2177,9 @@ py_test(
     srcs = ["benchmark_evidence_test.py"],
     deps = [
         ":benchmark_database_storage_lib",
+        ":benchmark_evidence_columns_lib",
         ":benchmark_evidence_lib",
+        "@benchmark_pypi//zstandard",
     ],
 )
 

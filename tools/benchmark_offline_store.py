@@ -21,7 +21,13 @@ def _initialize(db):
     evidence.initialize(db)
     db.execute('CREATE TABLE events(path TEXT,sequence INTEGER,document TEXT, '
                'PRIMARY KEY(path,sequence)) WITHOUT ROWID')
-    db.execute("INSERT INTO metadata VALUES('offline-benchmark-v3','1')")
+    db.execute("INSERT INTO metadata VALUES(?,'1')", (f'offline-benchmark-v{evidence.SCHEMA}',))
+
+
+def _verify_documents(db):
+    reader = evidence.Reader(db, storage.decompress)
+    for sha, in db.execute('SELECT id FROM documents'):
+        reader.read(sha)
 
 
 def _upgrade(db):
@@ -43,9 +49,7 @@ def _upgrade(db):
         sha = storage.digest(data)
         writer.add(data, sha)
         db.execute('INSERT INTO events VALUES(?,?,?)', (path, index, sha))
-    reader = evidence.Reader(db, storage.decompress)
-    for sha, in db.execute('SELECT id FROM documents'):
-        reader.read(sha)
+    _verify_documents(db)
     db.execute('DROP TABLE previous_events')
     db.execute('DROP TABLE previous_documents')
     db.execute("DELETE FROM metadata WHERE key='offline-benchmark-v1'")
@@ -59,6 +63,13 @@ def _document(db, value):
     version, = db.execute('PRAGMA user_version').fetchone()
     if version == 0:
         _upgrade(db)
+    elif version == evidence.PREVIOUS_SCHEMA:
+        if not db.execute("SELECT 1 FROM metadata WHERE key='offline-benchmark-v3'").fetchone():
+            raise ValueError('unknown offline measurement database')
+        evidence.upgrade(db)
+        _verify_documents(db)
+        db.execute("UPDATE metadata SET key=? WHERE key='offline-benchmark-v3'",
+                   (f'offline-benchmark-v{evidence.SCHEMA}',))
     elif version != evidence.SCHEMA:
         raise ValueError('unsupported offline measurement version')
     sha = storage.digest(value)
@@ -233,9 +244,8 @@ def package(root, payloads, series, label):
                 writer.add(value, sha)
                 db.execute('INSERT INTO files VALUES(?,?)', (name, sha))
                 db.execute("INSERT INTO paths VALUES('retained-benchmarks',?,?)", (name, sha))
-            reader = evidence.Reader(db, storage.decompress)
-            for sha in set(indexes.values()):
-                reader.read(sha)
+            evidence.compact(db)
+            _verify_documents(db)
             db.commit()
             db.execute('VACUUM')
         descriptor = dict(id=series, label=label, file='measurements.sqlite.zst',

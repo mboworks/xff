@@ -30,11 +30,11 @@ are included in the viewer databases.
 
 ### Retained measurements
 
-The current archive uses schema 3. Its viewer tables have the same definitions as schema 2.
+The current archive uses schema 4. Its viewer tables have the same definitions as schema 2.
 The additional tables preserve the data used to compute the charts and the exact original
 inputs needed to verify a measurement.
 
-- `sample` stores one observation per position within a trial, including wall time, first
+- The `sample` view returns one observation per position within a trial, including wall time, first
   output, CPU use, RSS and validation details. `pipeline_child` adds exit status and memory
   for the second and subsequent processes. `trial` identifies the workload and tool.
   `invocation` and `argument` separate the working directory from the reusable command.
@@ -49,7 +49,7 @@ inputs needed to verify a measurement.
   normalization inputs, including historical windows. The current viewer's `comparison` and
   `normalization` can change independently as new observations arrive.
 - `section` shares repeated task definitions, command lines, build configurations, reference
-  windows and sample sets. Ordered `attribute` rows preserve supplementary data such as
+  windows and sample sets. The ordered `attribute` view describes supplementary data such as
   environment snapshots, contracts, proof sidecars and fields added by other collectors.
   `record_field` preserves the field order and distinguishes an absent field from null.
 - `documents` records the original SHA-256, byte count, root section and text formatting.
@@ -76,6 +76,52 @@ SELECT o.document, o.dataset, o.cpus, o.files, o.tool,
 ```
 
 This example includes every repetition. The chart uses its own retention recipe.
+
+### Compact evidence in schema 4
+
+The `sample` and `observation` views work with stock SQLite. Each timing, CPU counter, byte
+count and RSS value remains in its own column in `sample_data`. Phase and label IDs reference
+`sample_name`. Canonical UTC timestamps such as `2026-12-31T23:59:59.123456+00:00` use signed
+integer microseconds since the Unix epoch in `sample_data.utc`. The views restore the original
+spelling using integer arithmetic for fractional seconds. Diagnostic `utc` fields use the
+same encoding. Other spellings, including `Z`, explicit zero fractions and other offsets,
+stay as text. Dates in the navigation catalog and build metadata keep their original format.
+The conversion never rounds a measured duration.
+
+Use `sample` for queries shared with schema 3. For a full scan of numeric columns,
+`sample_data` skips both name lookups. For example, this query resolves each name once.
+The IDs are local to a series and can differ between databases.
+
+```sql
+SELECT count(*) AS samples, sum(elapsed_seconds) AS measured_seconds
+  FROM sample_data
+ WHERE phase_id = (SELECT id FROM sample_name WHERE name = 'measured')
+   AND label_id = (SELECT id FROM sample_name WHERE name = 'xff');
+```
+
+Each `attribute_data` row has its original section and position. Its tag identifies a field
+and type in `attribute_tag`. When packing a series or offline import, the writer shares text
+of at least six UTF-8 bytes that occurs at least three times across the database. Subsequent
+occurrences reuse the same `attribute_text` ID. The `attribute` view resolves the dictionaries.
+
+The only compressed column in a retained series is `diagnostic_block.frame`. It stores the
+original text of Linux memory, CPU and pressure readings and macOS VM and memory pressure
+readings from extended `rows` and `controls`. Each `diagnostic` attribute marks a reading in
+that section. The evidence reader restores the readings in order when reconstructing a source
+document. SQL queries on samples and chart data never decompress these blocks.
+To inspect the original readings, use Python 3.13 with the pinned
+[`zstandard` binding](../tools/benchmark-requirements.txt). Run
+`python3.13 tools/benchmark_database_storage.py expand PATH/TO/benchmarks --prefix=extended/observations/ID/`
+on a private copy, replacing the prefix with a path from `files`. An empty prefix expands all
+available inputs and can require tens of gigabytes of disk space.
+
+Each block is a checksummed zstd level 9 frame with at most 4 MiB of uncompressed data.
+It contains a sequence of UTF-8 readings, each preceded by its attribute position and byte
+length as two little-endian unsigned 32-bit integers. A block stays within one section.
+A single reading too large for a block stays inline. The reader checks the frame size,
+boundaries, positions and complete consumption before accepting the original document hash.
+
+### Retention and transport
 
 The retained branch keeps the current archive and one verified rollback generation per
 series. Current archives include historical evidence even when a newer report supersedes an
@@ -147,7 +193,7 @@ machine's observations, verifies each transport part and the assembled file, the
 existing dataset identity checks. `--no-fetch --history-ref=origin/coverage-pages` works with a
 locally available retained ref. Local collection in progress and the Git upload protocol are
 independent of Pages deployment. Recovery checks the same comparison rows as the public chart.
-The current reader supports both retained formats and the previous deployment format.
+The reader accepts retained schemas 1, 3 and 4 and public viewer schema 2.
 
 ## Offline SQLite collection and import
 
@@ -160,21 +206,23 @@ independently verifiable build sidecars remain beside the database.
 
 New checkpoints use the same typed observation tables as the archive. Extended collection
 commits each checked sample to an ordered event index, so an interrupted cell keeps its
-attempted samples without claiming completion. Existing JSON, gzip and schema 1 SQLite
-batches remain readable. Reading or staging an upload leaves the collection database alone.
-When a collector resumes an old SQLite database, its first new write converts the old rows
-and events in the same transaction. A failed conversion or write rolls back the entire
-transaction. Wait for a running collector to finish before resuming with updated code.
+attempted samples without claiming completion. Older JSON and gzip batches and SQLite
+schemas 1 and 3 remain readable. Reading or staging an upload leaves the collection
+database alone. When a collector resumes an older SQLite database, its first new write
+converts the saved rows and events in the same transaction. A failed conversion or write
+rolls back the entire transaction. Wait for a running collector to finish before resuming
+with updated code.
 Frozen measurement contracts and build proof requirements still apply.
 
 The uploader stages an immutable SQLite import under `benchmarks/imports/` after validating
-the original contract. Each part is at most 48 MiB. The publisher accepts pending schema 1
-imports and new schema 3 packages. It verifies inputs as it transfers them into the matching
-series. New completions extend a partial batch, including its earlier checkpoints. Conflicting
-observations fail. Identical uploads are idempotent. The publisher removes an import only after
-checking the resulting aggregate. The first updated publisher must advertise
-`offline_sqlite_imports: 3` before a new uploader can push. Once schema 3 is active, use the
-updated client for discovery and uploads, including uploads from older collectors.
+the original contract. Each part is at most 48 MiB. The publisher accepts pending imports
+from schemas 1 and 3 and new schema 4 packages. It verifies inputs as it transfers them
+into the matching series. New completions extend a partial batch, including its earlier
+checkpoints. Conflicting observations fail. Identical uploads are idempotent. The publisher
+removes an import only after checking the resulting aggregate. The new uploader refuses
+to push until the retained manifest advertises `offline_sqlite_imports: 4`.
+Once schema 4 is active, use the updated client for discovery and uploads, including
+uploads from older collectors.
 
 To create a local preview from a collected batch, first build the pinned renderer, then run:
 
@@ -194,9 +242,11 @@ Every aggregate update follows the same sequence:
 1. Copy the current compressed databases and manifest into a backup, verify the copied bytes,
    expanded database hashes and SQLite integrity.
 2. Make an independent working copy from that verified backup. For schema 1, read the old
-   database in read-only mode, convert all documents and reports into a fresh schema 3 database,
-   and preserve their associations. Apply imports and refresh the comparison models in the
-   working copy. The existing generations stay immutable.
+   database in read-only mode and convert all documents, reports and associations into a
+   new schema 4 database. For schema 3, convert the attribute, sample and pipeline child tables
+   in one transaction per working copy. Reclaim the superseded tables' pages before opening
+   the next series. Apply imports and refresh the comparison models in the working copies.
+   The existing generations stay immutable.
 3. Verify the updated transports and SQLite integrity, every original document checksum,
    report dependencies and navigation links. Require all earlier original documents and source
    associations, every dataseries and every merged history selection to survive. Active original
@@ -251,6 +301,98 @@ storage and discovery; they do not append samples, change measured commands or r
 benchmark population. See [the extended history procedure](benchmark-dense-history-20261115.md).
 
 ## Qualification and limits
+
+### Compact archive qualification
+
+The 2027-01-02 replay used a private copy of
+[snapshot 798c814db4](https://github.com/mboworks/xff/tree/798c814db4d6e5815862ecfe14772d824edf42e9/benchmarks)
+after publication and deployment completed. The replay kept the input selection and
+numeric models fixed. These are bytes per current generation, excluding the separately
+retained rollback. The replay used SQLite 3.46.1 with `secure_delete` enabled and the publisher's
+two-thread zstd level 17.
+
+| Series                         | Reports | Schema 3 SQLite | Schema 4 SQLite | Schema 3 zstd | Schema 4 zstd |
+| :----------------------------- | ------: | --------------: | --------------: | ------------: | ------------: |
+| Local Linux Zen 5, v1 datasets |     299 |     535,887,872 |     469,745,664 |   124,531,074 |   123,725,936 |
+| Local Linux Zen 5, v2 datasets |     299 |     514,523,136 |     475,955,200 |   123,841,141 |   123,796,593 |
+| Local macOS M5 Pro             |     299 |     476,872,704 |     447,643,648 |   113,350,752 |   113,739,910 |
+| CI macOS ARM64                 |     416 |   1,092,091,904 |     750,108,672 |   224,483,548 |   210,488,392 |
+| CI Linux x86-64                |     713 |   3,801,792,512 |   1,906,442,240 |   646,988,938 |   574,866,782 |
+| CI Linux portable x86-64       |      96 |     468,729,856 |     211,664,896 |    70,283,742 |    61,200,268 |
+| CI Linux ARM64                 |      90 |     395,509,760 |     198,033,408 |    63,177,344 |    55,392,320 |
+| Total                          |   2,212 |   7,285,407,744 |   4,459,593,728 | 1,366,656,539 | 1,263,210,201 |
+
+The SQLite files shrank by 38.8% and the packed archives by 7.6%. The largest file,
+CI Linux x86-64, fits below 2 GB again. The local series contain no diagnostic blocks.
+Their SQLite files also shrank. After packing, local Linux saved less than 1% per series
+and local macOS grew by 389,158 bytes (0.34%). Keeping the schema 3 archives for rollback
+brings the combined packed size of both generations to 2,629,866,740 bytes.
+
+SQLite page counts attribute 2.36 GB of the reduction to ordered attributes and diagnostics
+and 464 MB to samples, including each group's dictionaries. The 2,387,840 diagnostic
+readings contained 1,537,803,365 bytes of text. Their 1,024 frames occupy 51,973,154 bytes.
+The conversion also encoded 13,592,800 sample and diagnostic timestamps as integer microseconds.
+
+All 10,287 document records (10,177 distinct hashes) restored 30,749,722,593 original bytes.
+The replay checked 35,506,080 samples, 3,345,840 pipeline children and 52,480,436 ordered
+attributes against the old databases, including SQL types, positions and decoded diagnostic
+text. All seven rollback generations matched the source databases. Recovery decisions
+agreed across the old archive, new archive and viewer for all four CI platforms.
+
+Both generations reproduced all seven deployed viewer files byte for byte, including
+the zstd transport (43,412,514 bytes total).
+SQLite 3.53.4 gave identical projections before and after conversion on the same host.
+Page layout differed from the deployed files. All tables and views matched the deployed
+contents, including the 1,259,718 measurements.
+
+The first publication also refreshes the numeric models because the benchmark code
+fingerprint changes. On a separate 2,048-report snapshot, a full refresh reassigned
+1,942 internal report IDs. Comparing by stable report hash confirmed that all 1,174,776
+comparisons and the rest of the viewer contents were unchanged.
+
+During migration, the largest sampled total for SQLite working files and their rollback
+journals was 10.32 GB. This excludes the independent backup, temporary SQLite work
+space, restored inputs and packed archives. Allow room for all of them on the publisher.
+Only the compact viewer projections go to Pages.
+
+#### Reading the retained data
+
+The timing check used the Linux x86-64 CI archive on an Apple M5 Pro with Python 3.13.14,
+SQLite 3.46.1 and 16 MiB of SQLite cache per connection. After a warm-up it shuffled the
+queries and alternated which schema ran first in eight pairs. The table gives median wall
+times. The change column is the median of the eight paired percentage changes. A negative
+change means a faster read. All queries returned identical results.
+
+| Operation                                       | Schema 3 (s) | Schema 4 (s) | Change |
+| :---------------------------------------------- | -----------: | -----------: | -----: |
+| Export extended reports                         |        0.738 |        0.782 |  +5.5% |
+| Export core reports                             |        0.450 |        0.431 |  -1.7% |
+| Query one report for `files` 12 times           |        0.100 |        0.100 |  +1.0% |
+| Numeric scan through `sample`                   |        1.758 |        2.125 | +21.0% |
+| Numeric scan through `sample_data` in schema 4  |        1.755 |        1.608 |  -8.1% |
+| Filtered scan through `sample`                  |        1.552 |        1.392 | -11.0% |
+| Filtered scan through `sample_data` in schema 4 |        1.546 |        1.349 | -12.9% |
+
+Each export restored and checked the three largest documents of that type. The `files`
+query above returned 104 groups for report `1b0b84d72f39`. The numeric scan counted
+13,776,480 samples, summed elapsed time and stdout bytes, and found the largest child RSS.
+The filtered scan counted measured `xff` samples and summed elapsed time. Both used
+`sample` on schema 3. On schema 4 the compatibility view looks up two names for each row
+in the full aggregation. Use `sample_data` for that scan. These timings cover local archive
+access. The public viewer reads a separate projection.
+
+#### Binary counter trial
+
+A separate experiment grouped each diagnostic block by reading format and stored the
+differences between consecutive numeric fields in each column as signed variable-length
+integers. It preserved field widths, leading zeros, literal text and positions. The test
+repacked the four CI databases and decoded every reading from the resulting archives.
+The extra saving was 25.71 MB across all series (2.04% of the schema 4 archive), including
+18.14 MB for CI Linux x86-64. Schema 4 keeps the original UTF-8 readings in zstd blocks.
+The smaller format would require a second decoder, versioning and a fallback for unfamiliar
+counter formats. It would save no bytes on Pages.
+
+### Public viewer qualification
 
 The 2026-12-24 replay of
 [snapshot cb3efb1675](https://github.com/mboworks/xff/tree/cb3efb1675aaee788b87b1041a01b652ce1d451f/benchmarks)

@@ -48,7 +48,7 @@ def read_series(path, navigation, platform, expected):
         db.execute('PRAGMA trusted_schema=OFF')
         if db.execute('PRAGMA quick_check').fetchall() != [('ok',)]:
             raise ValueError('invalid benchmark SQLite database')
-        typed = db.execute('PRAGMA user_version').fetchone()[0] in (benchmark_viewer.SCHEMA, evidence.SCHEMA)
+        typed = db.execute('PRAGMA user_version').fetchone()[0] in (benchmark_viewer.SCHEMA, *evidence.TYPED_SCHEMAS)
         db.row_factory = sqlite3.Row
         for entry in navigation:
             key = (entry['record_id'],)

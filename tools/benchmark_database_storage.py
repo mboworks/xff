@@ -70,10 +70,12 @@ def read_manifest(root, *, allow_viewer=False):
     if not path.exists():
         return None
     value = json.loads(path.read_text())
-    schemas = (1, evidence.SCHEMA, viewer.SCHEMA) if allow_viewer else (1, evidence.SCHEMA)
+    schemas = (1, *evidence.TYPED_SCHEMAS)
+    if allow_viewer:
+        schemas += (viewer.SCHEMA,)
     if value.get("schema") not in schemas or value.get("format") != "sqlite-zstd":
         raise ValueError("unsupported benchmark database manifest")
-    retained = value["schema"] == ARCHIVE_SCHEMA and "offline_import" not in value
+    retained = value["schema"] in evidence.TYPED_SCHEMAS and "offline_import" not in value
     expanded_limit = MAX_RETAINED_DATABASE if retained else MAX_DATABASE
     seen = set()
     for series in value["series"]:
