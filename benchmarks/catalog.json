@@ -1307,6 +1307,262 @@
   },
   {
     "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "6911244b2c4b4a03978cdde51e617e583a53d43a",
+    "label": "Local / 6911244b2c",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1187",
+        "href": "https://github.com/mboworks/xff/pull/1187"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "bc880f8e37104c153c867f47071f14cf82d5c62d26c10777dd507898b943b118",
+      "reason": "SHA-256 checked against binaries/6911244b2c4b4a03978cdde51e617e583a53d43a/xff at 2027-01-01T22:29:27.639608+00:00.",
+      "retention_reference": "binaries/6911244b2c4b4a03978cdde51e617e583a53d43a/xff",
+      "verified_at": "2027-01-01T22:29:27.639608+00:00"
+    },
+    "date": "2026-12-19T22:29:16Z",
+    "measurement_date": "2027-01-01T22:29:27.588816+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T22:29:27.588816+00:00",
+    "local": true,
+    "report": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/6911244b2c4b4a03978cdde51e617e583a53d43a/",
+    "figures": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/6911244b2c4b4a03978cdde51e617e583a53d43a/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "9b0a935ca343e59d3b692915c8fcab25b212930a",
+    "label": "Local / 9b0a935ca3",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1191",
+        "href": "https://github.com/mboworks/xff/pull/1191"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "8be3e4c33ffc282552f04a6bf79217ccb2ed04b6b15e68a2b6e4c00883126ae7",
+      "reason": "SHA-256 checked against binaries/9b0a935ca343e59d3b692915c8fcab25b212930a/xff at 2027-01-01T21:28:25.887866+00:00.",
+      "retention_reference": "binaries/9b0a935ca343e59d3b692915c8fcab25b212930a/xff",
+      "verified_at": "2027-01-01T21:28:25.887866+00:00"
+    },
+    "date": "2026-12-20T14:47:05Z",
+    "measurement_date": "2027-01-01T21:28:25.839918+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T21:28:25.839918+00:00",
+    "local": true,
+    "report": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/9b0a935ca343e59d3b692915c8fcab25b212930a/",
+    "figures": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/9b0a935ca343e59d3b692915c8fcab25b212930a/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "9d797c9ad008669399a07132363cfe1eaf8257d8",
+    "label": "Local / 9d797c9ad0",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1189",
+        "href": "https://github.com/mboworks/xff/pull/1189"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "8be3e4c33ffc282552f04a6bf79217ccb2ed04b6b15e68a2b6e4c00883126ae7",
+      "reason": "SHA-256 checked against binaries/9d797c9ad008669399a07132363cfe1eaf8257d8/xff at 2027-01-01T21:58:56.350467+00:00.",
+      "retention_reference": "binaries/9d797c9ad008669399a07132363cfe1eaf8257d8/xff",
+      "verified_at": "2027-01-01T21:58:56.350467+00:00"
+    },
+    "date": "2026-12-20T08:34:02Z",
+    "measurement_date": "2027-01-01T21:58:56.300665+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T21:58:56.300665+00:00",
+    "local": true,
+    "report": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/9d797c9ad008669399a07132363cfe1eaf8257d8/",
+    "figures": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/9d797c9ad008669399a07132363cfe1eaf8257d8/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "b6448aaa501b89501c46217492639ebc67dabde8",
+    "label": "Local / b6448aaa50",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1186",
+        "href": "https://github.com/mboworks/xff/pull/1186"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "bc880f8e37104c153c867f47071f14cf82d5c62d26c10777dd507898b943b118",
+      "reason": "SHA-256 checked against binaries/b6448aaa501b89501c46217492639ebc67dabde8/xff at 2027-01-01T22:46:26.293141+00:00.",
+      "retention_reference": "binaries/b6448aaa501b89501c46217492639ebc67dabde8/xff",
+      "verified_at": "2027-01-01T22:46:26.293141+00:00"
+    },
+    "date": "2026-12-19T18:25:23Z",
+    "measurement_date": "2027-01-01T22:46:26.241871+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T22:46:26.241871+00:00",
+    "local": true,
+    "report": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/b6448aaa501b89501c46217492639ebc67dabde8/",
+    "figures": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/b6448aaa501b89501c46217492639ebc67dabde8/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "bca15554d53404fa6a0322cb115df4f8b2896cdf",
+    "label": "Local / bca15554d5",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1190",
+        "href": "https://github.com/mboworks/xff/pull/1190"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "8be3e4c33ffc282552f04a6bf79217ccb2ed04b6b15e68a2b6e4c00883126ae7",
+      "reason": "SHA-256 checked against binaries/bca15554d53404fa6a0322cb115df4f8b2896cdf/xff at 2027-01-01T21:43:43.419199+00:00.",
+      "retention_reference": "binaries/bca15554d53404fa6a0322cb115df4f8b2896cdf/xff",
+      "verified_at": "2027-01-01T21:43:43.419199+00:00"
+    },
+    "date": "2026-12-20T10:58:48Z",
+    "measurement_date": "2027-01-01T21:43:43.369921+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T21:43:43.369921+00:00",
+    "local": true,
+    "report": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/bca15554d53404fa6a0322cb115df4f8b2896cdf/",
+    "figures": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/bca15554d53404fa6a0322cb115df4f8b2896cdf/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e",
+    "label": "Local / dde0ec518c",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1188",
+        "href": "https://github.com/mboworks/xff/pull/1188"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "bc880f8e37104c153c867f47071f14cf82d5c62d26c10777dd507898b943b118",
+      "reason": "SHA-256 checked against binaries/dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e/xff at 2027-01-01T22:14:14.133610+00:00.",
+      "retention_reference": "binaries/dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e/xff",
+      "verified_at": "2027-01-01T22:14:14.133610+00:00"
+    },
+    "date": "2026-12-19T23:42:08Z",
+    "measurement_date": "2027-01-01T22:14:14.084120+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T22:14:14.084120+00:00",
+    "local": true,
+    "report": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e/",
+    "figures": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "e61c6212553e47380fcd1093b68ecddb0ec284cd",
+    "label": "Local / e61c621255",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1185",
+        "href": "https://github.com/mboworks/xff/pull/1185"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "bc880f8e37104c153c867f47071f14cf82d5c62d26c10777dd507898b943b118",
+      "reason": "SHA-256 checked against binaries/e61c6212553e47380fcd1093b68ecddb0ec284cd/xff at 2027-01-01T23:01:50.315980+00:00.",
+      "retention_reference": "binaries/e61c6212553e47380fcd1093b68ecddb0ec284cd/xff",
+      "verified_at": "2027-01-01T23:01:50.315980+00:00"
+    },
+    "date": "2026-12-19T14:23:30Z",
+    "measurement_date": "2027-01-01T23:01:50.265859+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T23:01:50.265859+00:00",
+    "local": true,
+    "report": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/e61c6212553e47380fcd1093b68ecddb0ec284cd/",
+    "figures": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/e61c6212553e47380fcd1093b68ecddb0ec284cd/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "fc4e084f135c9c4b21736a6d351c760783b04ea0",
+    "label": "Local / fc4e084f13",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1192",
+        "href": "https://github.com/mboworks/xff/pull/1192"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "ea6c7d7efe3ec8e17d612a61657d61bf75f838662dfaac25c128411dbc29ed66",
+      "reason": "SHA-256 checked against binaries/fc4e084f135c9c4b21736a6d351c760783b04ea0/xff at 2027-01-01T21:13:14.273545+00:00.",
+      "retention_reference": "binaries/fc4e084f135c9c4b21736a6d351c760783b04ea0/xff",
+      "verified_at": "2027-01-01T21:13:14.273545+00:00"
+    },
+    "date": "2026-12-20T17:24:55Z",
+    "measurement_date": "2027-01-01T21:13:14.234668+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T21:13:14.234668+00:00",
+    "local": true,
+    "report": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/fc4e084f135c9c4b21736a6d351c760783b04ea0/",
+    "figures": "local/linux-zen5/10044a54ec4d224ba8a8c8ca341654f2335de31b25dbfdea1840f1ba5888431d/fc4e084f135c9c4b21736a6d351c760783b04ea0/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
     "commit": "0ac0e62aa0a2f04eb372d95f10f1657bd5176d29",
     "label": "Local / 0ac0e62aa0",
     "cpu_capped": true,
@@ -2578,6 +2834,486 @@
     "figures": "local/linux-zen5/1ba73d75cbac10fc4009a82266fa9cf83eb5d27ab00254b7d8a41c370d9ca2f4/8bc4074945c6b4924d521d31ba3ea21724a3d86b/landscape.json",
     "identity": "xff benchmarks - Linux-7.0.0-43-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
     "platform_details": "Linux-7.0.0-43-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v2 + deep/v2",
+    "commit": "6911244b2c4b4a03978cdde51e617e583a53d43a",
+    "label": "Local / 6911244b2c",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v2 + deep/v2",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1187",
+        "href": "https://github.com/mboworks/xff/pull/1187"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "bc880f8e37104c153c867f47071f14cf82d5c62d26c10777dd507898b943b118",
+      "reason": "SHA-256 checked against binaries/6911244b2c4b4a03978cdde51e617e583a53d43a/xff at 2027-01-01T18:16:39.470630+00:00.",
+      "retention_reference": "binaries/6911244b2c4b4a03978cdde51e617e583a53d43a/xff",
+      "verified_at": "2027-01-01T18:16:39.470630+00:00"
+    },
+    "date": "2026-12-19T22:29:16Z",
+    "measurement_date": "2027-01-01T18:16:39.418355+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T18:16:39.418355+00:00",
+    "local": true,
+    "report": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/6911244b2c4b4a03978cdde51e617e583a53d43a/",
+    "figures": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/6911244b2c4b4a03978cdde51e617e583a53d43a/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v2 + deep/v2",
+    "commit": "9b0a935ca343e59d3b692915c8fcab25b212930a",
+    "label": "Local / 9b0a935ca3",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v2 + deep/v2",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1191",
+        "href": "https://github.com/mboworks/xff/pull/1191"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "8be3e4c33ffc282552f04a6bf79217ccb2ed04b6b15e68a2b6e4c00883126ae7",
+      "reason": "SHA-256 checked against binaries/9b0a935ca343e59d3b692915c8fcab25b212930a/xff at 2027-01-01T17:07:59.341964+00:00.",
+      "retention_reference": "binaries/9b0a935ca343e59d3b692915c8fcab25b212930a/xff",
+      "verified_at": "2027-01-01T17:07:59.341964+00:00"
+    },
+    "date": "2026-12-20T14:47:05Z",
+    "measurement_date": "2027-01-01T17:07:59.302923+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T17:07:59.302923+00:00",
+    "local": true,
+    "report": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/9b0a935ca343e59d3b692915c8fcab25b212930a/",
+    "figures": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/9b0a935ca343e59d3b692915c8fcab25b212930a/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v2 + deep/v2",
+    "commit": "9d797c9ad008669399a07132363cfe1eaf8257d8",
+    "label": "Local / 9d797c9ad0",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v2 + deep/v2",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1189",
+        "href": "https://github.com/mboworks/xff/pull/1189"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "8be3e4c33ffc282552f04a6bf79217ccb2ed04b6b15e68a2b6e4c00883126ae7",
+      "reason": "SHA-256 checked against binaries/9d797c9ad008669399a07132363cfe1eaf8257d8/xff at 2027-01-01T17:42:03.877035+00:00.",
+      "retention_reference": "binaries/9d797c9ad008669399a07132363cfe1eaf8257d8/xff",
+      "verified_at": "2027-01-01T17:42:03.877035+00:00"
+    },
+    "date": "2026-12-20T08:34:02Z",
+    "measurement_date": "2027-01-01T17:42:03.825376+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T17:42:03.825376+00:00",
+    "local": true,
+    "report": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/9d797c9ad008669399a07132363cfe1eaf8257d8/",
+    "figures": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/9d797c9ad008669399a07132363cfe1eaf8257d8/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v2 + deep/v2",
+    "commit": "b6448aaa501b89501c46217492639ebc67dabde8",
+    "label": "Local / b6448aaa50",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v2 + deep/v2",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1186",
+        "href": "https://github.com/mboworks/xff/pull/1186"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "bc880f8e37104c153c867f47071f14cf82d5c62d26c10777dd507898b943b118",
+      "reason": "SHA-256 checked against binaries/b6448aaa501b89501c46217492639ebc67dabde8/xff at 2027-01-01T18:33:50.995936+00:00.",
+      "retention_reference": "binaries/b6448aaa501b89501c46217492639ebc67dabde8/xff",
+      "verified_at": "2027-01-01T18:33:50.995936+00:00"
+    },
+    "date": "2026-12-19T18:25:23Z",
+    "measurement_date": "2027-01-01T18:33:50.942609+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T18:33:50.942609+00:00",
+    "local": true,
+    "report": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/b6448aaa501b89501c46217492639ebc67dabde8/",
+    "figures": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/b6448aaa501b89501c46217492639ebc67dabde8/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v2 + deep/v2",
+    "commit": "bca15554d53404fa6a0322cb115df4f8b2896cdf",
+    "label": "Local / bca15554d5",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v2 + deep/v2",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1190",
+        "href": "https://github.com/mboworks/xff/pull/1190"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "8be3e4c33ffc282552f04a6bf79217ccb2ed04b6b15e68a2b6e4c00883126ae7",
+      "reason": "SHA-256 checked against binaries/bca15554d53404fa6a0322cb115df4f8b2896cdf/xff at 2027-01-01T17:24:55.566597+00:00.",
+      "retention_reference": "binaries/bca15554d53404fa6a0322cb115df4f8b2896cdf/xff",
+      "verified_at": "2027-01-01T17:24:55.566597+00:00"
+    },
+    "date": "2026-12-20T10:58:48Z",
+    "measurement_date": "2027-01-01T17:24:55.516061+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T17:24:55.516061+00:00",
+    "local": true,
+    "report": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/bca15554d53404fa6a0322cb115df4f8b2896cdf/",
+    "figures": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/bca15554d53404fa6a0322cb115df4f8b2896cdf/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v2 + deep/v2",
+    "commit": "dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e",
+    "label": "Local / dde0ec518c",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v2 + deep/v2",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1188",
+        "href": "https://github.com/mboworks/xff/pull/1188"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "bc880f8e37104c153c867f47071f14cf82d5c62d26c10777dd507898b943b118",
+      "reason": "SHA-256 checked against binaries/dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e/xff at 2027-01-01T17:59:25.467319+00:00.",
+      "retention_reference": "binaries/dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e/xff",
+      "verified_at": "2027-01-01T17:59:25.467319+00:00"
+    },
+    "date": "2026-12-19T23:42:08Z",
+    "measurement_date": "2027-01-01T17:59:25.415086+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T17:59:25.415086+00:00",
+    "local": true,
+    "report": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e/",
+    "figures": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/dde0ec518cdcf89e499a0a4f324a9dbfcd0b053e/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v2 + deep/v2",
+    "commit": "e61c6212553e47380fcd1093b68ecddb0ec284cd",
+    "label": "Local / e61c621255",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v2 + deep/v2",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1185",
+        "href": "https://github.com/mboworks/xff/pull/1185"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "bc880f8e37104c153c867f47071f14cf82d5c62d26c10777dd507898b943b118",
+      "reason": "SHA-256 checked against binaries/e61c6212553e47380fcd1093b68ecddb0ec284cd/xff at 2027-01-01T18:50:54.437736+00:00.",
+      "retention_reference": "binaries/e61c6212553e47380fcd1093b68ecddb0ec284cd/xff",
+      "verified_at": "2027-01-01T18:50:54.437736+00:00"
+    },
+    "date": "2026-12-19T14:23:30Z",
+    "measurement_date": "2027-01-01T18:50:54.383758+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T18:50:54.383758+00:00",
+    "local": true,
+    "report": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/e61c6212553e47380fcd1093b68ecddb0ec284cd/",
+    "figures": "local/linux-zen5/1e99e168ea6771c11b509f04450fb948345d2371fab0b37475cd7054d919fe97/e61c6212553e47380fcd1093b68ecddb0ec284cd/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "27aca0e27ccb9e7ae274a901ec513b5c999b4269",
+    "label": "Local / 27aca0e27c",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1193",
+        "href": "https://github.com/mboworks/xff/pull/1193"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "00e9c6b3f572f8b8c9447438fca0a65773798577388ac5e8480b557d8deae613",
+      "reason": "SHA-256 checked against binaries/27aca0e27ccb9e7ae274a901ec513b5c999b4269/xff at 2027-01-01T20:55:00.078658+00:00.",
+      "retention_reference": "binaries/27aca0e27ccb9e7ae274a901ec513b5c999b4269/xff",
+      "verified_at": "2027-01-01T20:55:00.078658+00:00"
+    },
+    "date": "2026-12-20T18:45:29Z",
+    "measurement_date": "2027-01-01T20:55:00.028122+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T20:55:00.028122+00:00",
+    "local": true,
+    "report": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/27aca0e27ccb9e7ae274a901ec513b5c999b4269/",
+    "figures": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/27aca0e27ccb9e7ae274a901ec513b5c999b4269/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "5503e206bb1eadc179a787fb54afc0acb9d3bf21",
+    "label": "Local / 5503e206bb",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1197",
+        "href": "https://github.com/mboworks/xff/pull/1197"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "00e9c6b3f572f8b8c9447438fca0a65773798577388ac5e8480b557d8deae613",
+      "reason": "SHA-256 checked against binaries/5503e206bb1eadc179a787fb54afc0acb9d3bf21/xff at 2027-01-01T19:54:51.420663+00:00.",
+      "retention_reference": "binaries/5503e206bb1eadc179a787fb54afc0acb9d3bf21/xff",
+      "verified_at": "2027-01-01T19:54:51.420663+00:00"
+    },
+    "date": "2026-12-22T12:39:19Z",
+    "measurement_date": "2027-01-01T19:54:51.369607+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T19:54:51.369607+00:00",
+    "local": true,
+    "report": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/5503e206bb1eadc179a787fb54afc0acb9d3bf21/",
+    "figures": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/5503e206bb1eadc179a787fb54afc0acb9d3bf21/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "78cf3c3b2733cb76537980c39ff9336409c8876d",
+    "label": "Local / 78cf3c3b27",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1196",
+        "href": "https://github.com/mboworks/xff/pull/1196"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "00e9c6b3f572f8b8c9447438fca0a65773798577388ac5e8480b557d8deae613",
+      "reason": "SHA-256 checked against binaries/78cf3c3b2733cb76537980c39ff9336409c8876d/xff at 2027-01-01T20:09:58.254348+00:00.",
+      "retention_reference": "binaries/78cf3c3b2733cb76537980c39ff9336409c8876d/xff",
+      "verified_at": "2027-01-01T20:09:58.254348+00:00"
+    },
+    "date": "2026-12-21T14:02:06Z",
+    "measurement_date": "2027-01-01T20:09:58.204506+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T20:09:58.204506+00:00",
+    "local": true,
+    "report": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/78cf3c3b2733cb76537980c39ff9336409c8876d/",
+    "figures": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/78cf3c3b2733cb76537980c39ff9336409c8876d/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "a50f393e8ff690a9ab37239f373ee8e1ef204d13",
+    "label": "Local / a50f393e8f",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1195",
+        "href": "https://github.com/mboworks/xff/pull/1195"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "00e9c6b3f572f8b8c9447438fca0a65773798577388ac5e8480b557d8deae613",
+      "reason": "SHA-256 checked against binaries/a50f393e8ff690a9ab37239f373ee8e1ef204d13/xff at 2027-01-01T20:24:57.706776+00:00.",
+      "retention_reference": "binaries/a50f393e8ff690a9ab37239f373ee8e1ef204d13/xff",
+      "verified_at": "2027-01-01T20:24:57.706776+00:00"
+    },
+    "date": "2026-12-20T22:56:45Z",
+    "measurement_date": "2027-01-01T20:24:57.656431+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T20:24:57.656431+00:00",
+    "local": true,
+    "report": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/a50f393e8ff690a9ab37239f373ee8e1ef204d13/",
+    "figures": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/a50f393e8ff690a9ab37239f373ee8e1ef204d13/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "afedff4c3fe7538089ac0f8a1a8df2c076dee250",
+    "label": "Local / afedff4c3f",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1201",
+        "href": "https://github.com/mboworks/xff/pull/1201"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "8ba349382ff6b11d6c7bb4c11c74a41dfb3d55023c70c4fb2f7cded4021cb4ab",
+      "reason": "SHA-256 checked against binaries/afedff4c3fe7538089ac0f8a1a8df2c076dee250/xff at 2027-01-01T19:09:19.703901+00:00.",
+      "retention_reference": "binaries/afedff4c3fe7538089ac0f8a1a8df2c076dee250/xff",
+      "verified_at": "2027-01-01T19:09:19.703901+00:00"
+    },
+    "date": "2026-12-22T23:39:58Z",
+    "measurement_date": "2027-01-01T19:09:19.665732+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T19:09:19.665732+00:00",
+    "local": true,
+    "report": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/afedff4c3fe7538089ac0f8a1a8df2c076dee250/",
+    "figures": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/afedff4c3fe7538089ac0f8a1a8df2c076dee250/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "d8b71ea720dbf8e5ccd50649ef4c4d6155644b40",
+    "label": "Local / d8b71ea720",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1194",
+        "href": "https://github.com/mboworks/xff/pull/1194"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "00e9c6b3f572f8b8c9447438fca0a65773798577388ac5e8480b557d8deae613",
+      "reason": "SHA-256 checked against binaries/d8b71ea720dbf8e5ccd50649ef4c4d6155644b40/xff at 2027-01-01T20:39:58.737507+00:00.",
+      "retention_reference": "binaries/d8b71ea720dbf8e5ccd50649ef4c4d6155644b40/xff",
+      "verified_at": "2027-01-01T20:39:58.737507+00:00"
+    },
+    "date": "2026-12-20T21:31:51Z",
+    "measurement_date": "2027-01-01T20:39:58.687473+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T20:39:58.687473+00:00",
+    "local": true,
+    "report": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/d8b71ea720dbf8e5ccd50649ef4c4d6155644b40/",
+    "figures": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/d8b71ea720dbf8e5ccd50649ef4c4d6155644b40/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "e9f11dfd6f77bbc9c05c3367faf9e1d7121e528c",
+    "label": "Local / e9f11dfd6f",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1204",
+        "href": "https://github.com/mboworks/xff/pull/1204"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "94635df59ee197a94e77b2fbc8d384bc3bf57e8cff144f6c9d3216911b86f39c",
+      "reason": "SHA-256 checked against binaries/e9f11dfd6f77bbc9c05c3367faf9e1d7121e528c/xff at 2027-01-01T19:39:33.711697+00:00.",
+      "retention_reference": "binaries/e9f11dfd6f77bbc9c05c3367faf9e1d7121e528c/xff",
+      "verified_at": "2027-01-01T19:39:33.711697+00:00"
+    },
+    "date": "2026-12-22T16:39:25Z",
+    "measurement_date": "2027-01-01T19:39:33.661589+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T19:39:33.661589+00:00",
+    "local": true,
+    "report": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/e9f11dfd6f77bbc9c05c3367faf9e1d7121e528c/",
+    "figures": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/e9f11dfd6f77bbc9c05c3367faf9e1d7121e528c/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
+  },
+  {
+    "platform": "Local / linux-zen5 / x86_64 / broad/v1 + deep/v1",
+    "commit": "f2a3d52eb5451167411f078b06d1eb79b580feaf",
+    "label": "Local / f2a3d52eb5",
+    "cpu_capped": true,
+    "platform_name": "linux-zen5 / x86_64",
+    "dataset_type": "broad/v1 + deep/v1",
+    "source": "merged",
+    "source_label": "Merged history",
+    "links": [
+      {
+        "label": "PR #1205",
+        "href": "https://github.com/mboworks/xff/pull/1205"
+      }
+    ],
+    "binary": {
+      "state": "Verified against Retention",
+      "sha256": "94635df59ee197a94e77b2fbc8d384bc3bf57e8cff144f6c9d3216911b86f39c",
+      "reason": "SHA-256 checked against binaries/f2a3d52eb5451167411f078b06d1eb79b580feaf/xff at 2027-01-01T19:24:17.268638+00:00.",
+      "retention_reference": "binaries/f2a3d52eb5451167411f078b06d1eb79b580feaf/xff",
+      "verified_at": "2027-01-01T19:24:17.268638+00:00"
+    },
+    "date": "2026-12-22T19:48:02Z",
+    "measurement_date": "2027-01-01T19:24:17.218946+00:00",
+    "backfill": false,
+    "measured": "2027-01-01T19:24:17.218946+00:00",
+    "local": true,
+    "report": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/f2a3d52eb5451167411f078b06d1eb79b580feaf/",
+    "figures": "local/linux-zen5/2cd4fb02e20084b6fad7000dfcb92cc44bb4d36d6e56eafca811809f7fea16fa/f2a3d52eb5451167411f078b06d1eb79b580feaf/landscape.json",
+    "identity": "xff benchmarks - Linux-7.0.0-48-generic-x86_64-with-glibc2.43 / linux-x86_64-v3-optimized",
+    "platform_details": "Linux-7.0.0-48-generic-x86_64-with-glibc2.43"
   },
   {
     "platform": "Local / linux-zen5 / x86_64 / broad/v2 + deep/v2",
