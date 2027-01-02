@@ -129,7 +129,8 @@ class BenchmarkOfflineStoreTest(unittest.TestCase):
         path = self.root / 'status.json'
         store.write(path, {'state': 'complete'})
         with closing(sqlite3.connect(self.root / store.NAME)) as db, db:
-            db.execute("UPDATE attribute SET value='changed' WHERE field='state'")
+            db.execute("UPDATE attribute_data SET value='changed' "
+                       "WHERE tag IN (SELECT id FROM attribute_tag WHERE field='state')")
         with self.assertRaisesRegex(ValueError, 'checksum'):
             store.read(path)
 

@@ -8,8 +8,12 @@ import hashlib
 import json
 import re
 
+import benchmark_evidence_columns as columns
 
-SCHEMA = 3
+
+PREVIOUS_SCHEMA = 3
+SCHEMA = 4
+TYPED_SCHEMAS = (PREVIOUS_SCHEMA, SCHEMA)
 
 # An observation can be shared by a preview artifact and its retained wrapper.
 # Keep the input identity separate from the sample sets it references. Numeric
@@ -31,10 +35,6 @@ _TABLES = """
     CREATE TABLE section(id INTEGER PRIMARY KEY, role TEXT NOT NULL, sha256 TEXT, UNIQUE(role,sha256));
     CREATE TABLE document_section(
         document TEXT REFERENCES documents, section_id INTEGER REFERENCES section, PRIMARY KEY(document,section_id)
-    ) WITHOUT ROWID;
-    CREATE TABLE attribute(
-        section_id INTEGER REFERENCES section, position INTEGER, field TEXT, kind TEXT NOT NULL, value,
-        PRIMARY KEY(section_id,position)
     ) WITHOUT ROWID;
     CREATE TABLE coordinate(
         id INTEGER PRIMARY KEY, dataset TEXT, task TEXT, cpus INTEGER, files INTEGER, reference TEXT,
@@ -66,26 +66,6 @@ _TABLES = """
     CREATE TABLE record_field(
         layout INTEGER, position INTEGER, name TEXT NOT NULL, PRIMARY KEY(layout,position)
     ) WITHOUT ROWID;
-    CREATE TABLE sample(
-        section_id INTEGER, trial_id INTEGER, position INTEGER, layout INTEGER NOT NULL,
-        elapsed_seconds, first_stdout_seconds, user_cpu_seconds, system_cpu_seconds,
-        peak_child_rss_bytes, sum_child_peak_rss_bytes, stdout_bytes, stderr_bytes,
-        round, shard_index, phase TEXT, label TEXT, utc TEXT, output_id INTEGER REFERENCES output, validated_records,
-        stderr TEXT, exit_code, child_rss_bytes, repetition, PRIMARY KEY(section_id,trial_id,position),
-        FOREIGN KEY(section_id,trial_id) REFERENCES trial(section_id,position)
-    ) WITHOUT ROWID;
-    CREATE TABLE pipeline_child(
-        section_id INTEGER, trial_id INTEGER, sample_id INTEGER, position INTEGER,
-        exit_code INTEGER, rss_bytes INTEGER, PRIMARY KEY(section_id,trial_id,sample_id,position),
-        FOREIGN KEY(section_id,trial_id,sample_id) REFERENCES sample(section_id,trial_id,position)
-    ) WITHOUT ROWID;
-    CREATE VIEW observation AS
-        SELECT d.document, coalesce(t.role,b.role) AS role, t.dataset, t.task, t.cpus, t.files,
-               coalesce(t.tool,s.label) AS tool, t.invocation_id, t.pipeline_id, t.parent_trial,
-               o.sha256 AS stdout_sha256, s.*
-          FROM document_section d JOIN trial t USING(section_id)
-          JOIN section b ON b.id=t.section_id
-          JOIN sample s ON s.section_id=t.section_id AND s.trial_id=t.position LEFT JOIN output o ON o.id=s.output_id;
 """
 
 _AXES = ('dataset', 'task', 'cpus', 'files', 'reference')
@@ -101,6 +81,10 @@ _RESULT_KEYS = frozenset(_AXES + _RESULT)
 _BASELINE_KEYS = frozenset(_BASELINE)
 _COLUMNS = {name: i for i, name in enumerate(_SAMPLE)}
 _CODE, _RSS, _OUTPUT = (_COLUMNS[key] for key in ('exit_code', 'child_rss_bytes', 'stdout_sha256'))
+# The first four columns identify the trial, sample position and layout. The
+# first child of each pipeline lives in the sample itself.
+_SAMPLE_FIELDS = {name: i for i, name in enumerate(_SAMPLE, start=4)}
+_SAMPLE_FIELDS.update(exit_codes=4 + _CODE, child_peak_rss_bytes=4 + _RSS)
 _STYLES = {'pretty': {'indent': 2}, 'regular': {}, 'compact': {'separators': (',', ':')}}
 _TOKENS = re.compile(rb'"(?:[^"\\]|\\.)*"|[^\s"\[\]{},:]+|[\[\]{},:]')
 
@@ -138,7 +122,19 @@ def initialize(db):
     for statement in _TABLES.split(';'):
         if statement.strip():
             db.execute(statement)
+    columns.initialize(db)
     db.execute(f'PRAGMA user_version={SCHEMA}')
+
+
+def upgrade(db):
+    if db.execute('PRAGMA user_version').fetchone() != (PREVIOUS_SCHEMA,):
+        raise ValueError('unsupported benchmark evidence upgrade')
+    columns.upgrade(db)
+    db.execute(f'PRAGMA user_version={SCHEMA}')
+
+
+def compact(db):
+    columns.share_text(db)
 
 
 def layouts(db):
@@ -158,6 +154,7 @@ class Writer:
 
     def __init__(self, db):
         self.db = db
+        self.columns = columns.Writer(db)
         self.shapes = {v: k for k, v in layouts(db).items()}
         self.labels = {}
         self.sections = {}
@@ -198,7 +195,7 @@ class Writer:
             self.db.executemany('INSERT INTO argument VALUES(?,?,?,?)', (
                 (block, i, j, arg) for i, command in enumerate(value) for j, arg in enumerate(command)))
             return block
-        Section(self, block).store(value)
+        Section(self, block).store(role, value)
         return block
 
     def coordinate(self, axes):
@@ -232,18 +229,18 @@ class Section:
         self.attributes, self.trials, self.samples, self.children = [], [], [], []
         self.results, self.baselines = [], []
 
-    def store(self, value):
+    def store(self, role, value):
         self.visit(None, value)
         db = self.writer.db
-        db.executemany('INSERT INTO attribute VALUES(?,?,?,?,?)', self.attributes)
+        self.writer.columns.attributes(self.block, role, self.attributes)
         db.executemany('INSERT INTO trial VALUES(?,?,?,?,?,?,?,?,?,?,?)', self.trials)
-        db.executemany('INSERT INTO sample VALUES(' + ','.join('?' * (4 + len(_SAMPLE))) + ')', self.samples)
+        db.executemany('INSERT INTO sample_data VALUES(' + ','.join('?' * (4 + len(_SAMPLE))) + ')', self.samples)
         db.executemany('INSERT INTO pipeline_child VALUES(?,?,?,?,?,?)', self.children)
         db.executemany('INSERT INTO recorded_result VALUES(?,?,?,?,?,?,?,?,?,?,?)', self.results)
         db.executemany('INSERT INTO recorded_baseline VALUES(?,?,?,?,?,?,?,?,?,?)', self.baselines)
 
     def attribute(self, field, kind, value):
-        self.attributes.append((self.block, len(self.attributes), field, kind, value))
+        self.attributes.append((len(self.attributes), field, kind, value))
 
     def visit(self, field, value, case=None, tool=None):
         # Only the ancillary, open-ended parts (proofs, contracts, environment,
@@ -345,6 +342,11 @@ class Section:
                 for j, (code, peak) in enumerate(zip_longest(codes[1:], rss[1:]), 1):
                     self.children.append((self.block, trial, i, j, code, peak))
             row = [sample.get(k) for k in _SAMPLE]
+            for column in ('label', 'phase'):
+                if sample.get(column) is not None:
+                    row[_COLUMNS[column]] = self.writer.columns.sample_name(sample[column])
+            if sample.get('utc') is not None:
+                row[_COLUMNS['utc']] = columns.timestamp(sample['utc'])
             if sample.get('stdout_sha256') is not None:
                 row[_OUTPUT] = self.writer.output(sample['stdout_sha256'])
             if codes:
@@ -368,19 +370,22 @@ class Reader:
     def __init__(self, db, decompress):
         self.db, self.decompress = db, decompress
         version, = db.execute('PRAGMA user_version').fetchone()
-        if version not in (0, SCHEMA):
+        if version not in (0, *TYPED_SCHEMAS):
             raise ValueError('unsupported benchmark evidence version')
         self.legacy = version == 0
+        self.columns = columns.Reader(db) if version == SCHEMA else None
         if not self.legacy:
             self.shapes = layouts(db)
+            self.sample_fields = {key: [(name, _SAMPLE_FIELDS.get(name)) for name in names]
+                                  for key, names in self.shapes.items()}
             self.shared = lru_cache(maxsize=8192)(self.section)
             self.commands = lru_cache(maxsize=8192)(self.pipeline)
             self.outputs = lru_cache(maxsize=8192)(self.output)
             self.coordinates = {key: axes for key, *axes in db.execute('SELECT * FROM coordinate')}
 
     def read(self, sha):
-        columns = 'original_bytes,payload' if self.legacy else 'original_bytes,root,style,ascii_only,ending'
-        document = self.db.execute(f'SELECT {columns} FROM documents WHERE id=?', (sha,)).fetchone()
+        fields = 'original_bytes,payload' if self.legacy else 'original_bytes,root,style,ascii_only,ending'
+        document = self.db.execute(f'SELECT {fields} FROM documents WHERE id=?', (sha,)).fetchone()
         if document is None:
             raise ValueError('missing benchmark document: ' + sha)
         if self.legacy:
@@ -417,8 +422,11 @@ class Reader:
         return self.db.execute('SELECT sha256 FROM output WHERE id=?', (key,)).fetchone()[0]
 
     def section(self, block):
-        attributes = self.db.execute('SELECT field,kind,value FROM attribute WHERE section_id=? ORDER BY position',
-                                     (block,))
+        if self.columns:
+            attributes = self.columns.attributes(block)
+        else:
+            attributes = self.db.execute('SELECT field,kind,value FROM attribute WHERE section_id=? ORDER BY position',
+                                         (block,))
         samples = {}
         children = {}
         for trial, ordinal, code, rss in self.db.execute(
@@ -433,6 +441,8 @@ class Reader:
 
         def read():
             field, kind, value = next(attributes)
+            if kind == 'value':
+                return field, value
             if kind == 'map':
                 value = dict(read() for _ in range(value))
             elif kind == 'list':
@@ -471,24 +481,20 @@ class Reader:
             elif kind in ('samples', 'event'):
                 observations = []
                 for row in samples.pop(value):
-                    observation = {}
-                    for name in self.shapes[row[3]]:
-                        if name in ('exit_codes', 'child_peak_rss_bytes'):
-                            column = 0 if name == 'exit_codes' else 1
-                            first = row[4 + (_CODE if column == 0 else _RSS)]
+                    observation = {name: row[index] if index is not None else read()[1]
+                                   for name, index in self.sample_fields[row[3]]}
+                    for column, name in enumerate(('exit_codes', 'child_peak_rss_bytes')):
+                        if name in observation:
+                            first = observation[name]
                             values = [first] if first is not None else []
                             if rest := children.get((value, row[2])):
                                 values.extend(pair[column] for pair in rest if pair[column] is not None)
                             observation[name] = values
-                        elif name == 'stdout_sha256' and row[4 + _OUTPUT] is not None:
-                            observation[name] = self.outputs(row[4 + _OUTPUT])
-                        elif name in _COLUMNS:
-                            observation[name] = row[4 + _COLUMNS[name]]
-                        else:
-                            observation[name] = read()[1]
+                    if observation.get('stdout_sha256') is not None:
+                        observation['stdout_sha256'] = self.outputs(observation['stdout_sha256'])
                     observations.append(observation)
                 value = observations[0] if kind == 'event' else observations
-            elif kind != 'value':
+            else:
                 raise ValueError('unknown benchmark attribute type')
             return field, value
 

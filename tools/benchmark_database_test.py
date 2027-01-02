@@ -27,6 +27,54 @@ import benchmark_viewer_coverage as coverage
 from benchmark_extended_test_support import ExtendedFixture
 
 
+# The schema 3 tables replaced by schema 4. Keep this fixture independent
+# of the current writer so an incompatible upgrade cannot pass a round trip.
+_V3_TABLES = """
+    CREATE TABLE attribute(
+        section_id INTEGER REFERENCES section, position INTEGER, field TEXT, kind TEXT NOT NULL, value,
+        PRIMARY KEY(section_id,position)
+    ) WITHOUT ROWID;
+    CREATE TABLE sample(
+        section_id INTEGER, trial_id INTEGER, position INTEGER, layout INTEGER NOT NULL,
+        elapsed_seconds, first_stdout_seconds, user_cpu_seconds, system_cpu_seconds,
+        peak_child_rss_bytes, sum_child_peak_rss_bytes, stdout_bytes, stderr_bytes,
+        round, shard_index, phase TEXT, label TEXT, utc TEXT, output_id INTEGER REFERENCES output, validated_records,
+        stderr TEXT, exit_code, child_rss_bytes, repetition, PRIMARY KEY(section_id,trial_id,position),
+        FOREIGN KEY(section_id,trial_id) REFERENCES trial(section_id,position)
+    ) WITHOUT ROWID;
+    CREATE TABLE pipeline_child(
+        section_id INTEGER, trial_id INTEGER, sample_id INTEGER, position INTEGER,
+        exit_code INTEGER, rss_bytes INTEGER, PRIMARY KEY(section_id,trial_id,sample_id,position),
+        FOREIGN KEY(section_id,trial_id,sample_id) REFERENCES sample(section_id,trial_id,position)
+    ) WITHOUT ROWID;
+    CREATE VIEW observation AS SELECT * FROM sample;
+"""
+
+
+def previous_document(db):
+    """One typed schema 3 sample with a host reading and two pipeline children."""
+    sample = dict(round=1, elapsed_seconds=.25, utc='2026-12-31T23:59:59.999999+00:00',
+                  phase='measured', label='xff', exit_codes=[0, 1], child_peak_rss_bytes=[40, 12])
+    reading = 'MemTotal:  123 kB\n'
+    rows = [dict(before=dict(meminfo=reading), samples=[sample])]
+    raw = json.dumps(dict(rows=rows), separators=(',', ':')).encode() + b'\n'
+    sha = storage.digest(raw)
+    db.execute('PRAGMA user_version=3')
+    db.execute("INSERT INTO section VALUES(1,'root',NULL),(2,'rows',?)",
+               (storage.digest(json.dumps(rows, separators=(',', ':')).encode()),))
+    db.execute("INSERT INTO documents VALUES(?,?,1,'compact',1,?)", (sha, len(raw), '\n'))
+    db.execute('INSERT INTO document_section VALUES(?,2)', (sha,))
+    db.execute("""INSERT INTO attribute VALUES(1,0,NULL,'map',1),(1,1,'rows','set',2),
+               (2,0,NULL,'list',1),(2,1,NULL,'map',2),(2,2,'before','map',1),
+               (2,3,'meminfo','value',?),(2,4,'samples','samples',0)""", (reading,))
+    db.execute("INSERT INTO trial(section_id,position) VALUES(2,0)")
+    db.executemany('INSERT INTO record_field VALUES(1,?,?)', enumerate(sample))
+    db.execute("""INSERT INTO sample(section_id,trial_id,position,layout,elapsed_seconds,round,phase,label,
+                  utc,exit_code,child_rss_bytes) VALUES(2,0,0,1,0.25,1,'measured','xff',?,0,40)""", (sample['utc'],))
+    db.execute('INSERT INTO pipeline_child VALUES(2,0,0,1,1,12)')
+    return raw
+
+
 def comparisons(db, key):
     columns = ('dataset', 'task', 'cpus', 'files', 'reference', 'xff_seconds', 'reference_seconds',
                'xff_over_reference', 'difference_seconds', 'difference_percent', 'main_ratio',
@@ -60,11 +108,11 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         ):
             (self.renderer / name).write_text("synthetic renderer fixture")
 
-    def legacy_series(self, *, corrupt=False):
+    def legacy_series(self, *, corrupt=False, schema=1):
         sha = 'a' * 40
         key, series = 'c' * 64, 'd' * 20
-        entry = dict(platform='synthetic', source='merged', date='2026-01-01', commit=sha, record_id=key,
-                     database=series, local=True)
+        entry = dict(platform='linux / x86_64', source='merged', date='2026-01-01', commit=sha,
+                     record_id=key, database=series, local=False)
         row = dict(dataset='broad', task='files', cpus=1, files=10, reference='find',
                    xff_seconds=1.0, reference_seconds=2.0, xff_over_reference=.5,
                    difference_seconds=-1, difference_percent=-50, main_ratio=None,
@@ -72,24 +120,32 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         model = dict(rows=[row], counts=[10], cpus=[1], title='synthetic', order={}, normalization={},
                      allocations={'1': 'one CPU'})
         path = self.fixture.root / 'legacy.sqlite'
-        name = 'local/series/' + sha + '/report.json'
-        raw = b'{"samples": [{"elapsed_seconds": 0.25, "round": 1}]}\n'
-        identity = storage.digest(raw)
+        name = 'runs/123/1/linux/report.json'
         with closing(sqlite3.connect(path)) as legacy, legacy:
-            legacy.executescript("""
-                CREATE TABLE documents(id TEXT PRIMARY KEY,original_bytes INTEGER,payload BLOB);
-                CREATE TABLE files(path TEXT PRIMARY KEY,document TEXT);
-                CREATE TABLE paths(source TEXT,path TEXT,document TEXT);
-                CREATE TABLE reports(id TEXT PRIMARY KEY,catalog TEXT,model TEXT,documents TEXT);
-                CREATE TABLE aliases(id TEXT PRIMARY KEY,target TEXT);
-                CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);
-            """)
-            legacy.execute('INSERT INTO documents VALUES(?,?,?)', (
-                identity, len(raw), storage.compress(raw.replace(b'0.25', b'0.50') if corrupt else raw)))
+            if schema == 3:
+                with mock.patch.object(evidence.columns, '_TABLES', _V3_TABLES):
+                    models = database.create_archive(legacy)
+                raw = previous_document(legacy)
+                identity = storage.digest(raw)
+                database.dependencies(legacy, models.add(key, entry, model), [identity])
+                models.finish()
+            else:
+                legacy.executescript("""
+                    CREATE TABLE documents(id TEXT PRIMARY KEY,original_bytes INTEGER,payload BLOB);
+                    CREATE TABLE files(path TEXT PRIMARY KEY,document TEXT);
+                    CREATE TABLE paths(source TEXT,path TEXT,document TEXT);
+                    CREATE TABLE reports(id TEXT PRIMARY KEY,catalog TEXT,model TEXT,documents TEXT);
+                    CREATE TABLE aliases(id TEXT PRIMARY KEY,target TEXT);
+                    CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT);
+                """)
+                raw = b'{"samples": [{"elapsed_seconds": 0.25, "round": 1}]}\n'
+                identity = storage.digest(raw)
+                legacy.execute('INSERT INTO documents VALUES(?,?,?)', (
+                    identity, len(raw), storage.compress(raw.replace(b'0.25', b'0.50') if corrupt else raw)))
+                legacy.execute('INSERT INTO reports VALUES(?,?,?,?)',
+                               (key, json.dumps(entry), json.dumps(model), json.dumps([identity])))
             legacy.execute('INSERT INTO files VALUES(?,?)', (name, identity))
             legacy.execute("INSERT INTO paths VALUES('retained-benchmarks',?,?)", (name, identity))
-            legacy.execute('INSERT INTO reports VALUES(?,?,?,?)',
-                           (key, json.dumps(entry), json.dumps(model), json.dumps([identity])))
             legacy.execute("INSERT INTO aliases VALUES('prior',?)", (key,))
             legacy.execute("INSERT INTO metadata VALUES('logical-source-paths-v1','1')")
         root = self.fixture.root / 'legacy'
@@ -97,15 +153,23 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         packed = storage.compress(path.read_bytes())
         filename = 'data/' + series + '-' + storage.checksum(path)[:16] + '.sqlite.zst'
         (root / filename).write_bytes(packed)
-        item = dict(file=filename, id=series, label='Local / synthetic', sha256=storage.checksum(path),
+        item = dict(file=filename, id=series, label='CI / linux / x86_64', sha256=storage.checksum(path),
                     expanded_bytes=path.stat().st_size, compressed_bytes=len(packed),
                     compressed_sha256=storage.digest(packed), documents=1, reports=1, paths=[name])
-        manifest = dict(schema=1, format='sqlite-zstd', catalog=[entry], aliases={'prior': key}, series=[item])
+        manifest = dict(schema=schema, format='sqlite-zstd', catalog=[entry], aliases={'prior': key}, series=[item])
         (root / storage.MANIFEST).write_text(json.dumps(manifest))
         return root, path, name, raw, manifest
 
     def test_previous_archive_migrates_with_unchanged_viewer_proof_and_rollback(self):
-        root, path, name, raw, old = self.legacy_series()
+        self.check_migration(1)
+
+    def test_typed_archive_compacts_with_unchanged_viewer_proof_and_rollback(self):
+        self.check_migration(3)
+
+    def check_migration(self, schema):
+        root, path, name, raw, old = self.legacy_series(schema=schema)
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(evidence.Reader(db, storage.decompress).read(storage.digest(raw)), raw)
         before, after = (self.fixture.root / n for n in ('before.sqlite', 'after.sqlite'))
         viewer.project(path, before, old['series'][0], old['catalog'])
         builder = database.Builder(root, self.fixture.root / 'migration')
@@ -126,8 +190,17 @@ class BenchmarkDatabaseTest(unittest.TestCase):
             self.assertEqual(db.execute('SELECT document,elapsed_seconds FROM observation').fetchall(),
                              [(storage.digest(raw), .25)])
             self.assertEqual(db.execute('SELECT document FROM report_document').fetchall(), [(storage.digest(raw),)])
+            if schema == 3:
+                self.assertEqual(db.execute('SELECT typeof(utc) FROM sample_data').fetchone(), ('integer',))
+                self.assertEqual(db.execute('SELECT phase,label FROM observation').fetchone(), ('measured', 'xff'))
+                self.assertEqual(db.execute('SELECT rss_bytes FROM pipeline_child').fetchone(), (12,))
+                self.assertEqual(db.execute('SELECT count(*) FROM diagnostic_block').fetchone(), (1,))
         viewer.project(new, after, series, current['catalog'])
         self.assertEqual(before.read_bytes(), after.read_bytes())
+        expected = {'core': {('files', 'find', 'broad', 10, 1)}}
+        for source in (path, new, after):
+            decisions = coverage.read_series(source, old['catalog'], 'linux', expected)
+            self.assertEqual([complete for _, complete in decisions], [{'core'}])
         storage.expand(root)
         self.assertEqual((root / name).read_bytes(), raw)
 
@@ -139,8 +212,61 @@ class BenchmarkDatabaseTest(unittest.TestCase):
         self.assertEqual(storage.read_manifest(root), previous)
         self.assertEqual({p.name: p.read_bytes() for p in root.rglob('*') if p.is_file()}, original)
 
+    def test_typed_archive_version_must_match_manifest(self):
+        root, _, _, _, previous = self.legacy_series(schema=3)
+        previous['schema'] = evidence.SCHEMA
+        (root / storage.MANIFEST).write_text(json.dumps(previous))
+        with self.assertRaisesRegex(ValueError, 'version differs'):
+            database.Builder(root, self.fixture.root / 'migration')
+        self.assertEqual(storage.read_manifest(root), previous)
+
+    def test_bad_migration_cannot_activate_a_new_manifest(self):
+        root, path, _, _, previous = self.legacy_series(schema=3)
+        builder = database.Builder(root, self.fixture.root / 'migration')
+        builder.connections[previous['series'][0]['id']].execute("UPDATE diagnostic_block SET frame=x'00'")
+        with self.assertRaisesRegex(ValueError, 'diagnostic'):
+            builder.finish()
+        self.assertEqual(storage.read_manifest(root), previous)
+        recovered = self.fixture.root / 'recovered.sqlite'
+        storage.unpack(root, previous['series'][0], recovered)
+        self.assertEqual(recovered.read_bytes(), path.read_bytes())
+
+    def test_typed_checkpoint_only_upgrades_on_successful_resume(self):
+        root = self.fixture.root / 'checkpoint'
+        with mock.patch.object(evidence.columns, '_TABLES', _V3_TABLES):
+            path = offline.initialize(root)
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("UPDATE metadata SET key='offline-benchmark-v3'")
+            raw = previous_document(db)
+            db.execute("INSERT INTO files VALUES('report.json',?)", (storage.digest(raw),))
+            db.execute("INSERT INTO events VALUES('attempts.jsonl',0,?)", (storage.digest(raw),))
+        original = storage.checksum(path)
+        report, events = root / 'report.json', root / 'attempts.jsonl'
+        offline.initialize(root)
+        self.assertEqual(offline.read_bytes(report), raw)
+        self.assertEqual(offline.read_bytes(events), raw)
+        self.assertEqual(storage.checksum(path), original)
+        with mock.patch.object(evidence.Reader, 'read', side_effect=KeyboardInterrupt), \
+                self.assertRaises(KeyboardInterrupt):
+            offline.append(events, dict(round=2, elapsed_seconds=.5))
+        self.assertEqual(storage.checksum(path), original)
+        offline.append(events, dict(round=2, elapsed_seconds=.5))
+        self.assertEqual(offline.read_bytes(report), raw)
+        self.assertEqual(offline.read_bytes(events), raw + b'{"round": 2, "elapsed_seconds": 0.5}\n')
+        with closing(sqlite3.connect(path)) as db:
+            self.assertEqual(db.execute('PRAGMA user_version').fetchone(), (evidence.SCHEMA,))
+            self.assertEqual(db.execute('SELECT key FROM metadata').fetchall(),
+                             [(f'offline-benchmark-v{evidence.SCHEMA}',)])
+            self.assertEqual(db.execute('PRAGMA foreign_key_check').fetchall(), [])
+
     def test_pending_offline_package_created_before_upgrade_is_still_ingested(self):
-        origin, original, name, raw, manifest = self.legacy_series()
+        self.check_pending_package(1)
+
+    def test_pending_typed_offline_package_is_still_ingested(self):
+        self.check_pending_package(3)
+
+    def check_pending_package(self, schema):
+        origin, original, name, raw, manifest = self.legacy_series(schema=schema)
         index = {name: storage.digest(raw)}
         key = storage.digest(json.dumps(index, sort_keys=True).encode())
         target = self.fixture.root / 'pending'
@@ -383,9 +509,12 @@ class BenchmarkDatabaseTest(unittest.TestCase):
                           compressed_bytes=packed.stat().st_size, expanded_bytes=4096)
             manifest = dict(schema=storage.ARCHIVE_SCHEMA, format='sqlite-zstd', series=[series])
             path = self.root / storage.MANIFEST
-            path.write_text(json.dumps(manifest))
-            self.assertEqual(storage.read_manifest(self.root), manifest)
-            for invalid in (dict(manifest, offline_import={}), dict(manifest, schema=1),
+            for schema in (3, storage.ARCHIVE_SCHEMA):
+                retained = dict(manifest, schema=schema)
+                path.write_text(json.dumps(retained))
+                self.assertEqual(storage.read_manifest(self.root), retained)
+            for invalid in (dict(manifest, offline_import={}), dict(manifest, offline_import={}, schema=3),
+                            dict(manifest, schema=1),
                             dict(manifest, schema=viewer.SCHEMA),
                             dict(manifest, series=[dict(series, compressed_bytes=1025)]),
                             dict(manifest, series=[dict(series, expanded_bytes=4097)])):

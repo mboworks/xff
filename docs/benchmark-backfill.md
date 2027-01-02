@@ -47,7 +47,7 @@ unchanged.
 
 Upload stages validated measurements as zstd-compressed SQLite imports. The publisher merges
 them into the matching series and verifies the original document hashes. Wait until the
-publisher advertises schema 3 imports before using the new uploader. A version mismatch stops
+publisher advertises schema 4 imports before using the new uploader. A version mismatch stops
 the upload before Git commit or push. See [offline collection, preview and verified publication](benchmark-series-databases.md#offline-sqlite-collection-and-import).
 
 ## Recover only missing 3D measurements

@@ -280,7 +280,7 @@ def project(source, destination, series, navigation):
         archive.execute('PRAGMA trusted_schema=OFF')
         writer = Series(db)
         entries = {e['record_id']: e for e in navigation if e['database'] == series['id']}
-        if archive.execute('PRAGMA user_version').fetchone()[0] == evidence.SCHEMA:
+        if archive.execute('PRAGMA user_version').fetchone()[0] in evidence.TYPED_SCHEMAS:
             copy_tables(archive, db, entries)
         else:
             for key, raw_catalog, raw_model in archive.execute('SELECT id,catalog,model FROM reports ORDER BY id'):

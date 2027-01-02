@@ -21,6 +21,11 @@ import benchmark_backfill as batch
 import benchmark_campaign as campaign
 
 
+def publisher_manifest(pages, schema=cli.benchmark_database_storage.ARCHIVE_SCHEMA):
+    (pages / 'database-manifest.json').write_text(json.dumps(dict(
+        schema=schema, format='sqlite-zstd', series=[], catalog=[], capabilities=dict(offline_sqlite_imports=schema))))
+
+
 def fixture():
     revision = dict(sha='a' * 40, date='2026-09-01T12:00:00Z', subject='Merge (#1)')
     tools = {name: dict(status='available', path='/' + name, sha256='b' * 64, version='1')
@@ -578,9 +583,7 @@ class BenchmarkTest(unittest.TestCase):
                     checkout = Path(command[6])
                     checkout.mkdir(parents=True)
                     (checkout / 'benchmarks').mkdir(exist_ok=True)
-                    (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
-                        schema=3, format='sqlite-zstd', series=[], catalog=[],
-                        capabilities=dict(offline_sqlite_imports=3))))
+                    publisher_manifest(checkout / 'benchmarks')
                 if command[3] == 'commit':
                     pages = Path(command[2]) / 'benchmarks'
                     self.assertTrue(list((pages / 'imports').glob('*/database-manifest.json')))
@@ -613,12 +616,10 @@ class BenchmarkTest(unittest.TestCase):
                     pages = Path(command[6]) / 'benchmarks'
                     pages.mkdir(parents=True)
                     if previous:
-                        (pages / 'database-manifest.json').write_text(json.dumps(dict(
-                            schema=1, format='sqlite-zstd', series=[], catalog=[],
-                            capabilities=dict(offline_sqlite_imports=1))))
+                        publisher_manifest(pages, previous)
                 return subprocess.CompletedProcess(command, 0, stdout='?? benchmarks/imports/data\n')
 
-            for previous in (False, True):
+            for previous in (None, 1, 3):
                 with self.subTest(previous_sqlite_publisher=previous), \
                         mock.patch.object(cli.subprocess, 'run', side_effect=run), \
                         mock.patch('builtins.input', return_value='a'), contextlib.redirect_stdout(io.StringIO()):
@@ -641,9 +642,7 @@ class BenchmarkTest(unittest.TestCase):
                     checkout = Path(command[6])
                     checkout.mkdir(parents=True)
                     (checkout / 'benchmarks').mkdir(exist_ok=True)
-                    (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
-                        schema=3, format='sqlite-zstd', series=[], catalog=[],
-                        capabilities=dict(offline_sqlite_imports=3))))
+                    publisher_manifest(checkout / 'benchmarks')
                 return subprocess.CompletedProcess(command, 0, stdout=' M benchmarks/local/data\n')
             with mock.patch.object(cli.subprocess, 'run', side_effect=run) as execute, \
                     mock.patch.object(cli.local, 'retain',
@@ -669,9 +668,7 @@ class BenchmarkTest(unittest.TestCase):
                     checkout = Path(command[6])
                     checkout.mkdir(parents=True)
                     (checkout / 'benchmarks').mkdir(exist_ok=True)
-                    (checkout / 'benchmarks/database-manifest.json').write_text(json.dumps(dict(
-                        schema=3, format='sqlite-zstd', series=[], catalog=[],
-                        capabilities=dict(offline_sqlite_imports=3))))
+                    publisher_manifest(checkout / 'benchmarks')
                 changed = ''
                 if command[:1] == ['git'] and command[3] == 'status':
                     changed = '\n'.join(str(path) for path in Path(command[2]).glob('benchmarks/local/**/*.json'))
